@@ -227,7 +227,16 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   const W = board.width * CELL;
   const H = board.height * CELL;
   const jammed = new Set(view.intent.jammed);
-  const order = new Map(view.steps.map((s, i) => [s.uid, { step: s, n: i + 1 }]));
+  // A piece in a loop fires twice: keep its first place in the order, and add its firings together.
+  const order = new Map<string, { step: ChainStep; n: number; times: number }>();
+  view.steps.forEach((s, i) => {
+    const seen = order.get(s.uid);
+    if (!seen) order.set(s.uid, { step: s, n: i + 1, times: 1 });
+    else {
+      const results = seen.step.results.map((r, k) => (r.kind === 'charge' ? r : { ...r, value: r.value + (s.results[k]?.value ?? 0) }));
+      order.set(s.uid, { step: { ...seen.step, results, charge: s.charge }, n: seen.n, times: seen.times + 1 });
+    }
+  });
   const pieces = onBoard(board, defs);
   let out =
     `<svg viewBox="${-MARGIN.left} ${-MARGIN.top} ${W + MARGIN.left + MARGIN.right} ${H + MARGIN.top + MARGIN.bottom}" class="board-svg" role="img" aria-label="The board">` +
@@ -275,7 +284,9 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
       const bx = shape.handle.x * CELL + 12;
       const by = shape.handle.y * CELL + 12;
       out += `<circle cx="${bx}" cy="${by}" r="7.5" fill="${isJammed ? BAD : GOLD}"/><text x="${bx}" y="${by}" font-size="10" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#1a1400">${hit.n}</text>`;
-      if (hit.step.fired && hit.step.charge > 0) {
+      if (hit.times > 1 && hit.step.fired) {
+        out += `<text x="${bx + 9}" y="${by}" font-size="9.5" font-weight="800" dominant-baseline="central" fill="${GOLD}">fires ×${hit.times}</text>`;
+      } else if (hit.step.fired && hit.step.charge > 0) {
         out += `<text x="${bx + 9}" y="${by}" font-size="8.5" font-weight="800" dominant-baseline="central" fill="${GOLD}">+${hit.step.charge * view.chargePercent}%</text>`;
       }
     }

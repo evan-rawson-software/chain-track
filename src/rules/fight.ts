@@ -1,7 +1,7 @@
 // A fight in rounds. Each round: the enemy's intent is known, the players make
 // a few adjustments, the spark runs through the board, then the enemy acts.
 
-import { benchPiece, linksOf, locate, onBoard, placePiece, STEP } from './board';
+import { benchPiece, linksOf, locate, onBoard, OPPOSITE, placePiece, STEP } from './board';
 import type {
   Board,
   ChainStep,
@@ -77,26 +77,34 @@ export function scaled(amount: number, charge: number, rules: Rules): number {
 
 /**
  * The path of the spark. It enters at each source through a socket, fires the
- * piece there, then leaves through that piece's other connectors, in the order they are written,
- * following each branch to its end before starting the next. A piece fires
- * once, the first time the spark reaches it. Each piece adds 1 Charge for the
- * pieces after it on its branch. Pieces the spark never reaches do not appear.
+ * piece there, then leaves through that piece's tabs, in the order they are
+ * written, following each branch to its end before starting the next.
+ *
+ * Each socket takes the spark once a round, and a piece fires every time one of
+ * its sockets takes it. So a piece with one socket fires once, and a piece with
+ * two sockets fires twice if the spark finds its way back round to the second:
+ * that is a loop. The loop then ends, because the sockets beyond it are used up.
+ *
+ * Each firing adds 1 Charge for the pieces after it on its branch. Pieces the
+ * spark never reaches do not appear.
  */
 export function resolveChain(board: Board, defs: Defs, rules: Rules, intent: ResolvedIntent): ChainStep[] {
   const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
   const links = linksOf(board, defs);
   const jammed = new Set(intent.jammed);
   const steps: ChainStep[] = [];
-  const reached = new Set<string>();
+  /** Sockets that have taken the spark this round, as "uid|x,y,side". */
+  const used = new Set<string>();
 
   const crossesCut = (x: number, y: number, dx: number, dy: number): boolean =>
     intent.cuts.some((cut) =>
       cut.axis === 'v' ? dx !== 0 && Math.min(x, x + dx) === cut.after : dy !== 0 && Math.min(y, y + dy) === cut.after,
     );
 
-  const visit = (uid: string, from: string | null, charge: number, broke: ChainStep['broke']): void => {
-    if (reached.has(uid)) return;
-    reached.add(uid);
+  const enter = (uid: string, socket: string, from: string | null, charge: number, broke: ChainStep['broke']): void => {
+    const key = `${uid}|${socket}`;
+    if (used.has(key)) return;
+    used.add(key);
     const p = pieces.get(uid)!;
     const isJammed = !p.def.anchor && p.cells.some((c) => jammed.has(c.y * board.width + c.x));
     let next: number;
@@ -118,19 +126,21 @@ export function resolveChain(board: Board, defs: Defs, rules: Rules, intent: Res
       steps.push({ uid, from, fired: true, charge, broke, results });
       next = charge + 1 + extra;
     }
-    // Leave through the connectors in the order the piece lists them.
+    // Leave through the tabs, in the order the piece lists them.
     for (const port of p.ports) {
+      if (port.kind !== 'tab') continue;
       const link = links.find((l) => l.from === uid && l.x === port.x && l.y === port.y && l.side === port.side);
       if (!link) continue;
-      const cut = crossesCut(port.x, port.y, STEP[port.side].dx, STEP[port.side].dy);
-      visit(link.to, uid, cut ? 0 : next, cut ? 'cut' : isJammed ? 'jam' : undefined);
+      const { dx, dy } = STEP[port.side];
+      const cut = crossesCut(port.x, port.y, dx, dy);
+      enter(link.to, `${port.x + dx},${port.y + dy},${OPPOSITE[port.side]}`, uid, cut ? 0 : next, cut ? 'cut' : isJammed ? 'jam' : undefined);
     }
   };
 
   for (const source of board.sources) {
     for (const p of pieces.values()) {
       if (p.ports.some((port) => port.kind === 'socket' && port.x === source.x && port.y === source.y && port.side === source.side)) {
-        visit(p.uid, null, 0, undefined);
+        enter(p.uid, `${source.x},${source.y},${source.side}`, null, 0, undefined);
       }
     }
   }

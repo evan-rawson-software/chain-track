@@ -103,7 +103,12 @@ export function startApp(root: HTMLElement): void {
 
   // ---- actions -----------------------------------------------------------
 
+  /** A deal number in the address (?deal=1234) is used for the first deal, so a deal can be shared. */
+  let askedFor = Number(new URLSearchParams(window.location.search).get('deal'));
+
   function deal(seed = newSeed()): void {
+    if (Number.isInteger(askedFor) && askedFor > 0) seed = askedFor;
+    askedFor = 0;
     state.seed = seed;
     state.board = makeBoard(baseRules, dealHands(pieceList, baseRules, state.players, seed));
     state.fight = null;
@@ -395,15 +400,16 @@ export function startApp(root: HTMLElement): void {
       },
     });
     const onBoardCount = b.placed.length;
-    const reached = steps.length;
+    const reached = new Set(steps.map((s) => s.uid)).size;
+    const loops = steps.length - reached;
     const status =
       onBoardCount === 0
         ? 'The board is empty. Start at the gold arrow: put a piece there with its socket facing the arrow.'
         : reached === onBoardCount
           ? onBoardCount === 1
             ? 'The spark reaches the one piece on the board.'
-            : `The spark reaches all ${onBoardCount} pieces on the board. The numbers show the order.`
-          : `The spark reaches ${reached} of ${onBoardCount} pieces. Faded pieces are not connected, so they will not fire.`;
+            : `The spark reaches all ${onBoardCount} pieces on the board. The numbers show the order.${loops > 0 ? ` ${loops === 1 ? 'One piece is in a loop and fires twice.' : `${loops} pieces are in loops and fire twice.`}` : ''}`
+          : `The spark reaches ${reached} of ${onBoardCount} pieces. Faded pieces are not connected, so they will not fire.${loops > 0 ? ` ${loops === 1 ? 'One piece is in a loop and fires twice.' : `${loops} pieces are in loops and fire twice.`}` : ''}`;
     return h(
       'section',
       { class: 'board-panel panel' },
@@ -470,21 +476,25 @@ export function startApp(root: HTMLElement): void {
     const def = defOf(b, defs, uid);
     const owner = b.pieces[uid].owner;
     const placed = locate(b, uid);
-    const index = steps.findIndex((s) => s.uid === uid);
-    const step = index >= 0 ? steps[index] : undefined;
+    const firings = steps.map((s, i) => ({ s, i })).filter((x) => x.s.uid === uid);
+    const step = firings[0]?.s;
+    const nth = (i: number) => `${i + 1}${i > 2 && i < 20 ? 'th' : ['st', 'nd', 'rd'][i % 10] ?? 'th'}`;
     const inFight = state.screen === 'fight';
     const able = canAct(owner);
 
     const notes: HTMLElement[] = [];
     const tabs = def.ports.filter((port) => port.kind === 'tab').length;
+    const sockets = def.ports.length - tabs;
+    if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Lead the spark back round to the second one to make a loop.'));
     if (tabs === 0) notes.push(h('li', {}, 'No tabs: the spark stops here.'));
     if (tabs > 1) notes.push(h('li', {}, 'Several tabs: the spark splits and carries on out of each one.'));
     if (def.anchor) notes.push(h('li', {}, 'Anchored: a jam does not stop it.'));
     if (step && !step.fired) notes.push(h('li', { class: 'bad' }, 'Jammed this round: it will not fire, and the spark leaves it with no Charge.'));
     else if (step) {
-      notes.push(
-        h('li', {}, `Fires ${index + 1}${['st', 'nd', 'rd'][index] ?? 'th'} at Charge ${step.charge}${step.charge > 0 ? `, so its amounts are up ${step.charge * rules().chargePercent}%` : ''}.`),
-      );
+      for (const { s, i } of firings) {
+        notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${s.charge * rules().chargePercent}%` : ''}.`));
+      }
+      if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'It is in a loop: the spark came back round to its second socket.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
     if (step?.broke === 'cut') notes.push(h('li', { class: 'bad' }, 'The link into it crosses a cut, so Charge was reset.'));
 
@@ -681,6 +691,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'The party shares one board. Every player has their own shaped pieces and can put them anywhere on it.'),
           h('li', {}, 'Pieces fit like jigsaw pieces. A tab fits a socket of the same shape: pointed, round or square. A tab cannot press against a flat edge, another tab or the edge of the board.'),
           h('li', {}, 'A spark enters at the gold arrow, into a piece\'s socket, and travels out of its tabs into the pieces they fit. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
+          h('li', {}, 'A few big pieces have two sockets. Bring the spark back round into the second one and the piece fires again: that is a loop. It fires twice at most, because each socket takes the spark once a round.'),
           h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger. So a long path through everyone\'s pieces is worth more than several short ones.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: move or turn one of their pieces, or take one off.'),

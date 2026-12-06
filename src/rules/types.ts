@@ -162,7 +162,7 @@ export interface EffectResult {
   hits: number;
 }
 
-/** One piece the spark reached, in the order it reached them. */
+/** One firing: the spark entering one socket of a piece. A piece with two sockets can appear twice. */
 export interface ChainStep {
   uid: string;
   /** The piece the spark came from, or null when it came from a source. */

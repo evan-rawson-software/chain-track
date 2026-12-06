@@ -43,9 +43,48 @@ describe('the spark', () => {
     expect(order(b)).toEqual(['fork', 'se', 'ne', 'ee']);
   });
 
-  it('fires a piece once, the first time the spark reaches it', () => {
+  it('fires a piece with one socket once', () => {
     const steps = run(board(1, ['fork@0,1', 'se@0,0', 'ne@0,2']));
     expect(new Set(steps.map((s) => s.uid)).size).toBe(steps.length);
+  });
+});
+
+describe('loops', () => {
+  // twin takes the spark from the west, sends it east, and three corner pieces
+  // bring it round into twin's second socket from below.
+  const LOOP = ['twin@0,1', 'bend@1,1', 'bend#2@1,2:1', 'bend#3@0,2:2'];
+
+  it('fires a two-socket piece again when the spark comes back round to its other socket', () => {
+    expect(order(board(1, LOOP))).toEqual(['twin', 'bend', 'bend#2', 'bend#3', 'twin']);
+  });
+
+  it('gives the second firing the Charge built up round the loop', () => {
+    const steps = run(board(1, LOOP));
+    expect(steps.map((s) => s.charge)).toEqual([0, 1, 2, 3, 4]);
+    expect([steps[0].results[0].value, steps[4].results[0].value]).toEqual([10, 18]);
+  });
+
+  it('stops there: every socket takes the spark once a round', () => {
+    const steps = run(board(1, LOOP));
+    expect(steps).toHaveLength(5);
+    expect(steps.filter((s) => s.uid === 'bend')).toHaveLength(1);
+  });
+
+  it('fires a two-socket piece once when only one socket is fed', () => {
+    expect(order(board(1, ['twin@0,1', 'ee@1,1']))).toEqual(['twin', 'ee']);
+  });
+
+  it('does not fire a jammed piece on either pass', () => {
+    const b = board(1, LOOP);
+    const steps = run(b, jamCells(b, [[0, 1]]));
+    expect(steps.filter((s) => s.uid === 'twin').map((s) => s.fired)).toEqual([false, false]);
+  });
+
+  it('counts both firings in a round', () => {
+    const e = enemy([{ name: 'Wait' }], 1000);
+    const f = playRound(startFight(board(1, LOOP), e, rules), defs, e, rules).fight;
+    // twin 10, corners 12, 14, 16, twin again 18.
+    expect(f.enemy.health).toBe(1000 - 70);
   });
 });
 

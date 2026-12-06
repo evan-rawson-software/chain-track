@@ -24,6 +24,8 @@ These two come first when other choices conflict with them.
 - **Pieces are 2D shapes that connect with each other**, and the game should feel like inventory management.
 - **The spark follows connections.** It enters at one edge of the board and travels from piece to piece through matching connectors. The path is the firing order. A piece the spark never reaches does not fire.
 - **One fully shared board.** Everyone places their shapes anywhere on a single board.
+- **Loops are a real strategy, but they must not trigger without end** (2026-12-06).
+- **Some pieces have more than one output. Some powerful pieces have more than one input** (2026-12-06).
 - **The shapes are like jigsaw puzzle pieces** (asked for 2026-12-06, after the first 2D build looked like plain blocks with markers).
 - Pieces are arranged between fights and fire automatically.
 
@@ -55,11 +57,13 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 
 - **Board:** 8 cells wide. 4 rows for one player, plus 2 rows for each further player (8 by 6 for two).
 - **Spark:** enters from the left edge at a marked row. Three or four players get two entry points.
-- **Pieces:** 26 shapes of 1 to 4 cells. Bigger shapes have the bigger numbers. Each piece can be turned in quarter turns.
-- **Tabs and sockets:** each piece has one socket (a notch) and usually one or more tabs (knobs that stick out). They come in three shapes: Ember is pointed, Tide is round, Gale is square. Each also has its own colour.
+- **Pieces:** 29 shapes of 1 to 4 cells. Bigger shapes have the bigger numbers. Each piece can be turned in quarter turns.
+- **Tabs and sockets:** each piece has a socket (a notch) and usually one or more tabs (knobs that stick out). A socket is an input and a tab is an output. Four pieces have two tabs. Three powerful 4-cell pieces have two sockets. They come in three shapes: Ember is pointed, Tide is round, Gale is square. Each also has its own colour.
 - **The look:** each piece is drawn as one continuous puzzle-piece outline with rounded corners. A tab is a knob on a narrow neck; a socket is the matching cut-out. (The designer asked twice for this, the second time for "closer to puzzle piece shapes".) Pieces are still built from square cells underneath.
 - **Fit:** a tab fits a socket of the same shape, and then the two pieces are linked. A tab may also point at an empty cell. A tab may not press against a flat edge, another tab, a socket of another shape or the edge of the board. A socket may face anything.
-- **Path:** the spark comes in through a piece's socket and goes out through its tabs. A piece with no tabs ends the path. A piece with two tabs splits it, and the spark follows one branch to its end before the next. Because every piece has one socket, the linked pieces form a tree growing from the entry point.
+- **Path:** the spark comes in through a piece's socket and goes out through its tabs. A piece with no tabs ends the path. A piece with two tabs splits it, and the spark follows one branch to its end before the next.
+- **Loops:** each socket takes the spark once a round, and a piece fires every time one of its sockets takes it. A two-socket piece therefore fires a second time if the spark is led back round into its other socket, with whatever Charge was built on the way round. Then the loop ends, because the sockets after it are used up. Nothing can fire more often than it has sockets.
+- **Making a loop:** the two-socket pieces are Monsoon, Meteor and Cyclone. Each has its tab and its second socket one above the other on the same side. Three 2-cell hooks (Riptide, Backdraft, Recoil) take the spark in and send it straight back, so one hook of the right shapes closes a loop. Longer loops can be built from ordinary pieces. Each player is dealt one 4-cell piece, and three of the four are two-socket.
 - **Charge:** each piece on the path adds 1 for the pieces after it on its branch. Each point adds 20% to a piece's amounts. One long path through everybody's pieces is therefore worth more than several short ones, which is the main reason for players to link their pieces together.
 - **Effects:** damage (sometimes several hits), block, heal, weaken (lowers the enemy's attack this round) and extra Charge. One piece is **anchored**: jams do not stop it.
 - **Health:** one shared pool, 30 per player. Block lasts for the round.
@@ -74,7 +78,7 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 - **Scaling with players:** enemy health and attacks are multiplied by the number of players.
 - **The forecast** of the round (damage dealt and taken) is always shown, with the firing order numbered on the board.
 
-A rough balance check with two automated parties (2 players, 100 deals): one that never adjusts wins 82% / 29% / 61% against the three enemies; one that adjusts wins 87% / 47% / 75%. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 7 or 8 of its 14 pieces; before the jigsaw fit rules it connected about 10.
+A rough balance check with two automated parties (2 players, 100 deals): one that never adjusts wins 83% / 38% / 64% against the three enemies; one that adjusts wins 92% / 56% / 76%. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 7 or 8 of its 14 pieces and does not build loops on purpose.
 
 ### Things the 2D version raises
 - **The jigsaw fit rules are strict.** A tab that cannot touch a flat edge or the board's edge makes packing harder, and fewer pieces end up connected. If arranging feels fiddly, the first thing to relax is letting a tab rest against a flat edge.
@@ -84,7 +88,8 @@ A rough balance check with two automated parties (2 players, 100 deals): one tha
 
 ## Open questions
 
-1. **Tabs and sockets:** what the three shapes are, whether rarer ones arrive later, and whether pieces may have more than one socket.
+1. **Tabs and sockets:** what the three shapes are, and whether rarer ones arrive later.
+1. **Loops:** is one extra firing per extra socket the right limit, should a closed loop pay anything more, and how easy should closing one be?
 2. **Charge:** how much each piece adds, what it strengthens, and whether it should favour one long path this strongly.
 3. **Board size:** how big it starts and how it grows during a run.
 4. **Spark entry:** one point or several, fixed or chosen by the players, and whether there is an exit to reach.

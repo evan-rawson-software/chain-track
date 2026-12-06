@@ -39,6 +39,8 @@ export const testDefs: Defs = Object.fromEntries(
     // Takes the spark from above, or from below, and passes it east.
     piece('ne', ONE, [port(0, 0, 'N', E, 'socket'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
     piece('se', ONE, [port(0, 0, 'S', E, 'socket'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    // Two sockets, west and south, and a tab on the east: it can fire twice.
+    piece('twin', ONE, [port(0, 0, 'W', E, 'socket'), port(0, 0, 'S', E, 'socket'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
     // A socket and nothing else: the spark stops here.
     piece('end', ONE, [port(0, 0, 'W', E, 'socket')], [{ kind: 'damage', amount: 10 }]),
     // Two tabs back to back, for testing what a tab may touch.

@@ -21,13 +21,16 @@ sharing a board can be tried without networking. There is no map, no rewards and
 
 ## Rules in the prototype
 
-- **Fit.** Pieces fit like jigsaw pieces. Each has one socket and usually some tabs, in three
-  shapes: pointed, round and square. A tab fits a socket of the same shape, and then the pieces are
+- **Fit.** Pieces fit like jigsaw pieces. Each has a socket (an input) and usually some tabs
+  (outputs), in three shapes: pointed, round and square. A tab fits a socket of the same shape, and then the pieces are
   linked. A tab may point at an empty cell, but not at a flat edge, another tab, the wrong socket or
   the edge of the board. Pieces can be turned.
 - **The spark.** It comes in through the socket of the piece at the entry point and goes out
   through its tabs into the pieces they fit. No tabs ends the path; two split it. A piece the spark
   never reaches does nothing.
+- **Loops.** Each socket takes the spark once a round, and a piece fires every time one of its
+  sockets takes it. Three big pieces have two sockets: lead the spark back round into the second
+  and the piece fires again, with the Charge built on the way. Then the loop ends.
 - **Charge.** Each piece on the path adds 1 Charge for the pieces after it. Every point adds 20% to
   a piece's amounts, so one long path through everyone's pieces beats several short ones.
 - **Intents.** Each round the enemy shows its move before the spark runs. Moves can attack, guard,
@@ -45,19 +48,21 @@ earned in a run; there is no limit on spare pieces; the full forecast of the rou
 ## Numbers
 
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
-party health, the deal), `pieces.json` (26 pieces) and `enemies.json` (3 enemies).
+party health, the deal), `pieces.json` (29 pieces) and `enemies.json` (3 enemies).
 
 `npm run sim` plays every enemy with two automated parties, one that never adjusts and one that
 does. With the current numbers, 100 deals, 2 players:
 
 | Enemy | Never adjusts | Adjusts |
 |---|---|---|
-| Bramble Brute | 82% wins | 87% |
-| Lockjaw | 29% | 47% |
-| Mirror Warden | 61% | 75% |
+| Bramble Brute | 83% wins | 92% |
+| Lockjaw | 38% | 56% |
+| Mirror Warden | 64% | 76% |
 
-The automated party is poor at arranging a 2D board (it connects about half its pieces), so both
-columns understate what a person can do. Treat the figures as a rough guide.
+The automated party is poor at arranging a 2D board (it connects about half its pieces and never builds a
+loop on purpose), so both columns understate what a person can do. Treat the figures as a rough guide.
+
+To replay or share a particular deal, add its number to the address: `?deal=17`.
 
 ## Development
 

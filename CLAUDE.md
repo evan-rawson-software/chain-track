@@ -47,11 +47,13 @@ Cells are x, y from the top-left, 0-based; the screens number columns and rows f
 
 A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
 (`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`). In
-content every piece has exactly one socket, on the west side of its handle, so any piece can take
-the spark at an entry point; a test checks this. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
+content every piece has a socket on the west side of its handle, so any piece can take the spark
+at an entry point; a test checks this. The powerful 4-cell pieces have a second socket. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 
-The spark's path (`resolveChain`) is depth-first from each source, following a piece's connectors
-in the order they are written in content. That order is part of the rules: changing it changes
+The spark's path (`resolveChain`) is depth-first from each source, in through a socket and out
+through the piece's tabs in the order they are written in content. Each socket takes the spark
+once a round and a piece fires each time one does, so a two-socket piece can appear twice in the
+steps (a loop) and nothing can fire without end. That order is part of the rules: changing it changes
 which branch fires first.
