@@ -1,12 +1,13 @@
 // The board: one grid shared by the whole party, where shaped pieces sit and
 // connect, and whether an arrangement is legal.
 //
-// Fit rules:
+// Fit rules. Pieces fit like jigsaw pieces:
 //  - a piece lies wholly on the board and overlaps nothing;
-//  - a connector that faces another piece's connector must be the same type;
-//  - a connector that faces a plain edge, an empty cell or the board's edge is
-//    allowed. It simply links to nothing.
-// Two pieces are linked where matching connectors meet. The spark travels along links.
+//  - a tab needs somewhere to go: it must fit a socket of the same shape on the
+//    piece it points at, or point at an empty cell. It cannot press against a
+//    flat edge, another tab, the wrong socket or the edge of the board;
+//  - a socket may face anything. It links only when a matching tab sits in it.
+// Two pieces are linked where a tab sits in a socket. The spark travels along links.
 
 import type { Board, Defs, OpResult, PieceDef, PieceInstance, Placed, Port, Rot, Rules, Side, Source } from './types';
 
@@ -39,7 +40,7 @@ export function shapeOf(def: PieceDef, rot: Rot): Shape {
   let ports = def.ports.map((p) => ({ ...p }));
   for (let i = 0; i < rot; i++) {
     cells = cells.map((c) => ({ x: -c.y, y: c.x }));
-    ports = ports.map((p) => ({ x: -p.y, y: p.x, side: TURN[p.side], type: p.type }));
+    ports = ports.map((p) => ({ x: -p.y, y: p.x, side: TURN[p.side], type: p.type, kind: p.kind }));
   }
   const minX = Math.min(...cells.map((c) => c.x));
   const minY = Math.min(...cells.map((c) => c.y));
@@ -137,15 +138,27 @@ function scan(board: Board, defs: Defs): Scan {
     for (const port of p.ports) {
       const nx = port.x + STEP[port.side].dx;
       const ny = port.y + STEP[port.side].dy;
-      if (nx < 0 || ny < 0 || nx >= board.width || ny >= board.height) continue;
+      const tab = port.kind === 'tab';
+      if (nx < 0 || ny < 0 || nx >= board.width || ny >= board.height) {
+        if (tab) return { problem: `${p.def.name}'s tab would stick out past the edge of the board.`, links: [] };
+        continue;
+      }
       const otherUid = grid[ny * board.width + nx];
       if (otherUid === null || otherUid === p.uid) continue;
       const other = byUid.get(otherUid)!;
       const facing = other.ports.find((q) => q.x === nx && q.y === ny && q.side === OPPOSITE[port.side]);
-      if (!facing) continue;
+      if (!facing) {
+        if (tab) return { problem: `${p.def.name}'s tab has nowhere to go: ${other.def.name} is flat on that side.`, links: [] };
+        continue;
+      }
+      if (facing.kind === port.kind) {
+        if (tab) return { problem: `${p.def.name}'s tab meets ${other.def.name}'s tab. A tab needs a socket.`, links: [] };
+        continue;
+      }
       if (facing.type !== port.type) {
+        const [t, sk, tabOwner, socketOwner] = tab ? [port, facing, p, other] : [facing, port, other, p];
         return {
-          problem: `${p.def.name}'s ${port.type} connector would meet ${other.def.name}'s ${facing.type} connector.`,
+          problem: `${tabOwner.def.name}'s ${t.type} tab does not fit ${socketOwner.def.name}'s ${sk.type} socket.`,
           links: [],
         };
       }

@@ -24,6 +24,7 @@ These two come first when other choices conflict with them.
 - **Pieces are 2D shapes that connect with each other**, and the game should feel like inventory management.
 - **The spark follows connections.** It enters at one edge of the board and travels from piece to piece through matching connectors. The path is the firing order. A piece the spark never reaches does not fire.
 - **One fully shared board.** Everyone places their shapes anywhere on a single board.
+- **The shapes are like jigsaw puzzle pieces** (asked for 2026-12-06, after the first 2D build looked like plain blocks with markers).
 - Pieces are arranged between fights and fire automatically.
 
 ### Combat
@@ -37,7 +38,7 @@ These two come first when other choices conflict with them.
 These were decided for the track on 2026-12-05. The prototype keeps them in 2D form.
 - **Three connector types to start.**
 - **Unbroken runs build power.** Each piece along the path adds to a counter (Charge) that strengthens the pieces after it.
-- **Connectors that meet must match.** On the track every touching pair of pieces had to match. On the board only connectors facing each other must match (see "The prototype").
+- **Connectors that meet must match.** On the track every touching pair of pieces had to match. On the board a tab must fit the socket it points at (see "The prototype").
 
 ### Building it
 - **A TypeScript web app on GitHub Pages**, with the rules kept separate from the screens. It can be played on a phone, and the rules can carry over if the game moves to Godot.
@@ -54,9 +55,10 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 
 - **Board:** 8 cells wide. 4 rows for one player, plus 2 rows for each further player (8 by 6 for two).
 - **Spark:** enters from the left edge at a marked row. Three or four players get two entry points.
-- **Pieces:** 26 shapes of 1 to 4 cells. Bigger shapes have the bigger numbers. Each piece has connectors on some of its outer edges and can be turned in quarter turns.
-- **Connectors:** Ember, Tide and Gale, each with its own colour and shape. Where two connectors face each other they must be the same kind, and then the two pieces are linked. A connector facing a plain edge or an empty cell is allowed and links to nothing.
-- **Path:** the spark fires the piece at the entry point, then leaves through that piece's other connectors. A piece with one connector ends the path. A piece with three splits it, and the spark follows one branch to its end before the next. A piece fires once.
+- **Pieces:** 26 shapes of 1 to 4 cells. Bigger shapes have the bigger numbers. Each piece can be turned in quarter turns.
+- **Tabs and sockets:** each piece has one socket (a notch) and usually one or more tabs (knobs that stick out). They come in three shapes: Ember is pointed, Tide is round, Gale is square. Each also has its own colour.
+- **Fit:** a tab fits a socket of the same shape, and then the two pieces are linked. A tab may also point at an empty cell. A tab may not press against a flat edge, another tab, a socket of another shape or the edge of the board. A socket may face anything.
+- **Path:** the spark comes in through a piece's socket and goes out through its tabs. A piece with no tabs ends the path. A piece with two tabs splits it, and the spark follows one branch to its end before the next. Because every piece has one socket, the linked pieces form a tree growing from the entry point.
 - **Charge:** each piece on the path adds 1 for the pieces after it on its branch. Each point adds 20% to a piece's amounts. One long path through everybody's pieces is therefore worth more than several short ones, which is the main reason for players to link their pieces together.
 - **Effects:** damage (sometimes several hits), block, heal, weaken (lowers the enemy's attack this round) and extra Charge. One piece is **anchored**: jams do not stop it.
 - **Health:** one shared pool, 30 per player. Block lasts for the round.
@@ -71,16 +73,17 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 - **Scaling with players:** enemy health and attacks are multiplied by the number of players.
 - **The forecast** of the round (damage dealt and taken) is always shown, with the firing order numbered on the board.
 
-A rough balance check with two automated parties (2 players, 100 deals): one that never adjusts wins 95% / 59% / 75% against the three enemies; one that adjusts wins 96% / 66% / 80%. The automated party is poor at rearranging a 2D board, so the second figures understate what a person can do. It connects about 10 of its 14 pieces.
+A rough balance check with two automated parties (2 players, 100 deals): one that never adjusts wins 82% / 29% / 61% against the three enemies; one that adjusts wins 87% / 47% / 75%. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 7 or 8 of its 14 pieces; before the jigsaw fit rules it connected about 10.
 
 ### Things the 2D version raises
+- **The jigsaw fit rules are strict.** A tab that cannot touch a flat edge or the board's edge makes packing harder, and fewer pieces end up connected. If arranging feels fiddly, the first thing to relax is letting a tab rest against a flat edge.
 - **Reacting is harder than on a track.** Moving one piece in the middle of a path can disconnect everything after it. Two adjustments may be too few, or pieces may need a cheaper way to be nudged.
 - **One entry point is a single point of failure.** A jam on the first piece removes Charge from the whole board.
 - **Who owns what on a shared board.** The prototype lets a player move only their own pieces. Nothing reserves space, so players can crowd each other.
 
 ## Open questions
 
-1. **Connectors:** what the three types are, and whether rarer types arrive later.
+1. **Tabs and sockets:** what the three shapes are, whether rarer ones arrive later, and whether pieces may have more than one socket.
 2. **Charge:** how much each piece adds, what it strengthens, and whether it should favour one long path this strongly.
 3. **Board size:** how big it starts and how it grows during a run.
 4. **Spark entry:** one point or several, fixed or chosen by the players, and whether there is an exit to reach.

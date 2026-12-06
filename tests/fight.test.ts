@@ -18,9 +18,9 @@ describe('the spark', () => {
     expect(order(board(1, ['ee@0,1']))).toEqual(['ee']);
   });
 
-  it('does not enter a piece with no connector facing the source', () => {
-    // "up" has south and east connectors only.
-    expect(order(board(1, ['up@0,1']))).toEqual([]);
+  it('does not enter a piece with no socket facing the source', () => {
+    // "ne" has its socket on top.
+    expect(order(board(1, ['ne@0,1']))).toEqual([]);
   });
 
   it('travels along links, and the path is the firing order', () => {
@@ -33,18 +33,18 @@ describe('the spark', () => {
   });
 
   it('turns corners through a bent piece', () => {
-    // West in, south out, then a piece turned to take it from the north.
-    expect(order(board(1, ['bend@0,1', 'bend#2@0,2:1']))).toEqual(['bend', 'bend#2']);
+    // West in, south out, into a piece whose socket is on top.
+    expect(order(board(1, ['bend@0,1', 'ne@0,2']))).toEqual(['bend', 'ne']);
   });
 
   it('splits at a piece with several connectors, one whole branch before the next', () => {
-    // fork lists its north connector before its south one.
-    const b = board(1, ['fork@0,1', 'up@0,2:3', 'ee@1,2', 'bend@0,0:3']);
-    expect(order(b)).toEqual(['fork', 'bend', 'up', 'ee']);
+    // fork lists its north tab before its south one.
+    const b = board(1, ['fork@0,1', 'ne@0,2', 'ee@1,2', 'se@0,0']);
+    expect(order(b)).toEqual(['fork', 'se', 'ne', 'ee']);
   });
 
   it('fires a piece once, the first time the spark reaches it', () => {
-    const steps = run(board(1, ['fork@0,1', 'bend@0,0:3', 'bend#2@0,2:1']));
+    const steps = run(board(1, ['fork@0,1', 'se@0,0', 'ne@0,2']));
     expect(new Set(steps.map((s) => s.uid)).size).toBe(steps.length);
   });
 });
@@ -64,8 +64,8 @@ describe('Charge', () => {
   });
 
   it('is passed to every branch of a split', () => {
-    const steps = run(board(1, ['ee@0,1', 'fork@1,1', 'bend@1,0:3', 'bend#2@1,2:1']));
-    expect(steps.map((s) => [s.uid, s.charge])).toEqual([['ee', 0], ['fork', 1], ['bend', 2], ['bend#2', 2]]);
+    const steps = run(board(1, ['ee@0,1', 'fork@1,1', 'se@1,0', 'ne@1,2']));
+    expect(steps.map((s) => [s.uid, s.charge])).toEqual([['ee', 0], ['fork', 1], ['se', 2], ['ne', 2]]);
   });
 
   it('gets extra from an amplifier', () => {
@@ -149,7 +149,7 @@ describe('cuts', () => {
   });
 
   it('cuts links going down as well as across', () => {
-    const b = board(1, ['bend@0,1', 'bend#2@0,2:1']);
+    const b = board(1, ['bend@0,1', 'ne@0,2']);
     expect(charges(b, { ...calm, cuts: [{ axis: 'h', after: 1 }] })).toEqual([0, 0]);
     expect(charges(b, { ...calm, cuts: [{ axis: 'v', after: 0 }] })).toEqual([0, 1]);
   });
@@ -230,7 +230,7 @@ describe('a round', () => {
   it('gives the same result every time for the same inputs', () => {
     const e = enemy([{ name: 'Hit', attack: 7, jam: { columns: [1] } }], 60);
     const play = () => {
-      let f = fight(['ee@0,2', 'fork@1,2', '2.bend@1,1:3', 'bend#2@1,3:1'], e, 2);
+      let f = fight(['ee@0,2', 'fork@1,2', '2.se@1,1', 'ne@1,3'], e, 2);
       const log = [];
       while (f.result === 'ongoing' && f.round < 50) {
         const r = playRound(f, defs, e, rules);

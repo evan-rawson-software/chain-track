@@ -19,12 +19,17 @@ export type Effect =
   /** Adds extra Charge for the pieces after this one. Not scaled. */
   | { kind: 'charge'; amount: number };
 
-/** A connector on the outer edge of one of a piece's cells. */
+/** A tab sticks out of a piece; a socket is the notch a tab fits into. */
+export type PortKind = 'tab' | 'socket';
+
+/** A jigsaw connector on the outer edge of one of a piece's cells. */
 export interface Port {
   x: number;
   y: number;
   side: Side;
+  /** The connector's shape. A tab only fits a socket of the same shape. */
   type: Connector;
+  kind: PortKind;
 }
 
 export interface PieceDef {

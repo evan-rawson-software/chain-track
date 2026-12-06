@@ -52,7 +52,7 @@ interface Opening {
   type: Connector | null;
 }
 
-/** Empty cells where a new piece could link on: beside an open connector, or at a source. */
+/** Empty cells where a new piece's socket could link on: in front of an open tab, or at a source. */
 function openings(board: Board): Opening[] {
   const grid = occupancy(board, defs);
   const free = (x: number, y: number) => x >= 0 && y >= 0 && x < board.width && y < board.height && grid[y * board.width + x] === null;
@@ -60,6 +60,7 @@ function openings(board: Board): Opening[] {
   for (const s of board.sources) if (free(s.x, s.y)) out.push({ x: s.x, y: s.y, side: s.side, type: null });
   for (const p of onBoard(board, defs)) {
     for (const port of p.ports) {
+      if (port.kind !== 'tab') continue;
       const x = port.x + STEP[port.side].dx;
       const y = port.y + STEP[port.side].dy;
       if (free(x, y)) out.push({ x, y, side: OPPOSITE[port.side], type: port.type });
@@ -76,7 +77,7 @@ function attachments(board: Board, uid: string, at: Opening[]): Adjustment[] {
     for (const rot of ROTS) {
       const shape = shapeOf(def, rot);
       for (const port of shape.ports) {
-        if (port.side !== o.side || (o.type !== null && port.type !== o.type)) continue;
+        if (port.kind !== 'socket' || port.side !== o.side || (o.type !== null && port.type !== o.type)) continue;
         out.push({ kind: 'place', uid, x: o.x - port.x + shape.handle.x, y: o.y - port.y + shape.handle.y, rot });
       }
     }

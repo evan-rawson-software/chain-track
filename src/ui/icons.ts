@@ -29,7 +29,7 @@ export function iconAt(name: keyof typeof BODY, x: number, y: number, size: numb
 export const CONNECTOR_SHAPE: Record<Connector, string> = {
   ember: svg('<path d="M8 2l6.5 12h-13z"/>'),
   tide: svg('<circle cx="8" cy="8" r="6"/>'),
-  gale: svg('<path d="M8 1l7 7-7 7-7-7z"/>'),
+  gale: svg('<path d="M2.5 2.5h11v11h-11z"/>'),
 };
 
 export const CONNECTOR_NAME: Record<Connector, string> = { ember: 'Ember', tide: 'Tide', gale: 'Gale' };

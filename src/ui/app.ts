@@ -398,7 +398,7 @@ export function startApp(root: HTMLElement): void {
     const reached = steps.length;
     const status =
       onBoardCount === 0
-        ? 'The board is empty. Start at the gold arrow: that is where the spark comes in.'
+        ? 'The board is empty. Start at the gold arrow: put a piece there with its socket facing the arrow.'
         : reached === onBoardCount
           ? onBoardCount === 1
             ? 'The spark reaches the one piece on the board.'
@@ -474,11 +474,11 @@ export function startApp(root: HTMLElement): void {
     const step = index >= 0 ? steps[index] : undefined;
     const inFight = state.screen === 'fight';
     const able = canAct(owner);
-    const types = [...new Set(def.ports.map((p) => p.type))];
 
     const notes: HTMLElement[] = [];
-    if (def.ports.length === 1) notes.push(h('li', {}, 'One connector only: the spark stops here.'));
-    if (def.ports.length > 2) notes.push(h('li', {}, 'Several connectors: the spark splits and carries on down each one.'));
+    const tabs = def.ports.filter((port) => port.kind === 'tab').length;
+    if (tabs === 0) notes.push(h('li', {}, 'No tabs: the spark stops here.'));
+    if (tabs > 1) notes.push(h('li', {}, 'Several tabs: the spark splits and carries on out of each one.'));
     if (def.anchor) notes.push(h('li', {}, 'Anchored: a jam does not stop it.'));
     if (step && !step.fired) notes.push(h('li', { class: 'bad' }, 'Jammed this round: it will not fire, and the spark leaves it with no Charge.'));
     else if (step) {
@@ -506,7 +506,14 @@ export function startApp(root: HTMLElement): void {
           h(
             'p',
             { class: 'conns' },
-            types.map((t) => h('span', { class: `conn ${t}` }, h('span', { class: 'icon', html: CONNECTOR_SHAPE[t] }), CONNECTOR_NAME[t])),
+            def.ports.map((port) =>
+              h(
+                'span',
+                { class: `conn ${port.type}${port.kind === 'socket' ? ' in' : ''}` },
+                h('span', { class: 'icon', html: CONNECTOR_SHAPE[port.type] }),
+                `${CONNECTOR_NAME[port.type]} ${port.kind}`,
+              ),
+            ),
           ),
           h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), notes),
         ),
@@ -672,8 +679,8 @@ export function startApp(root: HTMLElement): void {
           'ol',
           {},
           h('li', {}, 'The party shares one board. Every player has their own shaped pieces and can put them anywhere on it.'),
-          h('li', {}, 'Pieces have connectors on some edges. Where two connectors meet they must be the same kind, and then the pieces are linked.'),
-          h('li', {}, 'A spark enters at the gold arrow and travels from piece to piece along the links. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
+          h('li', {}, 'Pieces fit like jigsaw pieces. A tab fits a socket of the same shape: pointed, round or square. A tab cannot press against a flat edge, another tab or the edge of the board.'),
+          h('li', {}, 'A spark enters at the gold arrow, into a piece\'s socket, and travels out of its tabs into the pieces they fit. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
           h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger. So a long path through everyone\'s pieces is worth more than several short ones.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: move or turn one of their pieces, or take one off.'),

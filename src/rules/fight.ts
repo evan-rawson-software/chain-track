@@ -76,8 +76,8 @@ export function scaled(amount: number, charge: number, rules: Rules): number {
 }
 
 /**
- * The path of the spark. It enters at each source, fires the piece there, then
- * leaves through that piece's other connectors, in the order they are written,
+ * The path of the spark. It enters at each source through a socket, fires the
+ * piece there, then leaves through that piece's other connectors, in the order they are written,
  * following each branch to its end before starting the next. A piece fires
  * once, the first time the spark reaches it. Each piece adds 1 Charge for the
  * pieces after it on its branch. Pieces the spark never reaches do not appear.
@@ -129,7 +129,7 @@ export function resolveChain(board: Board, defs: Defs, rules: Rules, intent: Res
 
   for (const source of board.sources) {
     for (const p of pieces.values()) {
-      if (p.ports.some((port) => port.x === source.x && port.y === source.y && port.side === source.side)) {
+      if (p.ports.some((port) => port.kind === 'socket' && port.x === source.x && port.y === source.y && port.side === source.side)) {
         visit(p.uid, null, 0, undefined);
       }
     }

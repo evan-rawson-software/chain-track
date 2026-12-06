@@ -45,8 +45,10 @@ look at the changed screens at phone width, before pushing.
 One grid for the whole party: `boardWidth` cells wide, `rowsBase + rowsPerPlayer * players` tall.
 Cells are x, y from the top-left, 0-based; the screens number columns and rows from 1.
 
-A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus connectors
-(`ports`) on outer edges. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
+A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
+(`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`). In
+content every piece has exactly one socket, on the west side of its handle, so any piece can take
+the spark at an entry point; a test checks this. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 

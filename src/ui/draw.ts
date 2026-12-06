@@ -1,5 +1,5 @@
-// Drawing the board and its pieces as SVG. Shapes are polyominoes, so they are
-// drawn cell by cell with an outline round the outside and a marker for each connector.
+// Drawing the board and its pieces as SVG. Shapes are polyominoes, drawn cell by
+// cell with an outline round the outside, a knob for each tab and a notch for each socket.
 
 import { onBoard, OPPOSITE, shapeOf, STEP } from '../rules';
 import type { Board, ChainStep, Connector, Defs, EffectResult, Link, PieceDef, Port, ResolvedIntent, Rot, Side } from '../rules';
@@ -21,6 +21,10 @@ const FX_COLOR: Record<EffectResult['kind'], string> = {
 const GOLD = '#ffd166';
 const BAD = '#ff6b6b';
 const DARK = '#13151b';
+/** How far a knob reaches, as a share of a cell. */
+const KNOB = 0.3;
+/** The colour seen through a socket: the board behind the piece. */
+const HOLE = '#0d0f14';
 
 /** The middle of one edge of a cell. */
 function edge(x: number, y: number, side: Side, cell: number): { mx: number; my: number } {
@@ -29,17 +33,55 @@ function edge(x: number, y: number, side: Side, cell: number): { mx: number; my:
   return { mx: cx + (STEP[side].dx * cell) / 2, my: cy + (STEP[side].dy * cell) / 2 };
 }
 
-/** A connector marker: a triangle for Ember, a circle for Tide, a diamond for Gale. */
-function nub(port: Port, cell: number): string {
+/**
+ * A jigsaw knob based on the middle of a cell edge. With dir 1 it sticks out of
+ * the cell (a tab); with dir -1 it is cut into the cell (a socket). Ember is
+ * pointed, Tide is round, Gale is square, so a tab and its socket are the same outline.
+ */
+function knob(port: Port, cell: number, dir: 1 | -1, attrs: string): string {
   const { mx, my } = edge(port.x, port.y, port.side, cell);
-  const s = cell * 0.15;
-  const attrs = `fill="${CONNECTOR_COLOR[port.type]}" stroke="${DARK}" stroke-width="${cell * 0.035}"`;
-  if (port.type === 'tide') return `<circle cx="${mx}" cy="${my}" r="${s * 0.9}" ${attrs}/>`;
-  const pts =
-    port.type === 'ember'
-      ? [[mx, my - s], [mx + s, my + s * 0.8], [mx - s, my + s * 0.8]]
-      : [[mx, my - s], [mx + s, my], [mx, my + s], [mx - s, my]];
-  return `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" ${attrs}/>`;
+  const ux = STEP[port.side].dx * dir;
+  const uy = STEP[port.side].dy * dir;
+  const px = -STEP[port.side].dy;
+  const py = STEP[port.side].dx;
+  const at = (along: number, across: number) => `${(mx + ux * along + px * across).toFixed(2)} ${(my + uy * along + py * across).toFixed(2)}`;
+  const depth = cell * KNOB;
+  let d: string;
+  if (port.type === 'ember') {
+    const half = cell * 0.2;
+    d = `M${at(-1, -half)}L${at(depth, 0)}L${at(-1, half)}Z`;
+  } else if (port.type === 'gale') {
+    const half = cell * 0.15;
+    d = `M${at(-1, -half)}L${at(depth * 0.85, -half)}L${at(depth * 0.85, half)}L${at(-1, half)}Z`;
+  } else {
+    const r = cell * 0.15;
+    const neck = r * 0.55;
+    const c = depth - r;
+    const k = Math.sqrt(r * r - neck * neck);
+    d = `M${at(-1, -neck)}L${at(c - k, -neck)}A${r} ${r} 0 1 ${dir === 1 ? 1 : 0} ${at(c - k, neck)}L${at(-1, neck)}Z`;
+  }
+  return `<path d="${d}" ${attrs} stroke-linejoin="round"/>`;
+}
+
+/** A tab is part of its piece: outlined in the piece's colour and filled with the connector's. Gold-edged when it sits in a socket. */
+const tab = (port: Port, cell: number, color: string, linked: boolean) =>
+  knob(port, cell, 1, `fill="${CONNECTOR_COLOR[port.type]}" stroke="${linked ? GOLD : color}" stroke-width="${cell * 0.055}"`);
+/** A socket is a notch cut out of its piece, rimmed in the connector's colour. */
+const socket = (port: Port, cell: number) =>
+  knob(port, cell, -1, `fill="${HOLE}" stroke="${CONNECTOR_COLOR[port.type]}" stroke-width="${cell * 0.05}"`);
+const knobs = (ports: Port[], cell: number, kind: Port['kind'], color: string, linked: (p: Port) => boolean = () => false) =>
+  ports.filter((p) => p.kind === kind).map((p) => (kind === 'tab' ? tab(p, cell, color, linked(p)) : socket(p, cell))).join('');
+
+/** Where to centre the label in the handle cell: nudged away from any socket cut into that cell. */
+function labelCentre(ports: Port[], handle: { x: number; y: number }, cell: number): { x: number; y: number } {
+  let x = handle.x * cell + cell / 2;
+  let y = handle.y * cell + cell / 2;
+  for (const p of ports) {
+    if (p.kind !== 'socket' || p.x !== handle.x || p.y !== handle.y) continue;
+    x -= STEP[p.side].dx * cell * KNOB * 0.42;
+    y -= STEP[p.side].dy * cell * KNOB * 0.42;
+  }
+  return { x, y };
 }
 
 /** The cells and outline of a shape, with its top-left at 0, 0. */
@@ -98,17 +140,19 @@ function baseResults(def: PieceDef): EffectResult[] {
 /** A small picture of one piece on its own, for the bench and the detail panel. */
 export function pieceSvg(def: PieceDef, rot: Rot, owner: number, cell: number, showHandle = false): string {
   const shape = shapeOf(def, rot);
-  const pad = cell * 0.2;
+  const pad = cell * 0.38;
   const w = shape.width * cell + pad * 2;
   const h = shape.height * cell + pad * 2;
   const hx = shape.handle.x * cell + cell / 2;
   const hy = shape.handle.y * cell + cell / 2;
+  const at = labelCentre(shape.ports, shape.handle, cell);
   return (
     `<svg viewBox="${-pad} ${-pad} ${w} ${h}" width="${w}" height="${h}" class="piece-svg" aria-hidden="true">` +
     body(shape.cells, cell, OWNER_COLOR[owner], 0.3, false) +
     (def.anchor ? `<circle cx="${hx}" cy="${hy}" r="${cell * 0.42}" fill="none" stroke="${GOLD}" stroke-width="${cell * 0.05}"/>` : '') +
-    label(baseResults(def), hx, hy, cell) +
-    shape.ports.map((p) => nub(p, cell)).join('') +
+    knobs(shape.ports, cell, 'socket', OWNER_COLOR[owner]) +
+    label(baseResults(def), at.x, at.y, cell) +
+    knobs(shape.ports, cell, 'tab', OWNER_COLOR[owner]) +
     (showHandle ? `<circle cx="${shape.handle.x * cell + cell * 0.16}" cy="${shape.handle.y * cell + cell * 0.16}" r="${cell * 0.07}" fill="#fff"/>` : '') +
     '</svg>'
   );
@@ -168,9 +212,10 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     out += `<g class="${classes.join(' ')}" data-uid="${p.uid}" transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL})">`;
     out += body(shape.cells, CELL, color, hit ? 0.3 : 0.12, !hit);
     if (p.def.anchor) out += `<circle cx="${hx}" cy="${hy}" r="${CELL * 0.42}" fill="none" stroke="${GOLD}" stroke-width="2"/>`;
-    if (isJammed) out += iconAt('jam', hx - 9, hy - 4, 18, BAD);
-    else out += label(hit ? hit.step.results : baseResults(p.def), hx, hy + (hit ? 5 : 0), CELL);
-    out += shape.ports.map((port) => nub(port, CELL)).join('');
+    const at = labelCentre(shape.ports, shape.handle, CELL);
+    out += knobs(shape.ports, CELL, 'socket', color);
+    if (isJammed) out += iconAt('jam', at.x - 9, at.y - 4, 18, BAD);
+    else out += label(hit ? hit.step.results : baseResults(p.def), at.x, at.y + (hit ? 5 : 0), CELL);
     if (hit) {
       const bx = shape.handle.x * CELL + 11;
       const by = shape.handle.y * CELL + 12;
@@ -185,11 +230,11 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     out += '</g>';
   }
 
-  // Links: a gold ring where two matching connectors meet.
-  for (const link of view.links) {
-    if (link.from > link.to) continue;
-    const { mx, my } = edge(link.x, link.y, link.side, CELL);
-    out += `<circle cx="${mx}" cy="${my}" r="${CELL * 0.19}" fill="none" stroke="${GOLD}" stroke-width="2.5"/>`;
+  // Tabs go on top of everything, because a tab reaches into the piece next door.
+  // A tab that sits in a socket gets a gold edge.
+  for (const p of pieces) {
+    const linked = (port: Port) => view.links.some((l) => l.from === p.uid && l.x === port.x && l.y === port.y && l.side === port.side);
+    out += `<g pointer-events="none"${order.has(p.uid) ? '' : ' opacity="0.6"'}>${knobs(p.ports, CELL, 'tab', OWNER_COLOR[p.owner], linked)}</g>`;
   }
 
   // Jammed cells and cut lines go over the pieces so they can always be seen.
@@ -210,15 +255,15 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
 
   // Where the spark comes in.
   for (const s of board.sources) {
-    const taken = pieces.some((p) => p.ports.some((port) => port.x === s.x && port.y === s.y && port.side === s.side));
+    const taken = pieces.some((p) => p.ports.some((port) => port.kind === 'socket' && port.x === s.x && port.y === s.y && port.side === s.side));
     const { mx, my } = edge(s.x, s.y, s.side, CELL);
     const d = STEP[OPPOSITE[s.side]];
-    const tip = { x: mx + d.dx * 2, y: my + d.dy * 2 };
+    const tip = { x: mx + d.dx * 14, y: my + d.dy * 14 };
     const back = { x: mx - d.dx * 17, y: my - d.dy * 17 };
     const pts = [
       [tip.x, tip.y],
-      [back.x + d.dy * 9, back.y + d.dx * 9],
-      [back.x - d.dy * 9, back.y - d.dx * 9],
+      [back.x + d.dy * 10, back.y + d.dx * 10],
+      [back.x - d.dy * 10, back.y - d.dx * 10],
     ];
     out += `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${taken ? GOLD : 'none'}" stroke="${GOLD}" stroke-width="2" stroke-linejoin="round"/>`;
   }

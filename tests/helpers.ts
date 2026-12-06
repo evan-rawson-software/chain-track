@@ -11,7 +11,7 @@ export const testRules: Rules = {
   deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
 };
 
-const port = (x: number, y: number, side: Side, type: string): Port => ({ x, y, side, type }) as Port;
+const port = (x: number, y: number, side: Side, type: string, kind: 'tab' | 'socket'): Port => ({ x, y, side, type, kind }) as Port;
 const piece = (id: string, cells: [number, number][], ports: Port[], effects: Effect[], anchor = false): PieceDef => ({
   id,
   name: id,
@@ -21,25 +21,34 @@ const piece = (id: string, cells: [number, number][], ports: Port[], effects: Ef
   anchor,
 });
 const ONE: [number, number][] = [[0, 0]];
-const straight = (a: string, b: string) => [port(0, 0, 'W', a), port(0, 0, 'E', b)];
+/** One cell: a socket on the west side, a tab on the east. */
+const straight = (a: string, b: string) => [port(0, 0, 'W', a, 'socket'), port(0, 0, 'E', b, 'tab')];
+const E = 'ember';
 
 /** A small fixed set, so tests do not move when the real content is tuned. */
 export const testDefs: Defs = Object.fromEntries(
   [
-    piece('ee', ONE, straight('ember', 'ember'), [{ kind: 'damage', amount: 10 }]),
-    piece('et', ONE, straight('ember', 'tide'), [{ kind: 'damage', amount: 10 }]),
+    piece('ee', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }]),
+    piece('et', ONE, straight(E, 'tide'), [{ kind: 'damage', amount: 10 }]),
     piece('tt', ONE, straight('tide', 'tide'), [{ kind: 'block', amount: 10 }]),
-    piece('blk', ONE, straight('ember', 'ember'), [{ kind: 'block', amount: 10 }]),
-    piece('bend', ONE, [port(0, 0, 'W', 'ember'), port(0, 0, 'S', 'ember')], [{ kind: 'damage', amount: 10 }]),
-    piece('fork', ONE, [port(0, 0, 'W', 'ember'), port(0, 0, 'N', 'ember'), port(0, 0, 'S', 'ember')], [{ kind: 'damage', amount: 10 }]),
-    piece('up', ONE, [port(0, 0, 'S', 'ember'), port(0, 0, 'E', 'ember')], [{ kind: 'damage', amount: 10 }]),
-    piece('end', ONE, [port(0, 0, 'W', 'ember')], [{ kind: 'damage', amount: 10 }]),
-    piece('bar', [[0, 0], [1, 0]], [port(0, 0, 'W', 'ember'), port(1, 0, 'E', 'ember')], [{ kind: 'damage', amount: 10 }]),
-    piece('ell', [[0, 0], [1, 0], [1, 1]], [port(0, 0, 'W', 'ember'), port(1, 1, 'S', 'ember')], [{ kind: 'damage', amount: 5, hits: 3 }]),
-    piece('amp', ONE, straight('ember', 'ember'), [{ kind: 'charge', amount: 2 }]),
-    piece('anchor', ONE, straight('ember', 'ember'), [{ kind: 'damage', amount: 10 }], true),
-    piece('heal', ONE, straight('ember', 'ember'), [{ kind: 'heal', amount: 10 }]),
-    piece('weak', ONE, straight('ember', 'ember'), [{ kind: 'weaken', amount: 10 }]),
+    piece('blk', ONE, straight(E, E), [{ kind: 'block', amount: 10 }]),
+    // West socket, south tab.
+    piece('bend', ONE, [port(0, 0, 'W', E, 'socket'), port(0, 0, 'S', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    // West socket, then a north tab and a south tab, in that order.
+    piece('fork', ONE, [port(0, 0, 'W', E, 'socket'), port(0, 0, 'N', E, 'tab'), port(0, 0, 'S', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    // Takes the spark from above, or from below, and passes it east.
+    piece('ne', ONE, [port(0, 0, 'N', E, 'socket'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    piece('se', ONE, [port(0, 0, 'S', E, 'socket'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    // A socket and nothing else: the spark stops here.
+    piece('end', ONE, [port(0, 0, 'W', E, 'socket')], [{ kind: 'damage', amount: 10 }]),
+    // Two tabs back to back, for testing what a tab may touch.
+    piece('tabs', ONE, [port(0, 0, 'W', E, 'tab'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    piece('bar', [[0, 0], [1, 0]], [port(0, 0, 'W', E, 'socket'), port(1, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    piece('ell', [[0, 0], [1, 0], [1, 1]], [port(0, 0, 'W', E, 'socket'), port(1, 1, 'S', E, 'tab')], [{ kind: 'damage', amount: 5, hits: 3 }]),
+    piece('amp', ONE, straight(E, E), [{ kind: 'charge', amount: 2 }]),
+    piece('anchor', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }], true),
+    piece('heal', ONE, straight(E, E), [{ kind: 'heal', amount: 10 }]),
+    piece('weak', ONE, straight(E, E), [{ kind: 'weaken', amount: 10 }]),
   ].map((p) => [p.id, p]),
 );
 

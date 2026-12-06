@@ -5,7 +5,7 @@ A one-fight prototype for a co-op roguelite about arranging linked pieces on a s
 Play it: https://evan-rawson-software.github.io/chain-track/
 
 The party shares one board and arranges shaped pieces on it, as in an inventory-management game.
-Pieces have connectors on some edges and link where matching connectors meet. A spark enters at the
+Pieces are jigsaw-style: a tab on one fits a socket of the same shape on the next. A spark enters at the
 edge of the board and runs along the links by itself, firing each piece it reaches. Fights run in
 rounds: the enemy shows what it will do, each player makes a few adjustments, the spark runs, the
 enemy acts.
@@ -21,12 +21,13 @@ sharing a board can be tried without networking. There is no map, no rewards and
 
 ## Rules in the prototype
 
-- **Fit.** A piece must lie on the board and overlap nothing. Where two connectors face each other
-  they must be the same kind; then the pieces are linked. A connector against a plain edge or an
-  empty cell is fine and links to nothing. Pieces can be turned.
-- **The spark.** It fires the piece at the entry point, then leaves through that piece's other
-  connectors. One connector ends the path; three split it. A piece the spark never reaches does
-  nothing.
+- **Fit.** Pieces fit like jigsaw pieces. Each has one socket and usually some tabs, in three
+  shapes: pointed, round and square. A tab fits a socket of the same shape, and then the pieces are
+  linked. A tab may point at an empty cell, but not at a flat edge, another tab, the wrong socket or
+  the edge of the board. Pieces can be turned.
+- **The spark.** It comes in through the socket of the piece at the entry point and goes out
+  through its tabs into the pieces they fit. No tabs ends the path; two split it. A piece the spark
+  never reaches does nothing.
 - **Charge.** Each piece on the path adds 1 Charge for the pieces after it. Every point adds 20% to
   a piece's amounts, so one long path through everyone's pieces beats several short ones.
 - **Intents.** Each round the enemy shows its move before the spark runs. Moves can attack, guard,
@@ -51,12 +52,12 @@ does. With the current numbers, 100 deals, 2 players:
 
 | Enemy | Never adjusts | Adjusts |
 |---|---|---|
-| Bramble Brute | 95% wins | 96% |
-| Lockjaw | 59% | 66% |
-| Mirror Warden | 75% | 80% |
+| Bramble Brute | 82% wins | 87% |
+| Lockjaw | 29% | 47% |
+| Mirror Warden | 61% | 75% |
 
-The automated party is poor at rearranging a 2D board, so the second column understates what a
-person can do. Treat the figures as a rough guide.
+The automated party is poor at arranging a 2D board (it connects about half its pieces), so both
+columns understate what a person can do. Treat the figures as a rough guide.
 
 ## Development
 

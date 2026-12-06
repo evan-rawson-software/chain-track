@@ -7,8 +7,10 @@ describe('content', () => {
     expect(contentProblems()).toEqual([]);
   });
 
-  it('gives every piece a west connector, so any piece can take the spark at the source', () => {
-    for (const p of pieceList) expect(p.ports.some((port) => port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
+  it('gives every piece a west socket on its handle, so any piece can take the spark at the source', () => {
+    for (const p of pieceList) {
+      expect(p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
+    }
   });
 });
 

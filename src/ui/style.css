@@ -1139,3 +1139,25 @@ button:disabled {
   flex-direction: column;
   gap: 3px;
 }
+
+.conn.in {
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.conn.in.ember {
+  color: var(--ember);
+}
+
+.conn.in.tide {
+  color: var(--tide);
+}
+
+.conn.in.gale {
+  color: var(--gale);
+}
+
+.conns {
+  flex-wrap: wrap;
+}

@@ -31,7 +31,9 @@ export function contentProblems(): string[] {
     }
     if (p.ports.length === 0) out.push(`${p.id}: no connectors.`);
     for (const port of p.ports) {
-      if (!CONNECTORS.includes(port.type) || !SIDES.includes(port.side)) out.push(`${p.id}: unknown connector or side.`);
+      if (!CONNECTORS.includes(port.type) || !SIDES.includes(port.side) || (port.kind !== 'tab' && port.kind !== 'socket')) {
+        out.push(`${p.id}: unknown connector, side or kind.`);
+      }
       else if (!has(port.x, port.y)) out.push(`${p.id}: a connector is on a cell the piece does not cover.`);
       else if (has(port.x + STEP[port.side].dx, port.y + STEP[port.side].dy)) {
         out.push(`${p.id}: a connector points into the piece itself.`);
