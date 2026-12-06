@@ -3,8 +3,8 @@
     "id": "brute",
     "name": "Bramble Brute",
     "blurb": "Hits hard and often. A first fight: learn to read its intent and build block when it matters.",
-    "healthPerPlayer": 300,
-    "ramp": 4,
+    "healthPerPlayer": 330,
+    "ramp": 3,
     "intents": [
       {
         "name": "Swipe",
@@ -35,8 +35,8 @@
     "id": "lockjaw",
     "name": "Lockjaw",
     "blurb": "Attacks the board itself. It jams columns and rows and cuts the board, so the same arrangement never works twice.",
-    "healthPerPlayer": 330,
-    "ramp": 4,
+    "healthPerPlayer": 360,
+    "ramp": 3,
     "intents": [
       {
         "name": "Clamp",
@@ -87,8 +87,8 @@
     "id": "warden",
     "name": "Mirror Warden",
     "blurb": "Punishes the wrong kind of chain at the wrong time. Many small hits hurt you while its thorns are up.",
-    "healthPerPlayer": 320,
-    "ramp": 4,
+    "healthPerPlayer": 350,
+    "ramp": 3,
     "intents": [
       {
         "name": "Thorn Mantle",

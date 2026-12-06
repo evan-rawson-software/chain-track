@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjust, chainTotals, intentFor, playRound, resolveChain, scaled, startFight } from '../src/rules';
+import { adjust, chainTotals, chargeBonus, intentFor, playRound, resolveChain, scaled, startFight } from '../src/rules';
 import type { EnemyDef, Intent, ResolvedIntent } from '../src/rules';
 import { board, testDefs as defs, testRules as rules } from './helpers';
 
@@ -99,6 +99,14 @@ describe('Charge', () => {
     expect([scaled(10, 0, rules), scaled(10, 3, rules), scaled(4, 1, rules), scaled(4, 2, rules)]).toEqual([10, 16, 4, 5]);
   });
 
+  it('is worth less for each extra point once the rules say so', () => {
+    const stepped = { ...rules, chargeSteps: [{ upTo: 4, percent: 20 }, { upTo: 8, percent: 10 }, { upTo: null, percent: 3 }] };
+    expect([0, 1, 4, 5, 8, 9, 20].map((c) => chargeBonus(c, stepped))).toEqual([0, 20, 80, 90, 120, 123, 156]);
+    expect(scaled(10, 8, stepped)).toBe(22);
+    // It never goes down as Charge goes up.
+    for (let c = 1; c < 40; c++) expect(chargeBonus(c, stepped)).toBeGreaterThan(chargeBonus(c - 1, stepped));
+  });
+
   it('grows by one for each piece along the path', () => {
     expect(charges(board(1, ROW))).toEqual([0, 1, 2, 3]);
     expect(chainTotals(run(board(1, ROW)), calm).damage).toBe(10 + 12 + 14 + 16);
@@ -134,6 +142,13 @@ describe('intents', () => {
     const e = enemy([{ name: 'Hit', attack: 5, guard: 3 }]);
     expect(intentFor(e, 1, board(1, [])).attack).toBe(5);
     expect(intentFor(e, 1, board(2, []))).toMatchObject({ attack: 10, guard: 6 });
+  });
+
+  it('gives the enemy extra health for each player beyond the first', () => {
+    const e = enemy([{ name: 'Wait' }], 100);
+    const grown = { ...rules, enemyHealthPerExtraPlayerPercent: 15 };
+    expect([1, 2, 4].map((n) => startFight(board(n, []), e, grown).enemy.maxHealth)).toEqual([100, 230, 580]);
+    expect(startFight(board(4, []), e, rules).enemy.maxHealth).toBe(400);
   });
 
   it('repeats the list and ramps attacks each time round', () => {

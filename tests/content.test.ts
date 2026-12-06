@@ -150,8 +150,13 @@ describe('rare pieces', () => {
     expect(rareStrength(6, 6, 1, 0, rules)).toBeGreaterThan(rareStrength(6, 6, 1, 1, rules));
     expect(rareStrength(6, 6, 1, 1, rules)).toBeGreaterThan(rareStrength(6, 6, 1, 2, rules));
     expect(rareStrength(8, 6, 1, 1, rules)).toBeGreaterThan(rareStrength(5, 6, 1, 1, rules));
-    // 6 cells at 6 each is 36; four corners beyond a plain block add 32%; one extra socket adds 40%; no tab keeps 175%.
-    expect(rareStrength(6, 8, 2, 0, rules)).toBe(Math.floor((Math.floor((Math.floor((36 * 132) / 100) * 140) / 100) * 175) / 100));
+    // 6 cells at 6 each is 36. Four corners beyond a plain block add 32%, one extra socket 40%, no tab 75%: 247% in all.
+    expect(rareStrength(6, 8, 2, 0, rules)).toBe(Math.floor((36 * 247) / 100));
+  });
+
+  it('never makes a rare piece stronger than the cap', () => {
+    expect(rareStrength(8, 16, 3, 0, rules)).toBe(rules.rare.cap);
+    for (const p of many) expect(pieceStrength(p)).toBeLessThanOrEqual(rules.rare.cap);
   });
 
   it('give each piece the strength its shape and connectors earn', () => {

@@ -45,18 +45,18 @@ function hasHole(cells: [number, number][]): boolean {
 }
 
 /**
- * How strong a generated piece is. Whole numbers only, rounded down at each step:
- * size, then more for a complex outline, more for extra sockets (harder to feed),
- * and less for every tab (it passes the spark on), most of all for none.
+ * How strong a generated piece is. It starts from its size, then one percentage
+ * is built by adding: more for each corner in a complex outline, more for each
+ * extra socket (harder to feed), and more or less by the number of tabs (none
+ * is the strongest; each tab passes the spark on). The bonuses add, they do not
+ * multiply, and the result is capped. Whole numbers, rounded down.
  */
 export function rareStrength(size: number, corners: number, sockets: number, tabs: number, rules: Rules): number {
   const r = rules.rare;
-  const tabKeys = Object.keys(r.tabPercent).map(Number);
-  const tabPercent = r.tabPercent[String(Math.min(tabs, Math.max(...tabKeys)))];
-  let s = size * r.perCell;
-  s = Math.floor((s * (100 + r.cornerPercent * Math.max(0, corners - 4))) / 100);
-  s = Math.floor((s * (100 + r.socketPercent * Math.max(0, sockets - 1))) / 100);
-  return Math.max(1, Math.floor((s * tabPercent) / 100));
+  const most = Math.max(...Object.keys(r.tabBonusPercent).map(Number));
+  const percent =
+    100 + r.cornerPercent * Math.max(0, corners - 4) + r.socketPercent * Math.max(0, sockets - 1) + r.tabBonusPercent[String(Math.min(tabs, most))];
+  return Math.max(1, Math.min(r.cap, Math.floor((size * r.perCell * percent) / 100)));
 }
 
 const FIRST = ['Grim', 'Storm', 'Ash', 'Deep', 'Wild', 'Iron', 'Star', 'Void', 'Sun', 'Frost'];

@@ -70,9 +70,22 @@ export function intentFor(enemy: EnemyDef, round: number, board: Board): Resolve
   };
 }
 
-/** Amount after Charge: each point adds chargePercent percent, rounded down. */
+/** The percent that this much Charge adds. Later points are worth less than earlier ones. */
+export function chargeBonus(charge: number, rules: Rules): number {
+  let bonus = 0;
+  let from = 0;
+  for (const step of rules.chargeSteps) {
+    const to = step.upTo === null ? charge : Math.min(charge, step.upTo);
+    if (to > from) bonus += (to - from) * step.percent;
+    from = Math.max(from, to);
+    if (step.upTo === null || charge <= step.upTo) break;
+  }
+  return bonus;
+}
+
+/** Amount after Charge, rounded down. */
 export function scaled(amount: number, charge: number, rules: Rules): number {
-  return Math.floor((amount * (100 + rules.chargePercent * charge)) / 100);
+  return Math.floor((amount * (100 + chargeBonus(charge, rules))) / 100);
 }
 
 /**
@@ -174,7 +187,7 @@ export function chainTotals(steps: ChainStep[], intent: ResolvedIntent): ChainTo
 export function startFight(board: Board, enemy: EnemyDef, rules: Rules): Fight {
   const players = board.benches.length;
   const partyHealth = rules.partyHealthPerPlayer * players;
-  const enemyHealth = enemy.healthPerPlayer * players;
+  const enemyHealth = Math.floor((enemy.healthPerPlayer * players * (100 + rules.enemyHealthPerExtraPlayerPercent * (players - 1))) / 100);
   return {
     board,
     enemyId: enemy.id,

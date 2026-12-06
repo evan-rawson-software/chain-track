@@ -219,7 +219,8 @@ export interface BoardView {
   selected: string | null;
   /** Cells where the selected piece's handle may go. */
   legal: { x: number; y: number }[];
-  chargePercent: number;
+  /** The percent a piece gains at this much Charge. */
+  chargeBonus: (charge: number) => number;
 }
 
 /** The whole board: cells, jams, cuts, spark sources, pieces, links and firing order. */
@@ -287,7 +288,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
       if (hit.times > 1 && hit.step.fired) {
         out += `<text x="${bx + 9}" y="${by}" font-size="9.5" font-weight="800" dominant-baseline="central" fill="${GOLD}">fires ×${hit.times}</text>`;
       } else if (hit.step.fired && hit.step.charge > 0) {
-        out += `<text x="${bx + 9}" y="${by}" font-size="8.5" font-weight="800" dominant-baseline="central" fill="${GOLD}">+${hit.step.charge * view.chargePercent}%</text>`;
+        out += `<text x="${bx + 9}" y="${by}" font-size="8.5" font-weight="800" dominant-baseline="central" fill="${GOLD}">+${view.chargeBonus(hit.step.charge)}%</text>`;
       }
     }
     out += '</g>';

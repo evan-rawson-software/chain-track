@@ -4,6 +4,7 @@
 import {
   adjust,
   benchPiece,
+  chargeBonus,
   dealAll,
   defOf,
   handleOf,
@@ -392,7 +393,7 @@ export function startApp(root: HTMLElement): void {
     const spots = legal.filter((s) => !(handle && here && here.rot === state.rot && s.x === handle.x && s.y === handle.y));
     const wrap = h('div', {
       class: 'board-wrap',
-      html: boardSvg(b, defs, { intent, steps, links: linksOf(b, defs), selected: sel, legal: spots, chargePercent: rules().chargePercent }),
+      html: boardSvg(b, defs, { intent, steps, links: linksOf(b, defs), selected: sel, legal: spots, chargeBonus: (c) => chargeBonus(c, rules()) }),
       onclick: (e: Event) => {
         const svg = wrap.querySelector('svg')!;
         const box = svg.getBoundingClientRect();
@@ -497,7 +498,7 @@ export function startApp(root: HTMLElement): void {
     if (step && !step.fired) notes.push(h('li', { class: 'bad' }, 'Jammed this round: it will not fire, and the spark leaves it with no Charge.'));
     else if (step) {
       for (const { s, i } of firings) {
-        notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${s.charge * rules().chargePercent}%` : ''}.`));
+        notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${chargeBonus(s.charge, rules())}%` : ''}.`));
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
@@ -697,7 +698,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'Pieces fit like jigsaw pieces. A tab fits a socket of the same shape: pointed, round or square. A tab cannot press against a flat edge, another tab or the edge of the board.'),
           h('li', {}, 'A spark enters at the gold arrow, into a piece\'s socket, and travels out of its tabs into the pieces they fit. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
           h('li', {}, 'Many pieces have two or three tabs, which split the spark into branches. Some have no tabs: they end a branch and hit harder for it. Some big pieces have two sockets and fire once for each one the spark enters: feed both from two branches, or bring the spark back round in a loop. Each socket takes the spark once a round, so nothing fires without end.'),
-          h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger. So a long path through everyone\'s pieces is worth more than several short ones.'),
+          h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger: 20% a point at first, then less for each extra point. So a long path through everyone\'s pieces is worth more than several short ones.'),
           h('li', {}, 'Now and then a player is dealt a rare piece, marked with a star: a big odd shape made up for that deal. The more awkward its shape and connectors, the harder it hits.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: move or turn one of their pieces, or take one off.'),

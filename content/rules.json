@@ -3,8 +3,22 @@
   "rowsBase": 2,
   "rowsPerPlayer": 2,
   "adjustmentsPerRound": 2,
-  "chargePercent": 20,
+  "chargeSteps": [
+    {
+      "upTo": 4,
+      "percent": 20
+    },
+    {
+      "upTo": 8,
+      "percent": 10
+    },
+    {
+      "upTo": null,
+      "percent": 3
+    }
+  ],
   "partyHealthPerPlayer": 30,
+  "enemyHealthPerExtraPlayerPercent": 15,
   "deal": {
     "1": 3,
     "2": 2,
@@ -16,11 +30,12 @@
     "perCell": 6,
     "cornerPercent": 8,
     "socketPercent": 40,
-    "tabPercent": {
-      "0": 175,
-      "1": 100,
-      "2": 70,
-      "3": 50
-    }
+    "tabBonusPercent": {
+      "0": 75,
+      "1": 0,
+      "2": -30,
+      "3": -50
+    },
+    "cap": 120
   }
 }

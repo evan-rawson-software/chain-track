@@ -6,10 +6,12 @@ export const testRules: Rules = {
   rowsBase: 2,
   rowsPerPlayer: 2,
   adjustmentsPerRound: 2,
-  chargePercent: 20,
+  // A flat 20% a point, so the tests' sums stay simple. The real curve is tested on its own.
+  chargeSteps: [{ upTo: null, percent: 20 }],
   partyHealthPerPlayer: 30,
+  enemyHealthPerExtraPlayerPercent: 0,
   deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
-  rare: { percent: 0, perCell: 6, cornerPercent: 8, socketPercent: 40, tabPercent: { '0': 175, '1': 100, '2': 70, '3': 50 } },
+  rare: { percent: 0, perCell: 6, cornerPercent: 8, socketPercent: 40, tabBonusPercent: { '0': 75, '1': 0, '2': -30, '3': -50 }, cap: 120 },
 };
 
 const port = (x: number, y: number, side: Side, type: string, kind: 'tab' | 'socket'): Port => ({ x, y, side, type, kind }) as Port;

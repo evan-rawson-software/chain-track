@@ -52,10 +52,18 @@ export interface Rules {
   rowsPerPlayer: number;
   /** Adjustments each player may make between rounds. */
   adjustmentsPerRound: number;
-  /** Each point of Charge adds this many percent to a piece's amounts. */
-  chargePercent: number;
+  /**
+   * What Charge is worth. Each point up to the first step's `upTo` adds that step's percent,
+   * each point after that up to the next step's adds less, and so on. `upTo: null` has no end.
+   */
+  chargeSteps: { upTo: number | null; percent: number }[];
   /** Shared party health is this times the number of players. */
   partyHealthPerPlayer: number;
+  /**
+   * Enemy health is per player, plus this percent for every player beyond the first:
+   * a bigger party shares one longer path, so it hits harder than its size alone suggests.
+   */
+  enemyHealthPerExtraPlayerPercent: number;
   /** How many ordinary pieces of each size (cell count) a player is dealt. */
   deal: Record<string, number>;
   /** Rare pieces are generated: a random shape, with a strength worked out from what came up. */
@@ -68,8 +76,10 @@ export interface Rules {
     cornerPercent: number;
     /** Percent added for every socket beyond the first. */
     socketPercent: number;
-    /** Percent of strength kept, by number of tabs. The last entry also covers more tabs. */
-    tabPercent: Record<string, number>;
+    /** Percent added (or taken off) by number of tabs. The last entry also covers more tabs. */
+    tabBonusPercent: Record<string, number>;
+    /** No rare piece is stronger than this. */
+    cap: number;
   };
 }
 

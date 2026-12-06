@@ -37,8 +37,8 @@ sharing a board can be tried without networking. There is no map, no rewards and
 - **Rare pieces.** Now and then a player is dealt a starred piece of 5 to 8 cells whose shape and
   connectors are generated for that deal. Its strength is worked out from its size, the corners in
   its outline, its sockets and its tabs, using the coefficients in `rules.json`.
-- **Charge.** Each piece on the path adds 1 Charge for the pieces after it. Every point adds 20% to
-  a piece's amounts, so one long path through everyone's pieces beats several short ones.
+- **Charge.** Each piece on the path adds 1 Charge for the pieces after it. The first 4 points add 20% each to
+  a piece's amounts, the next 4 add 10% each and any beyond add 3% each, so one long path through everyone's pieces beats several short ones.
 - **Intents.** Each round the enemy shows its move before the spark runs. Moves can attack, guard,
   **jam** a column or row (a piece touching a jammed cell does not fire, and the spark leaves it
   with no Charge), **cut** the board (Charge resets for a link crossing the line; a piece lying
@@ -61,9 +61,11 @@ does. With the current numbers, 100 deals, 2 players:
 
 | Enemy | Never adjusts | Adjusts |
 |---|---|---|
-| Bramble Brute | 80% wins | 91% |
-| Lockjaw | 52% | 67% |
-| Mirror Warden | 67% | 76% |
+| Bramble Brute | 76% wins | 87% |
+| Lockjaw | 43% | 58% |
+| Mirror Warden | 59% | 70% |
+
+Fights last 6 to 8 rounds.
 
 The automated party is poor at arranging a 2D board (it connects about half its pieces and never builds a
 loop on purpose), so both columns understate what a person can do. Treat the figures as a rough guide.
