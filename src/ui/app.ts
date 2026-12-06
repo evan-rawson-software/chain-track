@@ -400,7 +400,9 @@ export function startApp(root: HTMLElement): void {
       onBoardCount === 0
         ? 'The board is empty. Start at the gold arrow: that is where the spark comes in.'
         : reached === onBoardCount
-          ? `The spark reaches all ${onBoardCount} pieces on the board. The numbers show the order.`
+          ? onBoardCount === 1
+            ? 'The spark reaches the one piece on the board.'
+            : `The spark reaches all ${onBoardCount} pieces on the board. The numbers show the order.`
           : `The spark reaches ${reached} of ${onBoardCount} pieces. Faded pieces are not connected, so they will not fire.`;
     return h(
       'section',
