@@ -52,6 +52,14 @@ at an entry point; a test checks this. Some pieces of three or four cells have a
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 
+Rare pieces are not in `content/pieces.json`. `dealAll` generates them from the deal's seed
+(`generate.ts`) and returns their definitions beside the hands. Anything that looks pieces up must
+use the written `defs` merged with that deal's `generated` ones, as `app.ts` and `sim.ts` do.
+
+Strength follows rules the owner set (more inputs stronger, more outputs weaker, no output
+strongest, complex shapes stronger). Tests in `tests/content.test.ts` enforce them for written
+pieces of the same size, so a new or retuned piece may need its numbers adjusted to pass.
+
 The spark's path (`resolveChain`) is depth-first from each source, in through a socket and out
 through the piece's tabs in the order they are written in content. Each socket takes the spark
 once a round and a piece fires each time one does, so a two-socket piece can appear twice in the

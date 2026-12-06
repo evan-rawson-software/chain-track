@@ -31,6 +31,12 @@ sharing a board can be tried without networking. There is no map, no rewards and
 - **Loops.** Each socket takes the spark once a round, and a piece fires every time one of its
   sockets takes it. Nine big pieces have two sockets. Feed the second from another branch, or lead the
   spark back round into it, and the piece fires again. Then that path ends.
+- **Strength.** More inputs make a piece stronger, more outputs make it weaker, no output makes
+  it strongest, and a more complex shape is stronger than a simple one of the same size. Tests
+  hold the written pieces to this.
+- **Rare pieces.** Now and then a player is dealt a starred piece of 5 to 8 cells whose shape and
+  connectors are generated for that deal. Its strength is worked out from its size, the corners in
+  its outline, its sockets and its tabs, using the coefficients in `rules.json`.
 - **Charge.** Each piece on the path adds 1 Charge for the pieces after it. Every point adds 20% to
   a piece's amounts, so one long path through everyone's pieces beats several short ones.
 - **Intents.** Each round the enemy shows its move before the spark runs. Moves can attack, guard,
@@ -48,16 +54,16 @@ earned in a run; there is no limit on spare pieces; the full forecast of the rou
 ## Numbers
 
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
-party health, the deal), `pieces.json` (48 pieces) and `enemies.json` (3 enemies).
+party health, the deal), `pieces.json` (49 written pieces; rare ones are generated) and `enemies.json` (3 enemies).
 
 `npm run sim` plays every enemy with two automated parties, one that never adjusts and one that
 does. With the current numbers, 100 deals, 2 players:
 
 | Enemy | Never adjusts | Adjusts |
 |---|---|---|
-| Bramble Brute | 77% wins | 88% |
-| Lockjaw | 31% | 50% |
-| Mirror Warden | 65% | 80% |
+| Bramble Brute | 80% wins | 91% |
+| Lockjaw | 52% | 67% |
+| Mirror Warden | 67% | 76% |
 
 The automated party is poor at arranging a 2D board (it connects about half its pieces and never builds a
 loop on purpose), so both columns understate what a person can do. Treat the figures as a rough guide.

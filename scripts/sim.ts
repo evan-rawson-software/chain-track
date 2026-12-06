@@ -9,7 +9,7 @@
 import {
   adjust,
   chainTotals,
-  dealHands,
+  dealAll,
   defOf,
   intentFor,
   locate,
@@ -26,7 +26,10 @@ import {
   STEP,
 } from '../src/rules';
 import type { Adjustment, Board, Connector, EnemyDef, Fight, Rot, Side } from '../src/rules';
-import { defs, enemyList, pieceList, rules } from '../src/rules/content';
+import { defs as writtenDefs, enemyList, pieceList, rules } from '../src/rules/content';
+
+/** The written pieces, plus any rare pieces generated for the deal being played. */
+let defs = writtenDefs;
 
 const deals = Number(process.argv[2] ?? 60);
 const players = Number(process.argv[3] ?? 2);
@@ -167,7 +170,9 @@ function react(fight: Fight, enemy: EnemyDef): Fight {
 }
 
 function play(enemy: EnemyDef, seed: number, adjusting: boolean) {
-  const board = arrange(makeBoard(rules, dealHands(pieceList, rules, players, seed)), enemy, seed);
+  const dealt = dealAll(pieceList, rules, players, seed);
+  defs = { ...writtenDefs, ...dealt.generated };
+  const board = arrange(makeBoard(rules, dealt.hands), enemy, seed);
   let f = startFight(board, enemy, rules);
   let used = 0;
   const intent = intentFor(enemy, 1, board);
@@ -203,7 +208,7 @@ for (const enemy of enemyList) {
       avg(results.map((r) => r.used / Math.max(1, r.rounds))),
       '              ',
       avg(results.map((r) => r.reached)),
-      `of ${players * 7}`,
+      `of about ${players * 7}`,
     );
   }
 }

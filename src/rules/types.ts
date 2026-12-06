@@ -41,6 +41,8 @@ export interface PieceDef {
   effects: Effect[];
   /** An anchored piece ignores jams. */
   anchor?: boolean;
+  /** A rare piece: an odd shape of 5 to 8 cells, generated for the deal and dealt only now and then. */
+  rare?: boolean;
 }
 
 export interface Rules {
@@ -54,8 +56,21 @@ export interface Rules {
   chargePercent: number;
   /** Shared party health is this times the number of players. */
   partyHealthPerPlayer: number;
-  /** How many pieces of each size (cell count) a player is dealt. */
+  /** How many ordinary pieces of each size (cell count) a player is dealt. */
   deal: Record<string, number>;
+  /** Rare pieces are generated: a random shape, with a strength worked out from what came up. */
+  rare: {
+    /** The chance, in percent, that a player is also dealt one rare piece. */
+    percent: number;
+    /** Strength per cell before the adjustments below. */
+    perCell: number;
+    /** Percent added for every corner in the outline beyond the 4 of a plain block. */
+    cornerPercent: number;
+    /** Percent added for every socket beyond the first. */
+    socketPercent: number;
+    /** Percent of strength kept, by number of tabs. The last entry also covers more tabs. */
+    tabPercent: Record<string, number>;
+  };
 }
 
 /** One piece a player owns. Several instances can share a definition. */

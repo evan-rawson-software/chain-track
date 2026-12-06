@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dealHands, findProblem, legalSpots, makeBoard, placePiece, resolveChain } from '../src/rules';
-import { contentProblems, defs, pieceList, rules } from '../src/rules/content';
+import { dealAll, dealHands, findProblem, generateRare, legalSpots, makeBoard, makeRng, placePiece, rareStrength, resolveChain } from '../src/rules';
+import { contentProblems, defs, pieceList, pieceProblems, pieceStrength, rules, shapeComplexity } from '../src/rules/content';
 
 describe('content', () => {
   it('has no problems', () => {
@@ -11,6 +11,40 @@ describe('content', () => {
     for (const p of pieceList) {
       expect(p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
     }
+  });
+});
+
+describe('strength follows the connectors', () => {
+  const tabs = (p: (typeof pieceList)[number]) => p.ports.filter((port) => port.kind === 'tab').length;
+  const sockets = (p: (typeof pieceList)[number]) => p.ports.length - tabs(p);
+  const pairs = pieceList.flatMap((a) => pieceList.filter((b) => b.cells.length === a.cells.length && b !== a).map((b) => [a, b] as const));
+  const check = (rule: (a: (typeof pieceList)[number], b: (typeof pieceList)[number]) => boolean) => {
+    const broken = pairs.filter(([a, b]) => rule(a, b) && pieceStrength(a) <= pieceStrength(b)).map(([a, b]) => `${a.id} (${pieceStrength(a)}) should beat ${b.id} (${pieceStrength(b)})`);
+    expect(broken).toEqual([]);
+  };
+
+  // Each rule compares pieces of the same size.
+  it('makes a piece with no output stronger than any piece with one', () => {
+    check((a, b) => tabs(a) === 0 && tabs(b) > 0);
+  });
+
+  it('makes a piece with more inputs stronger, outputs being equal', () => {
+    check((a, b) => tabs(a) === tabs(b) && sockets(a) > sockets(b));
+  });
+
+  it('makes a piece with more outputs weaker, inputs being equal', () => {
+    check((a, b) => sockets(a) === sockets(b) && tabs(a) >= 1 && tabs(b) > tabs(a));
+  });
+
+  it('makes a piece with a more complex shape stronger, connectors being equal', () => {
+    expect(['spark', 'firebrand', 'tidalwall', 'monsoon', 'inferno', 'cyclone', 'crossroads', 'zigzag'].map((id) => shapeComplexity(defs[id]))).toEqual([4, 4, 4, 4, 6, 6, 8, 8]);
+    check((a, b) => tabs(a) === tabs(b) && sockets(a) === sockets(b) && shapeComplexity(a) > shapeComplexity(b));
+  });
+
+  it('makes the no-output piece with two inputs the strongest of all', () => {
+    const top = [...pieceList].sort((a, b) => pieceStrength(b) - pieceStrength(a))[0];
+    expect(tabs(top)).toBe(0);
+    expect(sockets(top)).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -36,10 +70,12 @@ describe('the deal', () => {
     const hands = dealHands(pieceList, rules, 4, 123);
     expect(hands).toHaveLength(4);
     for (const hand of hands) {
-      expect(hand).toHaveLength(7);
-      expect(new Set(hand.map((p) => p.def)).size).toBe(7);
-      const ofSize = (n: number) => hand.filter((p) => defs[p.def].cells.length === n).length;
+      const ordinary = hand.filter((p) => !defs[p.def].rare);
+      expect(ordinary).toHaveLength(7);
+      expect(new Set(hand.map((p) => p.def)).size).toBe(hand.length);
+      const ofSize = (n: number) => ordinary.filter((p) => defs[p.def].cells.length === n).length;
       expect([1, 2, 3, 4].map(ofSize)).toEqual([3, 2, 1, 1]);
+      expect(hand).toHaveLength(7);
     }
   });
 
@@ -67,5 +103,76 @@ describe('the deal', () => {
     const b = makeBoard(rules, dealHands(pieceList, rules, 2, 99));
     expect(findProblem(b, defs)).toBeNull();
     for (const uid of Object.keys(b.pieces)) expect(legalSpots(b, defs, uid, 0).length).toBeGreaterThan(0);
+  });
+});
+
+describe('rare pieces', () => {
+  const many = Array.from({ length: 300 }, (_, i) => generateRare(makeRng(i + 1), `rare-${i}`, rules));
+
+  it('are sound pieces: one continuous shape of 5 to 8 cells with a west socket on the handle', () => {
+    expect(many.flatMap(pieceProblems)).toEqual([]);
+    for (const p of many) {
+      expect(p.rare).toBe(true);
+      expect(p.cells.length).toBeGreaterThanOrEqual(5);
+      expect(p.cells.length).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it('come in many shapes, some with several sockets, several tabs or no tab', () => {
+    expect(new Set(many.map((p) => JSON.stringify(p.cells))).size).toBeGreaterThan(100);
+    const tabs = (p: (typeof many)[number]) => p.ports.filter((port) => port.kind === 'tab').length;
+    expect(many.some((p) => p.ports.length - tabs(p) > 1)).toBe(true);
+    expect(many.some((p) => tabs(p) > 1)).toBe(true);
+    expect(many.some((p) => tabs(p) === 0)).toBe(true);
+  });
+
+  it('can always take the spark at the entry, even on the one-player board', () => {
+    for (const p of many) {
+      const b = makeBoard(rules, [[{ uid: 'r', def: p.id, owner: 0 }]]);
+      const source = b.sources[0];
+      const r = placePiece(b, { [p.id]: p }, 'r', source.x, source.y, 0);
+      // The only thing that may stop it is one of its own tabs pointing off the board.
+      if (!r.ok) expect(r.reason).toMatch(/edge of the board/);
+      else expect(resolveChain(r.value, { [p.id]: p }, rules, { name: '', attack: 0, guard: 0, jammed: [], jamColumns: [], jamRows: [], cuts: [], thorns: 0, exposed: false })).toHaveLength(1);
+    }
+    const fits = many.filter((p) => placePiece(makeBoard(rules, [[{ uid: 'r', def: p.id, owner: 0 }]]), { [p.id]: p }, 'r', 0, 1, 0).ok).length;
+    // Most fit there outright; the rest have a tab that needs more room above or below.
+    expect(fits * 10).toBeGreaterThan(many.length * 6);
+  });
+
+  it('are the same for the same seed', () => {
+    expect(generateRare(makeRng(42), 'x', rules)).toEqual(generateRare(makeRng(42), 'x', rules));
+  });
+
+  it('are stronger the more complex the shape, the more sockets and the fewer tabs', () => {
+    expect(rareStrength(6, 10, 1, 1, rules)).toBeGreaterThan(rareStrength(6, 6, 1, 1, rules));
+    expect(rareStrength(6, 6, 2, 1, rules)).toBeGreaterThan(rareStrength(6, 6, 1, 1, rules));
+    expect(rareStrength(6, 6, 1, 0, rules)).toBeGreaterThan(rareStrength(6, 6, 1, 1, rules));
+    expect(rareStrength(6, 6, 1, 1, rules)).toBeGreaterThan(rareStrength(6, 6, 1, 2, rules));
+    expect(rareStrength(8, 6, 1, 1, rules)).toBeGreaterThan(rareStrength(5, 6, 1, 1, rules));
+    // 6 cells at 6 each is 36; four corners beyond a plain block add 32%; one extra socket adds 40%; no tab keeps 175%.
+    expect(rareStrength(6, 8, 2, 0, rules)).toBe(Math.floor((Math.floor((Math.floor((36 * 132) / 100) * 140) / 100) * 175) / 100));
+  });
+
+  it('give each piece the strength its shape and connectors earn', () => {
+    for (const p of many) {
+      const tabs = p.ports.filter((port) => port.kind === 'tab').length;
+      const earned = rareStrength(p.cells.length, shapeComplexity(p), p.ports.length - tabs, tabs, rules);
+      // Splitting the strength between two effects or several hits can round a little away.
+      expect(earned - pieceStrength(p)).toBeGreaterThanOrEqual(0);
+      expect(earned - pieceStrength(p)).toBeLessThan(6);
+    }
+  });
+
+  it('are dealt to some players and not others, and fit on the board', () => {
+    const deals = Array.from({ length: 40 }, (_, seed) => dealAll(pieceList, rules, 2, seed + 1));
+    const counts = deals.flatMap((d) => d.hands.map((hand) => hand.filter((p) => d.generated[p.def]).length));
+    expect(counts.some((n) => n === 1)).toBe(true);
+    expect(counts.some((n) => n === 0)).toBe(true);
+    for (const d of deals) {
+      const all = { ...defs, ...d.generated };
+      const b = makeBoard(rules, d.hands);
+      for (const uid of Object.keys(b.pieces)) expect([0, 1, 2, 3].some((rot) => legalSpots(b, all, uid, rot as 0 | 1 | 2 | 3).length > 0)).toBe(true);
+    }
   });
 });

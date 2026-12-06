@@ -4,7 +4,7 @@
 import {
   adjust,
   benchPiece,
-  dealHands,
+  dealAll,
   defOf,
   handleOf,
   intentFor,
@@ -18,8 +18,8 @@ import {
   resolveChain,
   startFight,
 } from '../rules';
-import type { Adjustment, Board, ChainStep, EffectResult, EnemyDef, Fight, FightEvent, OpResult, ResolvedIntent, Rot, Rules } from '../rules';
-import { defs, enemies, enemyList, pieceList, rules as baseRules } from '../rules/content';
+import type { Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, OpResult, ResolvedIntent, Rot, Rules } from '../rules';
+import { defs as writtenDefs, enemies, enemyList, pieceList, rules as baseRules } from '../rules/content';
 import { h, sleep } from './dom';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
@@ -88,6 +88,9 @@ export function startApp(root: HTMLElement): void {
     ...loadSetup(),
   };
 
+  /** The written pieces, plus any rare pieces generated for the current deal. */
+  let defs: Defs = writtenDefs;
+
   const rules = (): Rules => ({ ...baseRules, adjustmentsPerRound: state.adjustments });
   const enemy = (): EnemyDef => enemies[state.enemyId];
   const board = (): Board => (state.screen === 'fight' ? state.fight!.board : state.board!);
@@ -110,7 +113,9 @@ export function startApp(root: HTMLElement): void {
     if (Number.isInteger(askedFor) && askedFor > 0) seed = askedFor;
     askedFor = 0;
     state.seed = seed;
-    state.board = makeBoard(baseRules, dealHands(pieceList, baseRules, state.players, seed));
+    const dealt = dealAll(pieceList, baseRules, state.players, seed);
+    defs = { ...writtenDefs, ...dealt.generated };
+    state.board = makeBoard(baseRules, dealt.hands);
     state.fight = null;
     state.screen = 'arrange';
     state.selected = null;
@@ -461,7 +466,7 @@ export function startApp(root: HTMLElement): void {
                   },
                 },
                 h('span', { html: pieceSvg(def, sel === uid ? state.rot : 0, owner, 24) }),
-                h('span', { class: 'bench-name' }, def.name),
+                h('span', { class: `bench-name${def.rare ? ' rare' : ''}` }, def.rare ? `★ ${def.name}` : def.name),
               );
             }),
           ),
@@ -512,7 +517,7 @@ export function startApp(root: HTMLElement): void {
         h(
           'div',
           { class: 'detail-text' },
-          h('div', { class: 'detail-head' }, h('h3', {}, def.name), h('span', { class: 'fine' }, `Player ${owner + 1} · ${def.cells.length} cell${def.cells.length > 1 ? 's' : ''}`)),
+          h('div', { class: 'detail-head' }, h('h3', {}, def.name), h('span', { class: 'fine' }, `Player ${owner + 1} · ${def.cells.length} cell${def.cells.length > 1 ? 's' : ''}${def.rare ? ' · rare' : ''}`)),
           h(
             'p',
             { class: 'conns' },
@@ -693,6 +698,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'A spark enters at the gold arrow, into a piece\'s socket, and travels out of its tabs into the pieces they fit. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
           h('li', {}, 'Many pieces have two or three tabs, which split the spark into branches. Some have no tabs: they end a branch and hit harder for it. Some big pieces have two sockets and fire once for each one the spark enters: feed both from two branches, or bring the spark back round in a loop. Each socket takes the spark once a round, so nothing fires without end.'),
           h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger. So a long path through everyone\'s pieces is worth more than several short ones.'),
+          h('li', {}, 'Now and then a player is dealt a rare piece, marked with a star: a big odd shape made up for that deal. The more awkward its shape and connectors, the harder it hits.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: move or turn one of their pieces, or take one off.'),
         ),

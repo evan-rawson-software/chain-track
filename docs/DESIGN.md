@@ -27,6 +27,9 @@ These two come first when other choices conflict with them.
 - **Loops are a real strategy, but they must not trigger without end** (2026-12-06).
 - **Some pieces have more than one output. Some powerful pieces have more than one input** (2026-12-06).
 - **There should be plenty of pieces with several inputs and/or outputs, and some pieces with no output** (2026-12-06).
+- **Strength follows the connectors** (2026-12-06). A piece with more than one input is stronger, because it is harder to place. A piece with more than one output is weaker, because it splits the flow and lets more other pieces fire. A piece with no output is the strongest, most of all if it has several inputs.
+- **The more complex the shape, the stronger the piece** (2026-12-06).
+- **Rare pieces with odd shapes**, continuous and no more than 8 squares in area (2026-12-06). The designer's idea, put as a "maybe": big pieces have randomly generated shapes, and their effect is multiplied by a coefficient based on how complex the shape came out. The prototype does this.
 - **The shapes are like jigsaw puzzle pieces** (asked for 2026-12-06, after the first 2D build looked like plain blocks with markers).
 - Pieces are arranged between fights and fire automatically.
 
@@ -58,19 +61,21 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 
 - **Board:** 8 cells wide. 4 rows for one player, plus 2 rows for each further player (8 by 6 for two).
 - **Spark:** enters from the left edge at a marked row. Three or four players get two entry points.
-- **Pieces:** 48 shapes of 1 to 4 cells. Bigger shapes have the bigger numbers. Each piece can be turned in quarter turns.
-- **Tabs and sockets:** each piece has a socket (a notch) and usually one or more tabs (knobs that stick out). A socket is an input and a tab is an output. Of the 48 pieces, 13 have two or three tabs, 9 have two sockets (none smaller than three cells), 8 have no tab at all, and 21 are plain with one of each. They come in three shapes: Ember is pointed, Tide is round, Gale is square. Each also has its own colour.
+- **Pieces:** 49 written shapes of 1 to 4 cells, plus generated rare pieces of 5 to 8 cells. Bigger shapes have the bigger numbers. Each piece can be turned in quarter turns.
+- **Tabs and sockets:** each piece has a socket (a notch) and usually one or more tabs (knobs that stick out). A socket is an input and a tab is an output. Of the 49 written pieces, 13 have two or three tabs, 9 have two sockets (none smaller than three cells), 8 have no tab at all, and 22 are plain with one of each. They come in three shapes: Ember is pointed, Tide is round, Gale is square. Each also has its own colour.
 - **The look:** each piece is drawn as one continuous puzzle-piece outline with rounded corners. A tab is a knob on a narrow neck; a socket is the matching cut-out. (The designer asked twice for this, the second time for "closer to puzzle piece shapes".) Pieces are still built from square cells underneath.
 - **Fit:** a tab fits a socket of the same shape, and then the two pieces are linked. A tab may also point at an empty cell. A tab may not press against a flat edge, another tab, a socket of another shape or the edge of the board. A socket may face anything.
 - **Path:** the spark comes in through a piece's socket and goes out through its tabs. A piece with no tabs ends its branch, and hits harder for its size in return. A piece with two or three tabs splits the spark, which follows one branch to its end before the next.
 - **Loops:** each socket takes the spark once a round, and a piece fires every time one of its sockets takes it. A two-socket piece therefore fires a second time if the spark is led back round into its other socket, with whatever Charge was built on the way round. Then the loop ends, because the sockets after it are used up. Nothing can fire more often than it has sockets. The second socket can also be fed by another branch of a split, with no loop at all, and the piece still fires twice.
 - **Making a loop:** Monsoon, Meteor, Cyclone, Forge and Whirlpool each have their tab and their second socket one above the other on the same side. Three 2-cell hooks (Riptide, Backdraft, Recoil) take the spark in and send it straight back, so one hook of the right shapes closes a loop. Longer loops can be built from ordinary pieces. Each player is dealt one 3-cell and one 4-cell piece, and 9 of those 16 pieces are two-socket.
+- **Strength of the written pieces:** set by hand to follow the decided rules, and held there by tests that compare pieces of the same size. Roughly: a plain piece is worth 4, 10, 20 or 28 for 1 to 4 cells; no tab multiplies that by about 1.75, two tabs by 0.7, three by 0.5; a second socket by about 1.4; and an L, T or zigzag outline adds 15% to 30% over a bar or square. The strongest written piece is Cataclysm: 4 cells, two sockets, no tab, 60 damage.
+- **Rare pieces:** each player has a 50% chance per deal of one extra, rare piece, marked with a star. It is generated from the deal's number: a random continuous shape of 5 to 8 cells with no holes, at most 4 by 4, with one to three sockets and up to three tabs. Its strength is worked out, not chosen: 6 per cell, plus 8% for every corner in its outline beyond the 4 of a plain block, plus 40% for each extra socket, then times 1.75 for no tab, 1 for one, 0.7 for two and 0.5 for three. Those coefficients are in `content/rules.json`. A sample of twelve ranged from 17 to 65.
 - **Charge:** each piece on the path adds 1 for the pieces after it on its branch. Each point adds 20% to a piece's amounts. One long path through everybody's pieces is therefore worth more than several short ones, which is the main reason for players to link their pieces together.
 - **Effects:** damage (sometimes several hits), block, heal, weaken (lowers the enemy's attack this round) and extra Charge. One piece is **anchored**: jams do not stop it.
 - **Health:** one shared pool, 30 per player. Block lasts for the round.
 - **Adjustments:** 2 per player per round. One adjustment moves and turns one of your own pieces, or takes it off the board. The screen lets this be set from 1 to 4.
 - **Spare pieces:** every piece not on the board. There is no limit yet.
-- **Deal:** each player gets 7 random pieces per fight (three of 1 cell, two of 2, one of 3, one of 4). In the full game pieces would come from rewards.
+- **Deal:** each player gets 7 random written pieces per fight (three of 1 cell, two of 2, one of 3, one of 4), and sometimes a rare piece as well. In the full game pieces would come from rewards.
 - **Intents that target the board:**
   - **Jam** a column or a row: a piece touching a jammed cell does not fire, and the spark leaves it with no Charge. Jams punish big pieces and long paths through the jammed line.
   - **Cut** between two columns or two rows: Charge resets for a link that crosses the line. One piece lying across the cut is safe, so cuts reward big pieces.
@@ -79,9 +84,10 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 - **Scaling with players:** enemy health and attacks are multiplied by the number of players.
 - **The forecast** of the round (damage dealt and taken) is always shown, with the firing order numbered on the board.
 
-A rough balance check with two automated parties (2 players, 100 deals): one that never adjusts wins 77% / 31% / 65% against the three enemies; one that adjusts wins 88% / 50% / 80%. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 8 of its 14 pieces and does not build loops on purpose.
+A rough balance check with two automated parties (2 players, 100 deals): one that never adjusts wins about 80% / 52% / 67% against the three enemies; one that adjusts wins about 91% / 67% / 76%. Enemy health was raised by half to keep pace with the stronger pieces. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 8 of its 14 pieces and does not build loops on purpose.
 
 ### Things the 2D version raises
+- **Strong pieces and Charge multiply each other.** A rare piece worth 60 at the end of a long path is worth several times that. Charge was already running away on big boards; stronger pieces make that more pressing.
 - **The jigsaw fit rules are strict.** A tab that cannot touch a flat edge or the board's edge makes packing harder, and fewer pieces end up connected. If arranging feels fiddly, the first thing to relax is letting a tab rest against a flat edge.
 - **Reacting is harder than on a track.** Moving one piece in the middle of a path can disconnect everything after it. Two adjustments may be too few, or pieces may need a cheaper way to be nudged.
 - **One entry point is a single point of failure.** A jam on the first piece removes Charge from the whole board.

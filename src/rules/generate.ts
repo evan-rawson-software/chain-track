@@ -1,0 +1,124 @@
+// Rare pieces are generated, not written by hand: a random continuous shape of
+// 5 to 8 cells, random tabs and sockets, and a strength worked out from what
+// came up. The more complex the outline and the harder the piece is to use, the
+// harder it hits.
+
+import { STEP } from './board';
+import type { Rng } from './rng';
+import { CONNECTORS, SIDES } from './types';
+import type { Effect, PieceDef, Port, Rules, Side } from './types';
+
+const key = (x: number, y: number) => `${x},${y}`;
+
+/** The number of corners in a shape's outline. A single cell, a bar and a square have 4; an L has 6; a T and a zigzag have 8. */
+export function cornersOf(cells: [number, number][]): number {
+  const has = (x: number, y: number) => cells.some(([cx, cy]) => cx === x && cy === y);
+  const points = new Set(cells.flatMap(([x, y]) => [key(x, y), key(x + 1, y), key(x, y + 1), key(x + 1, y + 1)]));
+  let corners = 0;
+  for (const [vx, vy] of [...points].map((v) => v.split(',').map(Number))) {
+    // The four cells that meet at this point.
+    const around = [has(vx - 1, vy - 1), has(vx, vy - 1), has(vx - 1, vy), has(vx, vy)];
+    const n = around.filter(Boolean).length;
+    if (n === 1 || n === 3) corners += 1;
+    else if (n === 2 && around[0] === around[3]) corners += 2;
+  }
+  return corners;
+}
+
+/** True when the shape encloses an empty cell. */
+function hasHole(cells: [number, number][]): boolean {
+  const full = new Set(cells.map(([x, y]) => key(x, y)));
+  const xs = cells.map((c) => c[0]);
+  const ys = cells.map((c) => c[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...ys) - 1, Math.max(...ys) + 1];
+  const seen = new Set([key(x0, y0)]);
+  for (const queue: [number, number][] = [[x0, y0]]; queue.length > 0; ) {
+    const [x, y] = queue.pop()!;
+    for (const s of SIDES) {
+      const [nx, ny] = [x + STEP[s].dx, y + STEP[s].dy];
+      if (nx < x0 || nx > x1 || ny < y0 || ny > y1 || full.has(key(nx, ny)) || seen.has(key(nx, ny))) continue;
+      seen.add(key(nx, ny));
+      queue.push([nx, ny]);
+    }
+  }
+  return seen.size + full.size !== (x1 - x0 + 1) * (y1 - y0 + 1);
+}
+
+/**
+ * How strong a generated piece is. Whole numbers only, rounded down at each step:
+ * size, then more for a complex outline, more for extra sockets (harder to feed),
+ * and less for every tab (it passes the spark on), most of all for none.
+ */
+export function rareStrength(size: number, corners: number, sockets: number, tabs: number, rules: Rules): number {
+  const r = rules.rare;
+  const tabKeys = Object.keys(r.tabPercent).map(Number);
+  const tabPercent = r.tabPercent[String(Math.min(tabs, Math.max(...tabKeys)))];
+  let s = size * r.perCell;
+  s = Math.floor((s * (100 + r.cornerPercent * Math.max(0, corners - 4))) / 100);
+  s = Math.floor((s * (100 + r.socketPercent * Math.max(0, sockets - 1))) / 100);
+  return Math.max(1, Math.floor((s * tabPercent) / 100));
+}
+
+const FIRST = ['Grim', 'Storm', 'Ash', 'Deep', 'Wild', 'Iron', 'Star', 'Void', 'Sun', 'Frost'];
+const SECOND = ['maw', 'coil', 'spire', 'root', 'crest', 'fang', 'loom', 'gate', 'wake', 'knot'];
+
+/** Grow a random continuous shape with no holes, at most 4 by 4, with nothing west of [0, 0]. */
+function randomShape(rng: Rng, size: number): [number, number][] {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const cells: [number, number][] = [[0, 0]];
+    for (let guard = 0; guard < 200 && cells.length < size; guard++) {
+      const [x, y] = cells[rng.int(cells.length)];
+      const side = SIDES[rng.int(4)];
+      const [nx, ny] = [x + STEP[side].dx, y + STEP[side].dy];
+      // Stay east of the handle and within one row above and two below it, so the
+      // piece can always sit at a spark entry, even on the smallest board.
+      if (nx < 0 || nx > 3 || ny < -1 || ny > 2 || cells.some(([cx, cy]) => cx === nx && cy === ny)) continue;
+      cells.push([nx, ny]);
+    }
+    if (cells.length === size && !hasHole(cells)) return cells;
+  }
+  return [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]].slice(0, Math.max(5, Math.min(size, 5))) as [number, number][];
+}
+
+/** One rare piece. The same generator state always gives the same piece. */
+export function generateRare(rng: Rng, id: string, rules: Rules): PieceDef {
+  const size = 5 + rng.int(4);
+  const cells = randomShape(rng, size);
+  const has = (x: number, y: number) => cells.some(([cx, cy]) => cx === x && cy === y);
+
+  // Every outer edge except the west side of the handle, which is always a socket.
+  const edges: { x: number; y: number; side: Side }[] = [];
+  for (const [x, y] of cells) {
+    for (const side of SIDES) {
+      if (has(x + STEP[side].dx, y + STEP[side].dy) || (x === 0 && y === 0 && side === 'W')) continue;
+      edges.push({ x, y, side });
+    }
+  }
+  for (let i = edges.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [edges[i], edges[j]] = [edges[j], edges[i]];
+  }
+  const roll = rng.int(100);
+  const extraSockets = roll < 60 ? 0 : roll < 90 ? 1 : 2;
+  const roll2 = rng.int(100);
+  const tabs = roll2 < 25 ? 0 : roll2 < 65 ? 1 : roll2 < 90 ? 2 : 3;
+  const type = () => CONNECTORS[rng.int(CONNECTORS.length)];
+  const ports: Port[] = [{ x: 0, y: 0, side: 'W', type: type(), kind: 'socket' }];
+  edges.slice(0, extraSockets).forEach((e) => ports.push({ ...e, type: type(), kind: 'socket' }));
+  // A tab on the west face of the handle's column would hit the wall whenever the piece sits at an entry.
+  const tabEdges = edges.slice(extraSockets).filter((e) => !(e.x === 0 && e.side === 'W'));
+  tabEdges.slice(0, tabs).forEach((e) => ports.push({ ...e, type: type(), kind: 'tab' }));
+
+  const strength = rareStrength(cells.length, cornersOf(cells), 1 + extraSockets, ports.filter((p) => p.kind === 'tab').length, rules);
+  const form = rng.int(4);
+  const hits = 3 + rng.int(3);
+  const effects: Effect[] =
+    form === 0
+      ? [{ kind: 'damage', amount: strength }]
+      : form === 1
+        ? [{ kind: 'block', amount: strength }]
+        : form === 2
+          ? [{ kind: 'damage', amount: Math.max(1, Math.floor(strength / 2)) }, { kind: 'block', amount: Math.max(1, Math.floor(strength / 2)) }]
+          : [{ kind: 'damage', amount: Math.max(1, Math.floor(strength / hits)), hits }];
+  return { id, name: `${FIRST[rng.int(FIRST.length)]}${SECOND[rng.int(SECOND.length)]}`, cells, ports, effects, rare: true };
+}

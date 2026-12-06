@@ -1161,3 +1161,8 @@ button:disabled {
 .conns {
   flex-wrap: wrap;
 }
+
+.bench-name.rare {
+  color: var(--gold);
+  font-weight: 700;
+}

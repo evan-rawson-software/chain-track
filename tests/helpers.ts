@@ -9,6 +9,7 @@ export const testRules: Rules = {
   chargePercent: 20,
   partyHealthPerPlayer: 30,
   deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
+  rare: { percent: 0, perCell: 6, cornerPercent: 8, socketPercent: 40, tabPercent: { '0': 175, '1': 100, '2': 70, '3': 50 } },
 };
 
 const port = (x: number, y: number, side: Side, type: string, kind: 'tab' | 'socket'): Port => ({ x, y, side, type, kind }) as Port;
