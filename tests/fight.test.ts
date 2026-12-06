@@ -70,6 +70,12 @@ describe('loops', () => {
     expect(steps.filter((s) => s.uid === 'bend')).toHaveLength(1);
   });
 
+  it('fires a two-socket piece twice when two branches of a split each reach a socket', () => {
+    // fork sends the spark up and down; both branches turn east into the tall piece.
+    const steps = run(board(1, ['fork@0,1', 'se@0,0', 'ne@0,2', 'merge@1,0']));
+    expect(steps.map((s) => [s.uid, s.charge])).toEqual([['fork', 0], ['se', 1], ['merge', 2], ['ne', 1], ['merge', 2]]);
+  });
+
   it('fires a two-socket piece once when only one socket is fed', () => {
     expect(order(board(1, ['twin@0,1', 'ee@1,1']))).toEqual(['twin', 'ee']);
   });

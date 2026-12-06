@@ -48,7 +48,7 @@ Cells are x, y from the top-left, 0-based; the screens number columns and rows f
 A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
 (`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`). In
 content every piece has a socket on the west side of its handle, so any piece can take the spark
-at an entry point; a test checks this. The powerful 4-cell pieces have a second socket. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
+at an entry point; a test checks this. Some pieces of three or four cells have a second socket; a test keeps smaller pieces to one. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 

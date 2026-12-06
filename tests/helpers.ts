@@ -41,6 +41,8 @@ export const testDefs: Defs = Object.fromEntries(
     piece('se', ONE, [port(0, 0, 'S', E, 'socket'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
     // Two sockets, west and south, and a tab on the east: it can fire twice.
     piece('twin', ONE, [port(0, 0, 'W', E, 'socket'), port(0, 0, 'S', E, 'socket'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    // Three cells tall with a socket at the top and one at the bottom, both on the west.
+    piece('merge', [[0, 0], [0, 1], [0, 2]], [port(0, 0, 'W', E, 'socket'), port(0, 2, 'W', E, 'socket')], [{ kind: 'damage', amount: 10 }]),
     // A socket and nothing else: the spark stops here.
     piece('end', ONE, [port(0, 0, 'W', E, 'socket')], [{ kind: 'damage', amount: 10 }]),
     // Two tabs back to back, for testing what a tab may touch.

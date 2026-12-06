@@ -408,8 +408,8 @@ export function startApp(root: HTMLElement): void {
         : reached === onBoardCount
           ? onBoardCount === 1
             ? 'The spark reaches the one piece on the board.'
-            : `The spark reaches all ${onBoardCount} pieces on the board. The numbers show the order.${loops > 0 ? ` ${loops === 1 ? 'One piece is in a loop and fires twice.' : `${loops} pieces are in loops and fire twice.`}` : ''}`
-          : `The spark reaches ${reached} of ${onBoardCount} pieces. Faded pieces are not connected, so they will not fire.${loops > 0 ? ` ${loops === 1 ? 'One piece is in a loop and fires twice.' : `${loops} pieces are in loops and fire twice.`}` : ''}`;
+            : `The spark reaches all ${onBoardCount} pieces on the board. The numbers show the order.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`
+          : `The spark reaches ${reached} of ${onBoardCount} pieces. Faded pieces are not connected, so they will not fire.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`;
     return h(
       'section',
       { class: 'board-panel panel' },
@@ -485,8 +485,8 @@ export function startApp(root: HTMLElement): void {
     const notes: HTMLElement[] = [];
     const tabs = def.ports.filter((port) => port.kind === 'tab').length;
     const sockets = def.ports.length - tabs;
-    if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Lead the spark back round to the second one to make a loop.'));
-    if (tabs === 0) notes.push(h('li', {}, 'No tabs: the spark stops here.'));
+    if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Feed the second one from another branch, or lead the spark back round to it in a loop.'));
+    if (tabs === 0) notes.push(h('li', {}, 'No tabs: this branch of the spark ends here.'));
     if (tabs > 1) notes.push(h('li', {}, 'Several tabs: the spark splits and carries on out of each one.'));
     if (def.anchor) notes.push(h('li', {}, 'Anchored: a jam does not stop it.'));
     if (step && !step.fired) notes.push(h('li', { class: 'bad' }, 'Jammed this round: it will not fire, and the spark leaves it with no Charge.'));
@@ -494,7 +494,7 @@ export function startApp(root: HTMLElement): void {
       for (const { s, i } of firings) {
         notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${s.charge * rules().chargePercent}%` : ''}.`));
       }
-      if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'It is in a loop: the spark came back round to its second socket.'));
+      if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
     if (step?.broke === 'cut') notes.push(h('li', { class: 'bad' }, 'The link into it crosses a cut, so Charge was reset.'));
 
@@ -691,7 +691,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'The party shares one board. Every player has their own shaped pieces and can put them anywhere on it.'),
           h('li', {}, 'Pieces fit like jigsaw pieces. A tab fits a socket of the same shape: pointed, round or square. A tab cannot press against a flat edge, another tab or the edge of the board.'),
           h('li', {}, 'A spark enters at the gold arrow, into a piece\'s socket, and travels out of its tabs into the pieces they fit. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
-          h('li', {}, 'A few big pieces have two sockets. Bring the spark back round into the second one and the piece fires again: that is a loop. It fires twice at most, because each socket takes the spark once a round.'),
+          h('li', {}, 'Many pieces have two or three tabs, which split the spark into branches. Some have no tabs: they end a branch and hit harder for it. Some big pieces have two sockets and fire once for each one the spark enters: feed both from two branches, or bring the spark back round in a loop. Each socket takes the spark once a round, so nothing fires without end.'),
           h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger. So a long path through everyone\'s pieces is worth more than several short ones.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: move or turn one of their pieces, or take one off.'),

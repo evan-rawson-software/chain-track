@@ -16,7 +16,7 @@ describe('content', () => {
 
 describe('loops in the real pieces', () => {
   it('lets each hook turn the spark back into the powerful piece of its shape', () => {
-    for (const [big, hook] of [['monsoon', 'riptide'], ['meteor', 'backdraft'], ['cyclone', 'recoil']]) {
+    for (const [big, hook] of [['monsoon', 'riptide'], ['meteor', 'backdraft'], ['cyclone', 'recoil'], ['forge', 'backdraft'], ['whirlpool', 'riptide']]) {
       const hands = [[{ uid: 'big', def: big, owner: 0 }, { uid: 'hook', def: hook, owner: 0 }]];
       let b = makeBoard(rules, hands);
       const width = Math.max(...defs[big].cells.map(([x]) => x)) + 1;
@@ -54,8 +54,13 @@ describe('the deal', () => {
     expect(count('tab', 2).length).toBeGreaterThan(0);
     const twoSockets = count('socket', 2);
     expect(twoSockets.length).toBeGreaterThan(0);
-    // Powerful means big: every two-socket piece is one of the largest.
-    for (const p of twoSockets) expect(p.cells.length).toBe(4);
+    // Powerful means big: no two-socket piece is smaller than three cells.
+    for (const p of twoSockets) expect(p.cells.length).toBeGreaterThanOrEqual(3);
+    // Some pieces have no tab at all and end a branch.
+    expect(pieceList.filter((p) => p.ports.every((port) => port.kind === 'socket')).length).toBeGreaterThanOrEqual(5);
+    // A good share of the pool splits or merges the spark.
+    const either = pieceList.filter((p) => count('tab', 2).includes(p) || twoSockets.includes(p));
+    expect(either.length * 3).toBeGreaterThanOrEqual(pieceList.length);
   });
 
   it('makes a legal empty board with room for every piece', () => {
