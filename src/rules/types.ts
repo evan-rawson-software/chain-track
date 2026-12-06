@@ -135,10 +135,14 @@ export interface Intent {
   exposed?: boolean;
 }
 
+/** Where an enemy turns up in a run. An enemy with no tier is an ordinary one. */
+export type Tier = 'normal' | 'elite' | 'boss';
+
 export interface EnemyDef {
   id: string;
   name: string;
   blurb: string;
+  tier?: Tier;
   healthPerPlayer: number;
   /** Played in order, then repeated. */
   intents: Intent[];
@@ -177,6 +181,12 @@ export interface Fight {
   /** Adjustments left this round, per player. */
   movesLeft: number[];
   result: FightResult;
+  /**
+   * Set when pieces on the board cannot be moved: the pieces that were on the
+   * board when the round began. They cannot be moved, turned or taken off; a
+   * spare piece can still be put down.
+   */
+  locked?: string[];
 }
 
 /** What one effect of a piece came to once Charge was applied. */

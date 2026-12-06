@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 chain-track is a prototype of a co-op roguelite where players arrange shaped pieces on one shared
-board and a spark runs through them by itself. (The name is left over from a first version that
+board and a spark runs through them by itself. It has a short run (map, fights, events, shop,
+boss) and a practice fight. (The name is left over from a first version that
 used a track.) **docs/DESIGN.md is the design**: read it before changing rules. It marks
 what the owner has decided and what is only proposed. Do not turn a proposal into a decision.
 
@@ -14,7 +15,8 @@ npm run dev        # Vite dev server
 npm test           # Vitest
 npm run typecheck  # tsc --noEmit
 npm run build      # typecheck + production build to dist/
-npm run sim        # balance check with two automated players
+npm run sim        # single fights against every enemy, with two automated parties
+npm run sim:run    # whole runs with an automated party: -- <runs> <players> [fixed]
 ```
 
 Pushing to `main` deploys to GitHub Pages after the tests and build pass.
@@ -65,3 +67,26 @@ through the piece's tabs in the order they are written in content. Each socket t
 once a round and a piece fires each time one does, so a two-socket piece can appear twice in the
 steps (a loop) and nothing can fire without end. That order is part of the rules: changing it changes
 which branch fires first.
+
+## The run
+
+`src/rules/run.ts` holds a run as plain data (`Run`) and pure functions that each return a new
+run: `createRun`, `travel`, `arrange`, `beginFight`, `fightAdjust`, `fightRound`, `finishFight`,
+`pickReward`, `chooseEvent`, `buy`, `sell`, `buyHeal`, `freePiece`, `leave`. The screens call these
+and nothing else changes a run. A run carries its own fight, so it can be saved at any point and,
+later, sent between players. Every function takes a `Content` bundle (rules, run rules, pieces,
+enemies, events); the app passes the real one from `content.ts` and the tests pass a small fixed
+one. Randomness comes from the run's seed and its `draws` counter (`rngOf`), never from elsewhere.
+
+The map (`map.ts`) is floors of places with `next` links to the floor below, then one boss.
+Numbers for the map, starting pieces, enemy scaling by floor, rewards, the shop and the two modes
+are in `content/run.json`. Events are data in `content/events.json`: choices made of small effects
+(`EventEffect`). Event amounts are per player. The text describing a choice is built from its
+effects in `src/ui/parts.ts`, so add a line there when adding an effect.
+
+Two modes, chosen when a run starts (`Run.mode`): `free`, and `fixed`, where a piece that has been
+through a fight on the board cannot be moved (`Run.locked`, `Fight.locked`). The owner asked for
+both modes; how `fixed` works in detail is a proposal (see docs/DESIGN.md).
+
+Spare pieces cost nothing to keep, and the board does not grow during a run. That is deliberate:
+the owner wants board space to be the constraint late in a run.

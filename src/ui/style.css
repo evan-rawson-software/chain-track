@@ -1166,3 +1166,285 @@ button:disabled {
   color: var(--gold);
   font-weight: 700;
 }
+
+/* ---- a run ---- */
+
+details.panel {
+  display: block;
+}
+
+details.panel > * + * {
+  margin-top: 8px;
+}
+
+details.panel > summary {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.run-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.run-strip .fine {
+  font-weight: 400;
+  margin-left: auto;
+}
+
+.run-strip .icon {
+  margin-right: 4px;
+}
+
+.strip-health .icon {
+  color: var(--bad);
+}
+
+.strip-coins .icon,
+.price .icon {
+  color: var(--gold);
+}
+
+.map-panel {
+  padding: 10px 6px;
+}
+
+.map-panel > p {
+  padding: 0 6px;
+}
+
+.map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.node.later,
+.node.missed {
+  opacity: 0.55;
+}
+
+.node.missed {
+  opacity: 0.25;
+}
+
+.node.done .disc,
+.node.here .disc {
+  fill: #3a3110;
+  stroke: var(--gold);
+}
+
+.node.here .disc {
+  stroke-width: 4;
+}
+
+.node.open {
+  cursor: pointer;
+}
+
+.node.open .disc {
+  fill: #223126;
+  animation: beckon 1.3s ease-in-out infinite;
+}
+
+.node.open .node-name {
+  fill: var(--text);
+  font-weight: 700;
+}
+
+@keyframes beckon {
+  50% {
+    stroke-width: 5;
+  }
+}
+
+.legend ul {
+  padding-left: 18px;
+  font-size: 14px;
+  color: var(--dim);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.owned-block {
+  border-left: 3px solid var(--pc);
+  padding-left: 8px;
+}
+
+.owned-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.owned-piece.spare {
+  opacity: 0.5;
+}
+
+.piece-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--pc);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.piece-card.rare {
+  border-color: var(--gold);
+}
+
+.piece-card .detail-shape {
+  min-width: 62px;
+  display: flex;
+  justify-content: center;
+}
+
+.card-actions {
+  flex: none;
+  align-self: center;
+}
+
+.card-actions button,
+.service button,
+.sell-item button {
+  min-height: 44px;
+  min-width: 64px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+
+.card-actions button.primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #1a1400;
+  font-weight: 800;
+}
+
+.card-actions button.primary .icon {
+  color: #1a1400;
+}
+
+.event-text {
+  font-size: 16px;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choice-button {
+  text-align: left;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 56px;
+}
+
+.choice-button span {
+  color: var(--dim);
+  font-size: 14px;
+}
+
+.choice-button span.bad {
+  color: var(--bad);
+}
+
+.outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.changes {
+  padding-left: 18px;
+}
+
+.service {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.sell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.sell-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sell-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.sell-item button {
+  min-height: 38px;
+}
+
+.peek .board-wrap {
+  pointer-events: none;
+}
+
+.resume {
+  border-color: var(--gold);
+}
+
+.practice .enemy-pick,
+.practice .choice,
+.practice .row {
+  margin-top: 8px;
+}
+
+.changes {
+  list-style: none;
+  padding-left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.changes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.change-shape {
+  flex: none;
+}

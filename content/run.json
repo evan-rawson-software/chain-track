@@ -1,0 +1,154 @@
+{
+  "startingCoinsPerPlayer": 15,
+  "starters": [
+    [
+      "spark",
+      "kindle",
+      "ripple",
+      "breakwater",
+      "inferno"
+    ],
+    [
+      "eddy",
+      "gust",
+      "galeblade",
+      "ripple",
+      "tidalwall"
+    ],
+    [
+      "gust",
+      "updraft",
+      "spark",
+      "firebrand",
+      "tempest"
+    ],
+    [
+      "cinder",
+      "mend",
+      "whirl",
+      "ripple",
+      "whirlpool"
+    ]
+  ],
+  "map": {
+    "floors": 8,
+    "nodesMin": 2,
+    "nodesMax": 3,
+    "fixed": {
+      "1": [
+        "fight"
+      ],
+      "8": [
+        "rest",
+        "shop"
+      ]
+    },
+    "weights": {
+      "fight": 45,
+      "elite": 14,
+      "event": 24,
+      "shop": 11,
+      "rest": 6
+    },
+    "minFloor": {
+      "elite": 4,
+      "rest": 4,
+      "shop": 2,
+      "event": 2
+    },
+    "noRepeat": [
+      "elite",
+      "shop",
+      "rest"
+    ]
+  },
+  "tiers": {
+    "normal": {
+      "healthPercent": 30,
+      "healthPercentPerFloor": 10,
+      "attackPercent": 50,
+      "attackPercentPerFloor": 7,
+      "coinsPerPlayer": 10,
+      "rarePercent": 10
+    },
+    "elite": {
+      "healthPercent": 35,
+      "healthPercentPerFloor": 10,
+      "attackPercent": 55,
+      "attackPercentPerFloor": 7,
+      "coinsPerPlayer": 20,
+      "rarePercent": 100
+    },
+    "boss": {
+      "healthPercent": 60,
+      "healthPercentPerFloor": 10,
+      "attackPercent": 60,
+      "attackPercentPerFloor": 7,
+      "coinsPerPlayer": 0,
+      "rarePercent": 0
+    }
+  },
+  "rewards": {
+    "offers": 3,
+    "sizeWeights": [
+      {
+        "fromFloor": 1,
+        "weights": {
+          "1": 30,
+          "2": 40,
+          "3": 25,
+          "4": 5
+        }
+      },
+      {
+        "fromFloor": 4,
+        "weights": {
+          "1": 15,
+          "2": 30,
+          "3": 35,
+          "4": 20
+        }
+      },
+      {
+        "fromFloor": 7,
+        "weights": {
+          "1": 10,
+          "2": 20,
+          "3": 35,
+          "4": 35
+        }
+      }
+    ]
+  },
+  "shop": {
+    "stock": 5,
+    "rareStock": 1,
+    "prices": {
+      "1": 12,
+      "2": 20,
+      "3": 32,
+      "4": 45
+    },
+    "rarePrice": 80,
+    "sellPercent": 50,
+    "heal": {
+      "coinsPerPlayer": 10,
+      "percent": 25
+    },
+    "free": {
+      "start": 15,
+      "step": 10
+    }
+  },
+  "restEvent": "campfire",
+  "modes": {
+    "free": {
+      "healthPercent": 100,
+      "attackPercent": 100
+    },
+    "fixed": {
+      "healthPercent": 70,
+      "attackPercent": 85
+    }
+  }
+}

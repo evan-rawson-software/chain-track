@@ -2,6 +2,7 @@
   {
     "id": "brute",
     "name": "Bramble Brute",
+    "tier": "normal",
     "blurb": "Hits hard and often. A first fight: learn to read its intent and build block when it matters.",
     "healthPerPlayer": 330,
     "ramp": 3,
@@ -32,8 +33,116 @@
     ]
   },
   {
+    "id": "toad",
+    "name": "Mire Toad",
+    "tier": "normal",
+    "blurb": "Slow and heavy. It guards, then lashes out, and fouls the bottom of the board.",
+    "healthPerPlayer": 320,
+    "ramp": 3,
+    "intents": [
+      {
+        "name": "Gulp",
+        "guard": 12,
+        "attack": 6
+      },
+      {
+        "name": "Tongue Lash",
+        "attack": 15
+      },
+      {
+        "name": "Mud Slick",
+        "jam": {
+          "rows": [
+            "bottom"
+          ]
+        },
+        "attack": 10
+      },
+      {
+        "name": "Belch",
+        "attack": 20,
+        "exposed": true
+      }
+    ]
+  },
+  {
+    "id": "thornling",
+    "name": "Thornling",
+    "tier": "normal",
+    "blurb": "Covered in spines. Many small hits cost you; a few big ones do not.",
+    "healthPerPlayer": 300,
+    "ramp": 3,
+    "intents": [
+      {
+        "name": "Bristle",
+        "thorns": 1,
+        "attack": 11
+      },
+      {
+        "name": "Lunge",
+        "attack": 16
+      },
+      {
+        "name": "Curl Up",
+        "guard": 18,
+        "attack": 4
+      },
+      {
+        "name": "Needle Rain",
+        "thorns": 2,
+        "attack": 9
+      },
+      {
+        "name": "Tire",
+        "attack": 8,
+        "exposed": true
+      }
+    ]
+  },
+  {
+    "id": "shearwing",
+    "name": "Shearwing",
+    "tier": "normal",
+    "blurb": "Dives through the board and cuts it, so long paths lose their Charge.",
+    "healthPerPlayer": 310,
+    "ramp": 3,
+    "intents": [
+      {
+        "name": "Dive",
+        "attack": 14
+      },
+      {
+        "name": "Wing Shear",
+        "sever": {
+          "afterColumns": [
+            3
+          ]
+        },
+        "attack": 10
+      },
+      {
+        "name": "Circle",
+        "guard": 12,
+        "attack": 6
+      },
+      {
+        "name": "Cross Cut",
+        "sever": {
+          "afterRows": [
+            "middle"
+          ],
+          "afterColumns": [
+            1
+          ]
+        },
+        "attack": 15
+      }
+    ]
+  },
+  {
     "id": "lockjaw",
     "name": "Lockjaw",
+    "tier": "elite",
     "blurb": "Attacks the board itself. It jams columns and rows and cuts the board, so the same arrangement never works twice.",
     "healthPerPlayer": 360,
     "ramp": 3,
@@ -84,8 +193,54 @@
     ]
   },
   {
+    "id": "colossus",
+    "name": "Rust Colossus",
+    "tier": "elite",
+    "blurb": "A walking wall. It plates itself, shakes pieces loose and punishes a flurry of hits.",
+    "healthPerPlayer": 380,
+    "ramp": 3,
+    "intents": [
+      {
+        "name": "Stomp",
+        "attack": 18
+      },
+      {
+        "name": "Plate Up",
+        "guard": 30,
+        "attack": 6
+      },
+      {
+        "name": "Quake",
+        "jam": {
+          "columns": [
+            2,
+            5
+          ]
+        },
+        "attack": 13
+      },
+      {
+        "name": "Grind",
+        "sever": {
+          "afterColumns": [
+            1,
+            4
+          ]
+        },
+        "thorns": 1,
+        "attack": 12
+      },
+      {
+        "name": "Overheat",
+        "attack": 24,
+        "exposed": true
+      }
+    ]
+  },
+  {
     "id": "warden",
     "name": "Mirror Warden",
+    "tier": "boss",
     "blurb": "Punishes the wrong kind of chain at the wrong time. Many small hits hurt you while its thorns are up.",
     "healthPerPlayer": 350,
     "ramp": 3,
@@ -121,6 +276,62 @@
         "name": "Falter",
         "exposed": true,
         "attack": 12
+      }
+    ]
+  },
+  {
+    "id": "unraveller",
+    "name": "The Unraveller",
+    "tier": "boss",
+    "blurb": "It picks the board apart: cuts, jams and thorns, a different trouble every round.",
+    "healthPerPlayer": 360,
+    "ramp": 3,
+    "intents": [
+      {
+        "name": "Pull Thread",
+        "sever": {
+          "afterColumns": [
+            1,
+            3,
+            5
+          ]
+        },
+        "attack": 12
+      },
+      {
+        "name": "Snarl",
+        "jam": {
+          "columns": [
+            0,
+            4
+          ]
+        },
+        "attack": 14
+      },
+      {
+        "name": "Bind",
+        "guard": 24,
+        "thorns": 2,
+        "attack": 8
+      },
+      {
+        "name": "Unravel",
+        "sever": {
+          "afterRows": [
+            "middle"
+          ]
+        },
+        "jam": {
+          "columns": [
+            6
+          ]
+        },
+        "attack": 20
+      },
+      {
+        "name": "Fray",
+        "attack": 14,
+        "exposed": true
       }
     ]
   }

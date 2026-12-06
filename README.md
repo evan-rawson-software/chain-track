@@ -1,6 +1,6 @@
 # chain-track
 
-A one-fight prototype for a co-op roguelite about arranging linked pieces on a shared board. The name is left over from the first version, which used a track.
+A prototype of a co-op roguelite about arranging linked pieces on a shared board. The name is left over from the first version, which used a track.
 
 Play it: https://evan-rawson-software.github.io/chain-track/
 
@@ -14,10 +14,17 @@ The design, with what is decided and what is still open: [docs/DESIGN.md](docs/D
 
 ## What this prototype is for
 
-One question: is arranging the board, then repairing it round by round, fun?
+Two questions. Is arranging the board, then repairing it round by round, fun? And does a
+collection that outgrows the board make for good choices over a run?
 
-It has one fight against one of three enemies. All players are played on one screen (1 to 4), so
-sharing a board can be tried without networking. There is no map, no rewards and no online play yet.
+It has a short run: a map of 8 floors and a boss, with fights, events, shops and rests. Health,
+coins, pieces and the board carry on from place to place. All players are played on one screen
+(1 to 4), so sharing a board can be tried without networking. There is no online play yet. There
+is also a practice fight against any one enemy with a full set of pieces.
+
+There are two modes. In one, pieces can be moved: rearrange before every fight and spend
+adjustments during it. In the other, a piece stays where it is once a fight has begun with it on
+the board, and the party can only add spare pieces.
 
 ## Rules in the prototype
 
@@ -44,33 +51,58 @@ sharing a board can be tried without networking. There is no map, no rewards and
   with no Charge), **cut** the board (Charge resets for a link crossing the line; a piece lying
   across it is safe), grow thorns (you take damage per hit you land) or leave the enemy exposed
   (double damage).
-- **Adjustments.** Before the spark runs, each player may make 2 changes: move and turn one of
-  their own pieces, or take one off the board.
+- **Adjustments.** Before the spark runs, each player may make 2 changes: put a spare piece
+  down, move and turn one of their own pieces, or take one off the board.
 - **Health** is one shared pool. Block lasts for the round.
 
-Simplifications, to be replaced later: pieces are dealt at random for each fight instead of being
-earned in a run; there is no limit on spare pieces; the full forecast of the round is always shown.
+## The run
+
+- **Map.** 8 floors of 2 or 3 places, then a boss. Start anywhere on floor 1 and follow the paths.
+  A place is a fight, a hard fight, an event, a shop or a rest.
+- **Start.** Each seat has its own five starting pieces, and the party has 15 coins a player.
+- **Fights.** Enemies are scaled by floor. A win pays coins, and each player chooses one of three
+  pieces or none. A hard fight always offers a rare piece.
+- **Events.** Ten, each with two or three choices, written as data in `content/events.json`. The
+  description of each choice is made from its effects. A rest is an event: heal, or train.
+- **Shops.** Five pieces and a rare one, one heal a visit, and any piece can be sold for half its
+  price. Spare pieces cost nothing to keep.
+- **Space.** The board does not grow, and collections do, so by the boss the party owns more than
+  it can place.
+- **Pieces stay put.** In that mode a piece that has been through a fight on the board is drawn
+  with a pin and cannot be moved, turned or taken off. A shop will free one for a rising fee.
+  Enemies have 70% of their health and 85% of their attack.
+
+The run is saved in the browser after every step. To replay or share a map, add its number to the
+address: `?run=77`.
+
+Simplifications, to be replaced later: one act; the party simply picks at events and shops (online
+this will need a vote or a turn order); the full forecast of the round is always shown.
 
 ## Numbers
 
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
-party health, the deal), `pieces.json` (49 written pieces; rare ones are generated) and `enemies.json` (3 enemies).
+party health, the practice deal), `pieces.json` (49 written pieces; rare ones are generated),
+`enemies.json` (8 enemies in three tiers), `run.json` (the map, starting pieces, enemy scaling,
+rewards, shop prices, the two modes) and `events.json` (10 events and the rest).
 
-`npm run sim` plays every enemy with two automated parties, one that never adjusts and one that
-does. With the current numbers, 100 deals, 2 players:
+`npm run sim:run` plays whole runs with an automated party. With the current numbers:
 
-| Enemy | Never adjusts | Adjusts |
+| Party | Pieces can move | Pieces stay put |
 |---|---|---|
-| Bramble Brute | 76% wins | 87% |
-| Lockjaw | 43% | 58% |
-| Mirror Warden | 59% | 70% |
+| 1 player | 58% of runs won | not measured |
+| 2 players | 46% | 8% |
+| 4 players | 60% | 28% |
 
-Fights last 6 to 8 rounds.
+Ordinary fights last about 4 rounds, hard fights 7, the boss 6. The automated party plays the
+mode where pieces stay put badly: it boxes in its own open tabs, so its board stays a quarter
+full. Those figures say little about how a person will find it.
 
-The automated party is poor at arranging a 2D board (it connects about half its pieces and never builds a
-loop on purpose), so both columns understate what a person can do. Treat the figures as a rough guide.
+`npm run sim` plays single practice fights against every enemy with two automated parties, one
+that never adjusts and one that does. The automated party is poor at arranging a 2D board (it
+connects about half its pieces and never builds a loop on purpose), so treat all of these as a
+rough guide.
 
-To replay or share a particular deal, add its number to the address: `?deal=17`.
+To replay or share a practice deal, add its number to the address: `?deal=17`.
 
 ## Development
 
@@ -80,7 +112,8 @@ npm run dev        # local dev server
 npm test           # rules tests (Vitest)
 npm run typecheck
 npm run build      # static site in dist/
-npm run sim        # balance check: npm run sim -- <deals> <players>
+npm run sim        # single fights: npm run sim -- <deals> <players>
+npm run sim:run    # whole runs:    npm run sim:run -- <runs> <players> [fixed]
 ```
 
 Pushing to `main` runs the tests and deploys to GitHub Pages (Settings > Pages > Source must be
@@ -90,8 +123,8 @@ Pushing to `main` runs the tests and deploys to GitHub Pages (Settings > Pages >
 
 | Path | What it holds |
 |---|---|
-| `content/` | Pieces, enemies and tunable rules, as JSON |
-| `src/rules/` | The rules: the board, shapes and fit (`board.ts`), the spark and fights (`fight.ts`), dealing (`deal.ts`). No DOM, no clock, integer maths, pure functions |
-| `src/ui/` | The screens. They ask the rules what is legal and what happens, and draw it. The board is drawn as SVG in `draw.ts` |
+| `content/` | Pieces, enemies, events and tunable rules, as JSON |
+| `src/rules/` | The rules: the board, shapes and fit (`board.ts`), the spark and fights (`fight.ts`), dealing (`deal.ts`), the map (`map.ts`) and the run (`run.ts`). No DOM, no clock, integer maths, pure functions |
+| `src/ui/` | The screens. They ask the rules what is legal and what happens, and draw it. The board is drawn as SVG in `draw.ts`; the run's screens are in `runscreens.ts` |
 | `tests/` | Rules tests, on a small fixed set of pieces so they do not move when content is tuned |
-| `scripts/sim.ts` | The balance check |
+| `scripts/` | The balance checks (`sim.ts`, `run-sim.ts`) and the automated party they share (`bot.ts`) |

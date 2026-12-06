@@ -1,0 +1,377 @@
+[
+  {
+    "id": "campfire",
+    "name": "A Quiet Fire",
+    "text": "A dry hollow, out of the wind. There is time to do one thing properly before moving on.",
+    "choices": [
+      {
+        "label": "Rest",
+        "effects": [
+          {
+            "op": "healPercent",
+            "amount": 30
+          }
+        ],
+        "outcome": "You sleep in turns. The aches ease."
+      },
+      {
+        "label": "Train",
+        "effects": [
+          {
+            "op": "gainMaxHealth",
+            "amount": 4
+          }
+        ],
+        "outcome": "You spar until the fire burns low. Everyone is a little tougher for it."
+      }
+    ]
+  },
+  {
+    "id": "toll-bridge",
+    "name": "The Toll Bridge",
+    "text": "A keeper leans on a pole across the only bridge. The river below is fast and cold.",
+    "choices": [
+      {
+        "label": "Pay the toll",
+        "effects": [
+          {
+            "op": "loseCoins",
+            "amount": 10
+          }
+        ],
+        "outcome": "The pole lifts. The keeper counts the coins twice."
+      },
+      {
+        "label": "Wade across",
+        "effects": [
+          {
+            "op": "loseHealth",
+            "amount": 7
+          }
+        ],
+        "outcome": "The current knocks you about, but you reach the far bank."
+      },
+      {
+        "label": "Push past the keeper",
+        "effects": [
+          {
+            "op": "fight",
+            "tier": "normal"
+          }
+        ],
+        "outcome": "The keeper whistles, and something climbs out from under the bridge."
+      }
+    ]
+  },
+  {
+    "id": "tinkers-bench",
+    "name": "The Tinker's Bench",
+    "text": "A tinker works under an awning, shaping pieces from scrap. \"I make big ones to order. Or I buy what you don't use.\"",
+    "choices": [
+      {
+        "label": "Order a big piece each",
+        "effects": [
+          {
+            "op": "loseCoins",
+            "amount": 20
+          },
+          {
+            "op": "pick",
+            "sizes": [
+              3,
+              4
+            ]
+          }
+        ],
+        "outcome": "The tinker lays out what can be made from the scrap to hand."
+      },
+      {
+        "label": "Trade in a small piece each",
+        "effects": [
+          {
+            "op": "losePiece",
+            "size": 1
+          },
+          {
+            "op": "gainCoins",
+            "amount": 12
+          }
+        ],
+        "outcome": "The tinker weighs the pieces and pays without haggling."
+      },
+      {
+        "label": "Walk on",
+        "effects": [],
+        "outcome": "You leave the tinker to the work."
+      }
+    ]
+  },
+  {
+    "id": "wishing-well",
+    "name": "The Wishing Well",
+    "text": "An old well, its rim worn smooth. Coins glint a long way down.",
+    "choices": [
+      {
+        "label": "Drink",
+        "effects": [
+          {
+            "op": "heal",
+            "amount": 8
+          }
+        ],
+        "outcome": "The water is cold and clean."
+      },
+      {
+        "label": "Throw in a coin and wish",
+        "effects": [
+          {
+            "op": "loseCoins",
+            "amount": 6
+          },
+          {
+            "op": "gainMaxHealth",
+            "amount": 3
+          }
+        ],
+        "outcome": "The splash takes a long time to come. You feel steadier."
+      },
+      {
+        "label": "Climb down for the coins",
+        "effects": [
+          {
+            "op": "loseHealth",
+            "amount": 5
+          },
+          {
+            "op": "gainCoins",
+            "amount": 18
+          }
+        ],
+        "outcome": "Scraped hands, wet boots, full pockets."
+      }
+    ]
+  },
+  {
+    "id": "sleeping-giant",
+    "name": "The Sleeping Giant",
+    "text": "A giant sleeps across the road, a heavy purse at its belt and something bright in its fist.",
+    "choices": [
+      {
+        "label": "Creep past",
+        "effects": [],
+        "outcome": "It does not stir."
+      },
+      {
+        "label": "Cut the purse",
+        "effects": [
+          {
+            "op": "gainCoins",
+            "amount": 22
+          },
+          {
+            "op": "loseHealth",
+            "amount": 8
+          }
+        ],
+        "outcome": "It swats in its sleep, hard, but the purse is yours."
+      },
+      {
+        "label": "Wake it and take the bright thing",
+        "effects": [
+          {
+            "op": "fight",
+            "tier": "elite"
+          }
+        ],
+        "outcome": "One eye opens."
+      }
+    ]
+  },
+  {
+    "id": "spark-shrine",
+    "name": "The Spark Shrine",
+    "text": "A shrine hums with the same spark that runs your board. It will give, for a price.",
+    "choices": [
+      {
+        "label": "Give blood",
+        "effects": [
+          {
+            "op": "loseHealth",
+            "amount": 9
+          },
+          {
+            "op": "gainRare"
+          }
+        ],
+        "outcome": "The shrine drinks, and something strange takes shape in each of your hands."
+      },
+      {
+        "label": "Give coin",
+        "effects": [
+          {
+            "op": "loseCoins",
+            "amount": 15
+          },
+          {
+            "op": "pick",
+            "sizes": [
+              2,
+              3
+            ]
+          }
+        ],
+        "outcome": "The offering bowl empties itself. Shapes appear on the altar."
+      },
+      {
+        "label": "Bow and move on",
+        "effects": [
+          {
+            "op": "heal",
+            "amount": 4
+          }
+        ],
+        "outcome": "The hum follows you a little way down the road."
+      }
+    ]
+  },
+  {
+    "id": "lost-courier",
+    "name": "The Lost Courier",
+    "text": "A courier sits by a broken cart, clutching a sealed parcel. \"I'll never make the town by dark.\"",
+    "choices": [
+      {
+        "label": "Walk the courier to town",
+        "effects": [
+          {
+            "op": "gainCoins",
+            "amount": 14
+          }
+        ],
+        "outcome": "The guild pays you for the trouble."
+      },
+      {
+        "label": "Offer to carry the parcel, and keep it",
+        "effects": [
+          {
+            "op": "gainPiece",
+            "size": 2
+          }
+        ],
+        "outcome": "Inside, wrapped in straw, a piece for each of you."
+      }
+    ]
+  },
+  {
+    "id": "mirror-pond",
+    "name": "The Mirror Pond",
+    "text": "The pond shows your reflection holding one of your own pieces out to you.",
+    "choices": [
+      {
+        "label": "Take it",
+        "effects": [
+          {
+            "op": "copyPiece"
+          }
+        ],
+        "outcome": "Your hand closes on something solid."
+      },
+      {
+        "label": "Look away",
+        "effects": [],
+        "outcome": "The surface goes dark."
+      }
+    ]
+  },
+  {
+    "id": "leech-keeper",
+    "name": "The Leech-Keeper",
+    "text": "A tent of jars and a smiling keeper. \"I buy and I sell. The same thing, mostly.\"",
+    "choices": [
+      {
+        "label": "Sell blood",
+        "effects": [
+          {
+            "op": "loseHealth",
+            "amount": 6
+          },
+          {
+            "op": "gainCoins",
+            "amount": 20
+          }
+        ],
+        "outcome": "You leave lighter in two ways."
+      },
+      {
+        "label": "Buy a tonic",
+        "effects": [
+          {
+            "op": "loseCoins",
+            "amount": 12
+          },
+          {
+            "op": "heal",
+            "amount": 12
+          }
+        ],
+        "outcome": "It tastes of iron. It works."
+      },
+      {
+        "label": "Leave",
+        "effects": [],
+        "outcome": "The keeper waves, still smiling."
+      }
+    ]
+  },
+  {
+    "id": "rag-and-bone",
+    "name": "The Rag-and-Bone Cart",
+    "text": "A cart piled with oddments stops beside you. \"Swap? Small for big. I've no use for big.\"",
+    "choices": [
+      {
+        "label": "Swap a small piece each for a bigger one",
+        "effects": [
+          {
+            "op": "losePiece",
+            "size": 1
+          },
+          {
+            "op": "gainPiece",
+            "size": 3
+          }
+        ],
+        "outcome": "The carter digs through the pile and hands the pieces down."
+      },
+      {
+        "label": "Wave the cart on",
+        "effects": [],
+        "outcome": "It rattles away."
+      }
+    ]
+  },
+  {
+    "id": "challenge-post",
+    "name": "The Challenge Post",
+    "text": "A post in a ring of trampled grass, a purse nailed to it. Take the purse and its guard comes.",
+    "choices": [
+      {
+        "label": "Take the purse",
+        "effects": [
+          {
+            "op": "gainCoins",
+            "amount": 12
+          },
+          {
+            "op": "fight",
+            "tier": "elite"
+          }
+        ],
+        "outcome": "The ground shakes before the purse is off the nail."
+      },
+      {
+        "label": "Leave it",
+        "effects": [],
+        "outcome": "Not today."
+      }
+    ]
+  }
+]

@@ -1,12 +1,21 @@
-// The prototype's screens: set up, arrange, fight. The screens hold no rules:
-// they ask src/rules what is legal and what happens, and draw the answer.
+// The prototype's screens: home, arrange, fight, and the screens of a run. The
+// screens hold no rules: they ask src/rules what is legal and what happens, and
+// draw the answer.
 
 import {
   adjust,
+  arrange,
+  beginFight as beginRunFight,
   benchPiece,
   chargeBonus,
+  createRun,
   dealAll,
   defOf,
+  encounterEnemy,
+  fightAdjust,
+  fightRound,
+  finishFight,
+  floorOf,
   handleOf,
   intentFor,
   legalSpots,
@@ -17,19 +26,28 @@ import {
   placePiece,
   playRound,
   resolveChain,
+  runDefs,
   startFight,
 } from '../rules';
-import type { Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, OpResult, ResolvedIntent, Rot, Rules } from '../rules';
-import { defs as writtenDefs, enemies, enemyList, pieceList, rules as baseRules } from '../rules/content';
+import type { Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, Mode, OpResult, ResolvedIntent, Rot, Rules, Run } from '../rules';
+import { content, defs as writtenDefs, enemies, enemyList, pieceList, rules as baseRules } from '../rules/content';
 import { h, sleep } from './dom';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
+import { KIND_NAME, runScreen, statusStrip } from './runscreens';
 import { effectText, intentLines } from './text';
 
-type Screen = 'setup' | 'arrange' | 'fight';
+/** 'run' covers the screens of a run that are not a fight: map, reward, event, shop and the end. */
+type Screen = 'setup' | 'arrange' | 'fight' | 'run';
 
 interface State {
   screen: Screen;
+  /** The run being played, or null in a practice fight. Its board and fight are mirrored below. */
+  run: Run | null;
+  /** Whether pieces on the board can be moved once a fight has begun with them there. */
+  mode: Mode;
+  /** The player a shop is selling to. */
+  buyer: number;
   enemyId: string;
   players: number;
   adjustments: number;
@@ -39,7 +57,7 @@ interface State {
   selected: string | null;
   /** How the selected piece is turned, before it is put down. */
   rot: Rot;
-  undo: (Board | Fight)[];
+  undo: (Board | Fight | Run)[];
   message: string | null;
   playing: boolean;
   skip: boolean;
@@ -48,6 +66,26 @@ interface State {
 }
 
 const SETUP_KEY = 'chain-prototype-setup-v2';
+const RUN_KEY = 'chain-run-v1';
+
+function loadRun(): Run | null {
+  try {
+    const raw = localStorage.getItem(RUN_KEY);
+    const saved = raw ? (JSON.parse(raw) as Run) : null;
+    return saved && saved.version === 1 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeRun(run: Run | null): void {
+  try {
+    if (run && run.phase !== 'won' && run.phase !== 'lost') localStorage.setItem(RUN_KEY, JSON.stringify(run));
+    else localStorage.removeItem(RUN_KEY);
+  } catch {
+    // Storage can be unavailable; the run just won't be there next time.
+  }
+}
 
 function loadSetup(): Partial<State> {
   try {
@@ -61,6 +99,7 @@ function loadSetup(): Partial<State> {
       out.adjustments = saved.adjustments;
     }
     if (saved.speed === 1 || saved.speed === 2) out.speed = saved.speed;
+    if (saved.mode === 'free' || saved.mode === 'fixed') out.mode = saved.mode;
     return out;
   } catch {
     return {};
@@ -72,6 +111,9 @@ const newSeed = () => 1 + Math.floor(Math.random() * 9999);
 export function startApp(root: HTMLElement): void {
   const state: State = {
     screen: 'setup',
+    run: null,
+    mode: 'free',
+    buyer: 0,
     enemyId: enemyList[0].id,
     players: 2,
     adjustments: baseRules.adjustmentsPerRound,
@@ -92,17 +134,79 @@ export function startApp(root: HTMLElement): void {
   /** The written pieces, plus any rare pieces generated for the current deal. */
   let defs: Defs = writtenDefs;
 
-  const rules = (): Rules => ({ ...baseRules, adjustmentsPerRound: state.adjustments });
-  const enemy = (): EnemyDef => enemies[state.enemyId];
+  const rules = (): Rules => (state.run ? baseRules : { ...baseRules, adjustmentsPerRound: state.adjustments });
+  const enemy = (): EnemyDef => (state.run ? encounterEnemy(state.run, content) : null) ?? enemies[state.enemyId];
+  /** A run left unfinished last time, offered on the home screen. */
+  let saved: Run | null = loadRun();
+
+  /** Pieces that cannot be moved just now. */
+  function lockedNow(): string[] {
+    if (state.screen === 'fight') return state.fight?.locked ?? [];
+    return state.run && state.screen === 'arrange' ? state.run.locked : [];
+  }
   const board = (): Board => (state.screen === 'fight' ? state.fight!.board : state.board!);
 
   function saveSetup(): void {
     try {
-      const { enemyId, players, adjustments, speed } = state;
-      localStorage.setItem(SETUP_KEY, JSON.stringify({ enemyId, players, adjustments, speed }));
+      const { enemyId, players, adjustments, speed, mode } = state;
+      localStorage.setItem(SETUP_KEY, JSON.stringify({ enemyId, players, adjustments, speed, mode }));
     } catch {
       // Storage can be unavailable; the choices just won't be remembered.
     }
+  }
+
+  // ---- a run -------------------------------------------------------------
+
+  /** Take a new state of the run: mirror its board and fight, pick the screen, and save it. */
+  function setRun(run: Run): void {
+    const before = state.run ? `${state.run.phase}:${state.run.path.length}` : '';
+    state.run = run;
+    defs = runDefs(run, content);
+    state.board = run.board;
+    state.fight = run.fight;
+    state.screen = run.phase === 'arrange' ? 'arrange' : run.phase === 'fight' ? 'fight' : 'run';
+    state.selected = null;
+    storeRun(run);
+    saved = null;
+    const moved = before !== `${run.phase}:${run.path.length}`;
+    if (moved) {
+      state.undo = [];
+      state.lastRound = [];
+    }
+    render();
+    if (moved) window.scrollTo(0, 0);
+  }
+
+  /** Do something to the run. A refusal is shown as a message. */
+  function act(fn: (run: Run) => OpResult<Run>): void {
+    if (!state.run || state.playing) return;
+    const result = fn(state.run);
+    if (!result.ok) {
+      state.message = result.reason;
+      render();
+      return;
+    }
+    state.message = null;
+    setRun(result.value);
+  }
+
+  /** A run number in the address (?run=1234) is used for the first run, so a map can be shared. */
+  let askedRun = Number(new URLSearchParams(window.location.search).get('run'));
+
+  function startRun(): void {
+    const seed = Number.isInteger(askedRun) && askedRun > 0 ? askedRun : newSeed();
+    askedRun = 0;
+    state.run = null;
+    state.message = null;
+    saveSetup();
+    setRun(createRun(content, state.players, seed, state.mode));
+  }
+
+  function resumeRun(): void {
+    if (!saved) return;
+    state.run = null;
+    state.message = null;
+    setRun(saved);
   }
 
   // ---- actions -----------------------------------------------------------
@@ -130,6 +234,19 @@ export function startApp(root: HTMLElement): void {
   /** Apply a change to the board: free while arranging, one adjustment in a fight. */
   function change(op: Adjustment): void {
     if (state.playing) return;
+    if (state.run) {
+      const run = state.run;
+      const done = state.screen === 'fight' ? fightAdjust(run, content, op) : arrange(run, content, op);
+      if (!done.ok) {
+        state.message = done.reason;
+        render();
+        return;
+      }
+      state.undo.push(run);
+      state.message = null;
+      setRun(done.value);
+      return;
+    }
     let result: OpResult<Board | Fight>;
     if (state.screen === 'fight') result = adjust(state.fight!, defs, op);
     else if (op.kind === 'place') result = placePiece(state.board!, defs, op.uid, op.x, op.y, op.rot);
@@ -154,6 +271,11 @@ export function startApp(root: HTMLElement): void {
   function undo(): void {
     const previous = state.undo.pop();
     if (!previous || state.playing) return;
+    if (state.run) {
+      state.message = null;
+      setRun(previous as Run);
+      return;
+    }
     if (state.screen === 'fight') state.fight = previous as Fight;
     else state.board = previous as Board;
     state.message = null;
@@ -189,7 +311,11 @@ export function startApp(root: HTMLElement): void {
   }
 
   function beginFight(): void {
-    state.fight = startFight(state.board!, enemy(), rules());
+    if (state.run) {
+      act((run) => beginRunFight(run, content));
+      return;
+    }
+    state.fight = startFight(state.board!, enemy(), rules(), { fixed: state.mode === 'fixed' });
     state.screen = 'fight';
     state.selected = null;
     state.undo = [];
@@ -201,6 +327,10 @@ export function startApp(root: HTMLElement): void {
 
   function toSetup(): void {
     state.screen = 'setup';
+    state.run = null;
+    defs = writtenDefs;
+    saved = loadRun();
+    state.board = null;
     state.fight = null;
     state.selected = null;
     state.message = null;
@@ -289,7 +419,8 @@ export function startApp(root: HTMLElement): void {
   async function play(): Promise<void> {
     if (state.playing || !state.fight || state.fight.result !== 'ongoing') return;
     const fight = state.fight;
-    const { fight: next, events } = playRound(fight, defs, enemy(), rules());
+    const after = state.run ? fightRound(state.run, content) : null;
+    const { fight: next, events } = after ? { fight: after.run.fight!, events: after.events } : playRound(fight, defs, enemy(), rules());
     state.playing = true;
     state.skip = false;
     state.selected = null;
@@ -312,7 +443,8 @@ export function startApp(root: HTMLElement): void {
     state.fight = next;
     state.playing = false;
     state.undo = [];
-    render();
+    if (after) setRun(after.run);
+    else render();
   }
 
   // ---- views -------------------------------------------------------------
@@ -387,13 +519,14 @@ export function startApp(root: HTMLElement): void {
 
   function boardView(b: Board, intent: ResolvedIntent, steps: ChainStep[]): HTMLElement {
     const sel = state.selected;
-    const legal = sel && canAct(b.pieces[sel].owner) ? legalSpots(b, defs, sel, state.rot) : [];
+    const locked = lockedNow();
+    const legal = sel && canAct(b.pieces[sel].owner) && !locked.includes(sel) ? legalSpots(b, defs, sel, state.rot) : [];
     const handle = sel ? handleOf(b, defs, sel) : null;
     const here = sel ? locate(b, sel) : null;
     const spots = legal.filter((s) => !(handle && here && here.rot === state.rot && s.x === handle.x && s.y === handle.y));
     const wrap = h('div', {
       class: 'board-wrap',
-      html: boardSvg(b, defs, { intent, steps, links: linksOf(b, defs), selected: sel, legal: spots, chargeBonus: (c) => chargeBonus(c, rules()) }),
+      html: boardSvg(b, defs, { intent, steps, links: linksOf(b, defs), selected: sel, legal: spots, chargeBonus: (c) => chargeBonus(c, rules()), locked }),
       onclick: (e: Event) => {
         const svg = wrap.querySelector('svg')!;
         const box = svg.getBoundingClientRect();
@@ -419,8 +552,9 @@ export function startApp(root: HTMLElement): void {
     return h(
       'section',
       { class: 'board-panel panel' },
-      h('div', { class: 'chain-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Deal ${state.seed}`)),
+      h('div', { class: 'chain-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, state.run ? `Run ${state.run.seed}` : `Deal ${state.seed}`)),
       h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
+      locked.length > 0 ? h('p', { class: 'fine status' }, 'A piece with a pin cannot be moved. You can still put spare pieces down.') : null,
       wrap,
     );
   }
@@ -486,7 +620,8 @@ export function startApp(root: HTMLElement): void {
     const step = firings[0]?.s;
     const nth = (i: number) => `${i + 1}${i > 2 && i < 20 ? 'th' : ['st', 'nd', 'rd'][i % 10] ?? 'th'}`;
     const inFight = state.screen === 'fight';
-    const able = canAct(owner);
+    const pinned = lockedNow().includes(uid);
+    const able = canAct(owner) && !pinned;
 
     const notes: HTMLElement[] = [];
     const tabs = def.ports.filter((port) => port.kind === 'tab').length;
@@ -504,7 +639,11 @@ export function startApp(root: HTMLElement): void {
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
     if (step?.broke === 'cut') notes.push(h('li', { class: 'bad' }, 'The link into it crosses a cut, so Charge was reset.'));
 
-    const hint = !able
+    const hint = pinned
+      ? state.run && !inFight
+        ? 'Fixed: it has been through a fight on the board, so it stays where it is. A shop can free it.'
+        : 'Fixed: it was on the board when the round began, so it stays where it is.'
+      : !able
       ? `Player ${owner + 1} has no adjustments left this round.`
       : `Tap a green dot to put it there. The white dot on the piece lands on the cell you tap.${inFight ? ' Moving or turning it costs 1 adjustment.' : ''}`;
 
@@ -559,6 +698,26 @@ export function startApp(root: HTMLElement): void {
 
   function resultView(f: Fight): HTMLElement {
     const won = f.result === 'won';
+    if (state.run) {
+      const boss = state.run.encounter?.tier === 'boss';
+      return h(
+        'section',
+        { class: `result panel ${won ? 'won' : 'lost'}` },
+        h('h2', {}, won ? 'Victory' : 'Defeat'),
+        h(
+          'p',
+          {},
+          won
+            ? `${enemy().name} fell in round ${f.round} with the party on ${f.party.health} of ${f.party.maxHealth} health.`
+            : `The party fell in round ${f.round}. ${enemy().name} had ${f.enemy.health} of ${f.enemy.maxHealth} health left.`,
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', class: 'primary', onclick: () => act((run) => finishFight(run, content)) }, won ? (boss ? 'Finish the run' : 'Take the winnings') : 'See how the run went'),
+        ),
+      );
+    }
     return h(
       'section',
       { class: `result panel ${won ? 'won' : 'lost'}` },
@@ -598,7 +757,8 @@ export function startApp(root: HTMLElement): void {
   function playScreen(): HTMLElement[] {
     const b = board();
     const inFight = state.screen === 'fight';
-    const f = inFight ? state.fight! : startFight(b, enemy(), rules());
+    const run = state.run;
+    const f = inFight ? state.fight! : startFight(b, enemy(), rules(), run ? { party: { health: run.health, maxHealth: run.maxHealth } } : {});
     const over = f.result !== 'ongoing';
     const intent = intentFor(enemy(), f.round, b);
     const shown: ResolvedIntent = over ? { ...intent, jammed: [], jamColumns: [], jamRows: [], cuts: [] } : intent;
@@ -627,15 +787,27 @@ export function startApp(root: HTMLElement): void {
               ),
               h('button', { type: 'button', class: 'primary', onclick: () => void play() }, 'Play round'),
             ]
-        : [
-            h('button', { type: 'button', onclick: toSetup }, 'Back'),
-            h('button', { type: 'button', disabled: state.undo.length === 0, onclick: undo }, 'Undo'),
-            h('button', { type: 'button', onclick: () => deal() }, 'New deal'),
-            h('button', { type: 'button', class: 'primary', disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
-          ];
+        : run
+          ? [
+              h('button', { type: 'button', onclick: toSetup }, 'Leave for now'),
+              h('button', { type: 'button', disabled: state.undo.length === 0, onclick: undo }, 'Undo'),
+              h('button', { type: 'button', class: 'primary', disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
+            ]
+          : [
+              h('button', { type: 'button', onclick: toSetup }, 'Back'),
+              h('button', { type: 'button', disabled: state.undo.length === 0, onclick: undo }, 'Undo'),
+              h('button', { type: 'button', onclick: () => deal() }, 'New deal'),
+              h('button', { type: 'button', class: 'primary', disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
+            ];
 
     return [
-      h('header', { class: 'top' }, h('h1', {}, inFight ? 'Fight' : 'Arrange the board')),
+      h(
+        'header',
+        { class: 'top' },
+        h('h1', {}, inFight ? 'Fight' : 'Arrange the board'),
+        run ? h('span', { class: 'fine' }, KIND_NAME[run.encounter?.tier === 'boss' ? 'boss' : run.encounter?.tier === 'elite' ? 'elite' : 'fight']) : null,
+      ),
+      run ? statusStrip(run, false) : null,
       inFight && over ? resultView(f) : null,
       enemyView(f, intent, b),
       over ? null : forecastView(f, after),
@@ -685,29 +857,68 @@ export function startApp(root: HTMLElement): void {
 
   function setupScreen(): HTMLElement[] {
     const numbers = [1, 2, 3, 4].map((n) => ({ value: n, text: String(n) }));
+    const modes: { value: Mode; name: string; about: string }[] = [
+      { value: 'free', name: 'Pieces can move', about: 'Rearrange the board before every fight, and spend adjustments in a fight to move, turn or take off pieces.' },
+      { value: 'fixed', name: 'Pieces stay put', about: 'Once a fight begins with a piece on the board, it stays where it is. You can only add spare pieces. Enemies are weaker to make up for it.' },
+    ];
     return [
-      h('header', { class: 'top' }, h('h1', {}, 'Chain game'), h('span', { class: 'fine' }, 'Fight prototype')),
+      h('header', { class: 'top' }, h('h1', {}, 'Chain game'), h('span', { class: 'fine' }, 'Prototype')),
+      saved
+        ? h(
+            'section',
+            { class: 'panel resume' },
+            h('h2', {}, 'A run is waiting'),
+            h(
+              'p',
+              { class: 'fine' },
+              `${saved.players} player${saved.players > 1 ? 's' : ''}, ${saved.mode === 'fixed' ? 'pieces stay put' : 'pieces can move'}. ${floorOf(saved) === 0 ? 'Not yet set out' : `Floor ${floorOf(saved)} of ${saved.map.floors.length}`}, ${saved.health} of ${saved.maxHealth} health, ${saved.coins} coins.`,
+            ),
+            h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: resumeRun }, 'Carry on')),
+          )
+        : null,
       h(
         'section',
-        { class: 'panel how' },
-        h('h2', {}, 'How it works'),
+        { class: 'panel' },
+        h('h2', {}, 'Game'),
         h(
-          'ol',
-          {},
-          h('li', {}, 'The party shares one board. Every player has their own shaped pieces and can put them anywhere on it.'),
-          h('li', {}, 'Pieces fit like jigsaw pieces. A tab fits a socket of the same shape: pointed, round or square. A tab cannot press against a flat edge, another tab or the edge of the board.'),
-          h('li', {}, 'A spark enters at the gold arrow, into a piece\'s socket, and travels out of its tabs into the pieces they fit. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
-          h('li', {}, 'Many pieces have two or three tabs, which split the spark into branches. Some have no tabs: they end a branch and hit harder for it. Some big pieces have two sockets and fire once for each one the spark enters: feed both from two branches, or bring the spark back round in a loop. Each socket takes the spark once a round, so nothing fires without end.'),
-          h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger: 20% a point at first, then less for each extra point. So a long path through everyone\'s pieces is worth more than several short ones.'),
-          h('li', {}, 'Now and then a player is dealt a rare piece, marked with a star: a big odd shape made up for that deal. The more awkward its shape and connectors, the harder it hits.'),
-          h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
-          h('li', {}, 'Before the spark runs, each player may make a few adjustments: move or turn one of their pieces, or take one off.'),
+          'div',
+          { class: 'enemy-pick' },
+          modes.map((m) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                class: m.value === state.mode ? 'on' : '',
+                'aria-pressed': String(m.value === state.mode),
+                onclick: () => {
+                  state.mode = m.value;
+                  saveSetup();
+                  render();
+                },
+              },
+              h('strong', {}, m.name),
+              h('span', {}, m.about),
+            ),
+          ),
         ),
+        choice('Players (all played on this screen)', numbers, state.players, (v) => (state.players = v)),
       ),
       h(
         'section',
         { class: 'panel' },
-        h('h2', {}, 'Enemy'),
+        h('h2', {}, 'A run'),
+        h(
+          'p',
+          { class: 'fine' },
+          `Travel a map of fights, events, shops and rests to a boss, ${content.run.map.floors + 1} floors away. Health, coins, pieces and the board carry on from place to place. You start with a few pieces and win more, until the board is too small for all of them.`,
+        ),
+        h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: startRun }, saved ? 'Start a new run' : 'Start a run')),
+        saved ? h('p', { class: 'fine' }, 'Starting a new run replaces the one that is waiting.') : null,
+      ),
+      h(
+        'details',
+        { class: 'panel practice' },
+        h('summary', {}, 'Practice: one fight with a full set of pieces'),
         h(
           'div',
           { class: 'enemy-pick' },
@@ -729,16 +940,52 @@ export function startApp(root: HTMLElement): void {
             ),
           ),
         ),
-        choice('Players (all played on this screen)', numbers, state.players, (v) => (state.players = v)),
         choice('Adjustments each per round', numbers, state.adjustments, (v) => (state.adjustments = v)),
+        h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => deal() }, 'Deal pieces')),
       ),
-      h('div', { class: 'dock' }, h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', onclick: () => deal() }, 'Deal pieces'))),
-    ];
+      h(
+        'details',
+        { class: 'panel how' },
+        h('summary', {}, 'How it works'),
+        h(
+          'ol',
+          {},
+          h('li', {}, 'The party shares one board. Every player has their own shaped pieces and can put them anywhere on it.'),
+          h('li', {}, 'Pieces fit like jigsaw pieces. A tab fits a socket of the same shape: pointed, round or square. A tab cannot press against a flat edge, another tab or the edge of the board.'),
+          h('li', {}, 'A spark enters at the gold arrow, into a piece\'s socket, and travels out of its tabs into the pieces they fit. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
+          h('li', {}, 'Many pieces have two or three tabs, which split the spark into branches. Some have no tabs: they end a branch and hit harder for it. Some big pieces have two sockets and fire once for each one the spark enters: feed both from two branches, or bring the spark back round in a loop. Each socket takes the spark once a round, so nothing fires without end.'),
+          h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger: 20% a point at first, then less for each extra point. So a long path through everyone\'s pieces is worth more than several short ones.'),
+          h('li', {}, 'A rare piece is marked with a star: a big odd shape made up on the spot. The more awkward its shape and connectors, the harder it hits.'),
+          h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
+          h('li', {}, 'Before the spark runs, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
+          h('li', {}, 'In a run, each player wins a new piece after a fight, and the party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
+        ),
+      ),
+    ].filter((x): x is HTMLElement => x !== null);
   }
 
   function render(): void {
     const scroll = window.scrollY;
-    root.replaceChildren(...(state.screen === 'setup' ? setupScreen() : playScreen()));
+    const screen =
+      state.screen === 'setup'
+        ? setupScreen()
+        : state.screen === 'run' && state.run
+          ? runScreen({
+              run: state.run,
+              content,
+              defs,
+              buyer: state.buyer,
+              message: state.message,
+              act,
+              setBuyer: (player) => {
+                state.buyer = player;
+                render();
+              },
+              home: toSetup,
+              newRun: startRun,
+            })
+          : playScreen();
+    root.replaceChildren(...screen);
     root.className = `screen-${state.screen}${state.playing ? ' playing' : ''}`;
     window.scrollTo(0, scroll);
   }

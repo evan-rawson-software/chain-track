@@ -1,0 +1,558 @@
+import { describe, expect, it } from 'vitest';
+import {
+  arrange,
+  beginFight,
+  buy,
+  buyHeal,
+  chooseEvent,
+  createRun,
+  encounterEnemy,
+  fightAdjust,
+  fightRound,
+  finishFight,
+  freeCost,
+  freePiece,
+  generateMap,
+  leave,
+  locate,
+  makeRng,
+  pickReward,
+  reachable,
+  runDefs,
+  scaleEnemy,
+  sell,
+  startFight,
+  travel,
+} from '../src/rules';
+import type { Content, EnemyDef, EventDef, EventEffect, MapRules, Mode, NodeKind, OpResult, Run, RunMap, RunRules } from '../src/rules';
+import { board, testDefs, testRules } from './helpers';
+
+const mapRules: MapRules = {
+  floors: 8,
+  nodesMin: 2,
+  nodesMax: 3,
+  fixed: { '1': ['fight'], '8': ['rest', 'shop'] },
+  weights: { fight: 45, elite: 14, event: 24, shop: 11, rest: 6 },
+  minFloor: { elite: 4, rest: 4, shop: 2, event: 2 },
+  noRepeat: ['elite', 'shop', 'rest'],
+};
+
+const flat = { healthPercent: 100, healthPercentPerFloor: 0, attackPercent: 100, attackPercentPerFloor: 0, rarePercent: 0 };
+const runRules: RunRules = {
+  startingCoinsPerPlayer: 20,
+  starters: [['ee', 'blk', 'bar'], ['tt', 'et']],
+  map: mapRules,
+  tiers: { normal: { ...flat, coinsPerPlayer: 10 }, elite: { ...flat, coinsPerPlayer: 20, rarePercent: 100 }, boss: { ...flat, coinsPerPlayer: 0 } },
+  modes: { free: { healthPercent: 100, attackPercent: 100 }, fixed: { healthPercent: 100, attackPercent: 100 } },
+  rewards: { offers: 3, sizeWeights: [{ fromFloor: 1, weights: { '1': 1, '2': 1, '3': 1 } }] },
+  shop: { stock: 3, rareStock: 1, prices: { '1': 10, '2': 20, '3': 30 }, rarePrice: 80, sellPercent: 50, heal: { coinsPerPlayer: 10, percent: 25 }, free: { start: 15, step: 10 } },
+  restEvent: 'rest',
+};
+
+const foe = (id: string, tier: EnemyDef['tier'], healthPerPlayer: number, attack: number): EnemyDef => ({
+  id,
+  name: id,
+  blurb: '',
+  tier,
+  healthPerPlayer,
+  ramp: 0,
+  intents: [{ name: 'Hit', attack }],
+});
+
+const event = (id: string, ...choices: EventEffect[][]): EventDef => ({
+  id,
+  name: id,
+  text: '',
+  choices: choices.map((effects, i) => ({ label: `choice ${i}`, effects, outcome: '' })),
+});
+
+/** Weak enemies that fall to one hit from "ee", unless a test swaps them. */
+function contentWith(events: EventDef[], enemies?: EnemyDef[]): Content {
+  return {
+    rules: testRules,
+    run: runRules,
+    pieces: Object.values(testDefs),
+    defs: testDefs,
+    enemies: enemies ?? [foe('weak', 'normal', 1, 1), foe('tough', 'elite', 1, 1), foe('boss', 'boss', 1, 1)],
+    events: [event('rest', [{ op: 'healPercent', amount: 30 }]), ...events],
+  };
+}
+const content = contentWith([event('nothing', [])]);
+
+const must = <T>(r: OpResult<T>): T => {
+  if (!r.ok) throw new Error(r.reason);
+  return r.value;
+};
+
+/** A map with one place on each floor, of these kinds, then the boss. */
+function line(...kinds: NodeKind[]): RunMap {
+  const all: NodeKind[] = [...kinds, 'boss'];
+  return { floors: all.map((kind, floor) => [{ floor, index: 0, kind, next: floor === all.length - 1 ? [] : [0] }]) };
+}
+
+function runOn(kinds: NodeKind[], c: Content = content, players = 1, mode: Mode = 'free'): Run {
+  return { ...createRun(c, players, 7, mode), map: line(...kinds) };
+}
+
+/** Put "ee" at the spark's entry, start the fight and play one round. */
+function winFight(run: Run, c: Content = content): Run {
+  const uid = Object.values(run.board.pieces).find((p) => p.def === 'ee')!.uid;
+  let r = locate(run.board, uid) ? run : must(arrange(run, c, { kind: 'place', uid, x: 0, y: run.board.sources[0].y, rot: 0 }));
+  r = must(beginFight(r, c));
+  r = fightRound(r, c).run;
+  expect(r.fight!.result).toBe('won');
+  return must(finishFight(r, c));
+}
+
+describe('the map', () => {
+  const maps = Array.from({ length: 200 }, (_, seed) => generateMap(mapRules, makeRng(seed)));
+
+  it('is the same for the same seed', () => {
+    expect(generateMap(mapRules, makeRng(5))).toEqual(generateMap(mapRules, makeRng(5)));
+    expect(maps.some((m) => JSON.stringify(m) !== JSON.stringify(maps[0]))).toBe(true);
+  });
+
+  it('has the floors asked for, then the boss alone', () => {
+    for (const m of maps) {
+      expect(m.floors.length).toBe(9);
+      expect(m.floors[8].map((n) => n.kind)).toEqual(['boss']);
+      for (const floor of m.floors.slice(0, 8)) {
+        expect(floor.length).toBeGreaterThanOrEqual(2);
+        expect(floor.length).toBeLessThanOrEqual(3);
+        expect(floor.some((n) => n.kind === 'boss')).toBe(false);
+      }
+    }
+  });
+
+  it('gives every place a way on and a way in, and no paths cross', () => {
+    for (const m of maps) {
+      for (let f = 0; f < m.floors.length - 1; f++) {
+        const next = m.floors[f + 1];
+        const reached = new Set<number>();
+        let furthest = 0;
+        for (const node of m.floors[f]) {
+          expect(node.next.length).toBeGreaterThan(0);
+          for (const j of node.next) {
+            expect(j).toBeGreaterThanOrEqual(furthest);
+            expect(j).toBeLessThan(next.length);
+            reached.add(j);
+          }
+          furthest = Math.max(...node.next);
+        }
+        expect(reached.size).toBe(next.length);
+      }
+    }
+  });
+
+  it('gives a place a third way on or a third way in only where the floors leave no choice', () => {
+    for (const m of maps) {
+      for (let f = 0; f < m.floors.length - 2; f++) {
+        const [a, b] = [m.floors[f].length, m.floors[f + 1].length];
+        for (const node of m.floors[f]) expect(node.next.length).toBeLessThanOrEqual(Math.max(2, b - a + 2));
+        for (const node of m.floors[f + 1]) {
+          expect(m.floors[f].filter((p) => p.next.includes(node.index)).length).toBeLessThanOrEqual(Math.max(2, a - b + 2));
+        }
+      }
+    }
+  });
+
+  it('sets the floors the rules fix, and keeps kinds off floors that are too early', () => {
+    for (const m of maps) {
+      expect(m.floors[0].every((n) => n.kind === 'fight')).toBe(true);
+      expect(m.floors[7].map((n) => n.kind)).toEqual(['rest', 'shop', 'rest'].slice(0, m.floors[7].length));
+      for (const floor of m.floors.slice(0, 3)) expect(floor.some((n) => n.kind === 'elite' || n.kind === 'rest')).toBe(false);
+    }
+  });
+
+  it('never puts two hard fights, shops or rests in a row on a path, nor two on one floor', () => {
+    for (const m of maps) {
+      for (let f = 0; f < 8; f++) {
+        for (const kind of ['elite', 'shop', 'rest'] as NodeKind[]) {
+          if (f < 7) expect(m.floors[f].filter((n) => n.kind === kind).length).toBeLessThanOrEqual(1);
+          for (const node of m.floors[f]) {
+            if (node.kind === kind && f < 7) expect(node.next.some((j) => m.floors[f + 1][j].kind === kind)).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('lets the party start anywhere on the first floor, then only follow paths', () => {
+    const m = maps.find((x) => x.floors[0].length === 3 && x.floors[0][0].next.length < x.floors[1].length)!;
+    expect(reachable(m, [])).toEqual([0, 1, 2]);
+    expect(reachable(m, [0])).toEqual(m.floors[0][0].next);
+    expect(reachable(line('fight'), [0, 0])).toEqual([]);
+  });
+});
+
+describe('a run', () => {
+  it('starts on the map with full health, starting coins and each seat\'s starting pieces', () => {
+    const run = createRun(content, 3, 1, 'free');
+    expect(run.phase).toBe('map');
+    expect([run.health, run.maxHealth, run.coins]).toEqual([90, 90, 60]);
+    const names = (owner: number) => run.board.benches[owner].map((uid) => run.board.pieces[uid].def);
+    expect([names(0), names(1), names(2)]).toEqual([['ee', 'blk', 'bar'], ['tt', 'et'], ['ee', 'blk', 'bar']]);
+    expect(run.board.placed).toEqual([]);
+  });
+
+  it('is the same for the same seed and choices, and does not change the run it was given', () => {
+    const play = () => {
+      let r = createRun(content, 2, 42, 'free');
+      r = must(travel(r, content, 0));
+      r = winFight(r);
+      r = must(pickReward(r, content, 0, 1));
+      return must(pickReward(r, content, 1, null));
+    };
+    expect(play()).toEqual(play());
+    const run = createRun(content, 2, 42, 'free');
+    const before = JSON.stringify(run);
+    must(travel(run, content, 0));
+    expect(JSON.stringify(run)).toBe(before);
+  });
+
+  it('only travels along the map, and only from the map', () => {
+    const run = createRun(content, 1, 3, 'free');
+    expect(travel(run, content, 9).ok).toBe(false);
+    const there = must(travel(run, content, 0));
+    expect(there.path).toEqual([0]);
+    expect(there.phase).toBe('arrange');
+    expect(travel(there, content, 0).ok).toBe(false);
+  });
+});
+
+describe('fights in a run', () => {
+  it('meets an enemy of the place\'s tier', () => {
+    expect(must(travel(runOn(['fight']), content, 0)).encounter).toEqual({ enemyId: 'weak', tier: 'normal' });
+    expect(must(travel(runOn(['elite']), content, 0)).encounter).toEqual({ enemyId: 'tough', tier: 'elite' });
+  });
+
+  it('does not meet the same enemy twice running when there is another', () => {
+    const c = contentWith([], [foe('a', 'normal', 1, 1), foe('b', 'normal', 1, 1), foe('boss', 'boss', 1, 1)]);
+    let run = runOn(['fight', 'fight', 'fight', 'fight'], c);
+    const met: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      run = must(travel(run, c, 0));
+      met.push(run.encounter!.enemyId);
+      run = must(pickReward(winFight(run, c), c, 0, null));
+    }
+    for (let i = 1; i < met.length; i++) expect(met[i]).not.toBe(met[i - 1]);
+  });
+
+  it('scales an enemy by tier, floor and mode, rounding down', () => {
+    const e: EnemyDef = { id: 'e', name: 'e', blurb: '', healthPerPlayer: 330, ramp: 3, intents: [{ name: 'a', attack: 12, guard: 14 }, { name: 'b', thorns: 2 }] };
+    const scaled = scaleEnemy(e, 45, 57);
+    expect([scaled.healthPerPlayer, scaled.ramp]).toEqual([148, 1]);
+    expect(scaled.intents).toEqual([{ name: 'a', attack: 6, guard: 6 }, { name: 'b', thorns: 2 }]);
+    expect(scaleEnemy(e, 1, 1).intents[0]).toEqual({ name: 'a', attack: 1, guard: 1 });
+
+    const tiers = { ...runRules.tiers, normal: { ...runRules.tiers.normal, healthPercent: 30, healthPercentPerFloor: 10, attackPercent: 50, attackPercentPerFloor: 7 } };
+    const modes = { free: { healthPercent: 100, attackPercent: 100 }, fixed: { healthPercent: 70, attackPercent: 85 } };
+    const c: Content = { ...content, run: { ...runRules, tiers, modes }, enemies: [foe('weak', 'normal', 300, 20), foe('boss', 'boss', 1, 1)] };
+    const onFloor3 = (mode: Mode) => {
+      let run = runOn(['event', 'event', 'fight'], c, 1, mode);
+      for (let i = 0; i < 2; i++) run = must(leave(must(chooseEvent(must(travel(run, c, 0)), c, 0)), c));
+      return encounterEnemy(must(travel(run, c, 0)), c)!;
+    };
+    // Floor 3: health 30 + 2 x 10 = 50%, attack 50 + 2 x 7 = 64%.
+    expect([onFloor3('free').healthPerPlayer, onFloor3('free').intents[0].attack]).toEqual([150, 12]);
+    // Fixed mode: 70% of 50 is 35% health, 85% of 64 is 54% attack.
+    expect([onFloor3('fixed').healthPerPlayer, onFloor3('fixed').intents[0].attack]).toEqual([105, 10]);
+  });
+
+  it('lets the party arrange freely before the fight, and not at other times', () => {
+    const run = createRun(content, 1, 3, 'free');
+    const uid = run.board.benches[0][0];
+    expect(arrange(run, content, { kind: 'place', uid, x: 0, y: 1, rot: 0 }).ok).toBe(false);
+    let there = must(travel(run, content, 0));
+    there = must(arrange(there, content, { kind: 'place', uid, x: 0, y: 1, rot: 0 }));
+    there = must(arrange(there, content, { kind: 'place', uid, x: 3, y: 2, rot: 1 }));
+    expect(locate(there.board, uid)).toMatchObject({ x: 3, y: 2, rot: 1 });
+    expect(locate(must(arrange(there, content, { kind: 'bench', uid })).board, uid)).toBeNull();
+  });
+
+  it('carries health into the fight and out of it, and keeps the arrangement', () => {
+    const c = contentWith([], [foe('weak', 'normal', 15, 8), foe('boss', 'boss', 1, 1)]);
+    let run = { ...runOn(['fight', 'fight'], c), health: 21 };
+    run = must(travel(run, c, 0));
+    const uid = run.board.benches[0][0];
+    run = must(beginFight(must(arrange(run, c, { kind: 'place', uid, x: 0, y: 1, rot: 0 })), c));
+    expect(run.fight!.party).toEqual({ health: 21, maxHealth: 30 });
+    run = fightRound(run, c).run;
+    expect(run.fight!.party.health).toBe(13);
+    expect(finishFight(run, c).ok).toBe(false);
+    run = must(finishFight(fightRound(run, c).run, c));
+    expect(run.health).toBe(13);
+    expect(locate(run.board, uid)).toMatchObject({ x: 0, y: 1 });
+  });
+
+  it('pays coins for a win and offers each player a choice of different pieces', () => {
+    let run = must(travel(runOn(['fight'], content, 2), content, 0));
+    run = winFight(run);
+    expect(run.phase).toBe('reward');
+    expect(run.coins).toBe(40 + 20);
+    expect(run.offers!.length).toBe(2);
+    for (const list of run.offers!) expect(new Set(list).size).toBe(3);
+  });
+
+  it('gives a chosen piece to that player as a spare, lets a player pass, and moves on when all have chosen', () => {
+    let run = winFight(must(travel(runOn(['fight'], content, 2), content, 0)));
+    const wanted = run.offers![1]![2];
+    const owned = Object.keys(run.board.pieces).length;
+    run = must(pickReward(run, content, 1, 2));
+    expect(run.phase).toBe('reward');
+    expect(run.board.benches[1].map((uid) => run.board.pieces[uid].def)).toContain(wanted);
+    expect(pickReward(run, content, 1, 0).ok).toBe(false);
+    run = must(pickReward(run, content, 0, null));
+    expect(Object.keys(run.board.pieces).length).toBe(owned + 1);
+    expect([run.phase, run.offers]).toEqual(['map', null]);
+  });
+
+  it('offers a rare piece after a hard fight, and forgets it if nobody takes it', () => {
+    let run = winFight(must(travel(runOn(['elite']), content, 0)));
+    const rare = run.offers![0]![2];
+    expect(runDefs(run, content)[rare].rare).toBe(true);
+    expect(runDefs(must(pickReward(run, content, 0, 2)), content)[rare].rare).toBe(true);
+    expect(must(pickReward(run, content, 0, null)).generated).toEqual({});
+  });
+
+  it('ends the run when the party falls', () => {
+    const c = contentWith([], [foe('weak', 'normal', 1000, 1000), foe('boss', 'boss', 1, 1)]);
+    let run = must(beginFight(must(travel(runOn(['fight'], c), c, 0)), c));
+    run = fightRound(run, c).run;
+    expect(run.fight!.result).toBe('lost');
+    run = must(finishFight(run, c));
+    expect([run.phase, run.health]).toEqual(['lost', 0]);
+    expect(travel(run, c, 0).ok).toBe(false);
+  });
+
+  it('is won when the boss falls', () => {
+    let run = runOn(['fight']);
+    run = must(pickReward(winFight(must(travel(run, content, 0))), content, 0, null));
+    run = must(travel(run, content, 0));
+    expect(run.encounter).toEqual({ enemyId: 'boss', tier: 'boss' });
+    expect(winFight(run).phase).toBe('won');
+  });
+});
+
+describe('fixed mode: pieces on the board cannot be moved', () => {
+  const fixedFight = (entries: string[]) => startFight(board(1, entries), foe('e', 'normal', 1000, 1), testRules, { fixed: true });
+
+  it('leaves everything movable when the mode is off', () => {
+    const f = startFight(board(1, ['ee@0,1']), foe('e', 'normal', 1000, 1), testRules);
+    expect(f.locked).toBeUndefined();
+  });
+
+  it('refuses to move, turn or take off a piece that was on the board when the round began', () => {
+    const run: Run = { ...createRun(content, 1, 1, 'fixed'), phase: 'fight', encounter: { enemyId: 'weak', tier: 'normal' }, fight: fixedFight(['ee@0,1', 'blk']) };
+    expect(fightAdjust(run, content, { kind: 'place', uid: 'ee', x: 3, y: 1, rot: 0 }).ok).toBe(false);
+    expect(fightAdjust(run, content, { kind: 'place', uid: 'ee', x: 0, y: 1, rot: 1 }).ok).toBe(false);
+    expect(fightAdjust(run, content, { kind: 'bench', uid: 'ee' }).ok).toBe(false);
+  });
+
+  it('still lets a spare piece be put down, moved until the round is played, and then holds it', () => {
+    const c = contentWith([], [foe('weak', 'normal', 1000, 1), foe('boss', 'boss', 1, 1)]);
+    let run: Run = { ...createRun(c, 1, 1, 'fixed'), phase: 'fight', encounter: { enemyId: 'weak', tier: 'normal' }, fight: fixedFight(['ee@0,1', 'blk']) };
+    run = must(fightAdjust(run, c, { kind: 'place', uid: 'blk', x: 1, y: 1, rot: 0 }));
+    run = must(fightAdjust(run, c, { kind: 'place', uid: 'blk', x: 4, y: 3, rot: 0 }));
+    run = fightRound(run, c).run;
+    expect(run.fight!.locked).toEqual(['blk', 'ee']);
+    expect(fightAdjust(run, c, { kind: 'place', uid: 'blk', x: 1, y: 1, rot: 0 }).ok).toBe(false);
+  });
+
+  it('holds the pieces after the fight, but not ones put down since', () => {
+    let run = must(travel(runOn(['fight', 'fight'], content, 1, 'fixed'), content, 0));
+    const [ee, blk] = run.board.benches[0];
+    run = must(arrange(run, content, { kind: 'place', uid: ee, x: 0, y: 1, rot: 0 }));
+    run = must(arrange(run, content, { kind: 'place', uid: ee, x: 0, y: 1, rot: 0 }));
+    run = must(pickReward(winFight(run), content, 0, null));
+    expect(run.locked).toEqual([ee]);
+    run = must(travel(run, content, 0));
+    expect(arrange(run, content, { kind: 'place', uid: ee, x: 2, y: 1, rot: 0 }).ok).toBe(false);
+    expect(arrange(run, content, { kind: 'bench', uid: ee }).ok).toBe(false);
+    run = must(arrange(run, content, { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 }));
+    expect(arrange(run, content, { kind: 'bench', uid: blk }).ok).toBe(true);
+  });
+
+  it('holds nothing in the mode where pieces can move', () => {
+    let run = must(pickReward(winFight(must(travel(runOn(['fight', 'fight']), content, 0))), content, 0, null));
+    expect(run.locked).toEqual([]);
+    run = must(travel(run, content, 0));
+    expect(arrange(run, content, { kind: 'bench', uid: run.board.placed[0].uid }).ok).toBe(true);
+  });
+
+  it('lets a shop free a fixed piece for a fee that rises each time, and will not buy a fixed piece', () => {
+    let run = must(travel(runOn(['fight', 'shop'], content, 1, 'fixed'), content, 0));
+    const [ee, blk] = run.board.benches[0];
+    run = must(arrange(run, content, { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 }));
+    run = must(travel(must(pickReward(winFight(run), content, 0, null)), content, 0));
+    run = { ...run, coins: 100 };
+    expect(sell(run, content, ee).ok).toBe(false);
+    expect(freeCost(run, content)).toBe(15);
+    run = must(freePiece(run, content, ee));
+    expect([run.coins, run.locked, locate(run.board, ee), run.board.benches[0].includes(ee)]).toEqual([85, [blk], null, true]);
+    expect(freePiece(run, content, ee).ok).toBe(false);
+    expect(freeCost(run, content)).toBe(25);
+    expect(freePiece({ ...run, coins: 24 }, content, blk).ok).toBe(false);
+    expect(sell(run, content, ee).ok).toBe(true);
+  });
+});
+
+describe('events', () => {
+  const at = (e: EventDef, players = 1, change: Partial<Run> = {}): { run: Run; c: Content } => {
+    const c = contentWith([e]);
+    return { run: { ...must(travel(runOn(['event', 'fight'], c, players), c, 0)), ...change }, c };
+  };
+  const choose = (e: EventDef, players = 1, change: Partial<Run> = {}, index = 0): Run => {
+    const { run, c } = at(e, players, change);
+    return must(chooseEvent(run, c, index));
+  };
+
+  it('changes coins and health by the amount for each player', () => {
+    expect(choose(event('e', [{ op: 'gainCoins', amount: 5 }]), 2).coins).toBe(50);
+    expect(choose(event('e', [{ op: 'loseCoins', amount: 5 }]), 2).coins).toBe(30);
+    expect(choose(event('e', [{ op: 'heal', amount: 4 }]), 2, { health: 10 }).health).toBe(18);
+    expect(choose(event('e', [{ op: 'heal', amount: 40 }]), 2, { health: 10 }).health).toBe(60);
+    expect(choose(event('e', [{ op: 'healPercent', amount: 30 }]), 2, { health: 10 }).health).toBe(28);
+    expect(choose(event('e', [{ op: 'loseHealth', amount: 4 }]), 2).health).toBe(52);
+    const tougher = choose(event('e', [{ op: 'gainMaxHealth', amount: 3 }]), 2, { health: 10 });
+    expect([tougher.health, tougher.maxHealth]).toEqual([16, 66]);
+  });
+
+  it('never ends the run: health stops at 1', () => {
+    expect(choose(event('e', [{ op: 'loseHealth', amount: 50 }]), 1, { health: 6 }).health).toBe(1);
+  });
+
+  it('refuses a choice the party cannot pay for', () => {
+    const { run, c } = at(event('e', [{ op: 'loseCoins', amount: 15 }], []), 2, { coins: 29 });
+    expect(chooseEvent(run, c, 0).ok).toBe(false);
+    expect(chooseEvent({ ...run, coins: 30 }, c, 0).ok).toBe(true);
+    expect(chooseEvent(run, c, 1).ok).toBe(true);
+  });
+
+  it('allows one choice, then the party moves on to the map', () => {
+    const { run, c } = at(event('e', [], []));
+    expect(leave(run, c).ok).toBe(false);
+    const chosen = must(chooseEvent(run, c, 1));
+    expect(chosen.event).toEqual({ id: 'e', chosen: 1, changes: [] });
+    expect(chooseEvent(chosen, c, 0).ok).toBe(false);
+    const on = must(leave(chosen, c));
+    expect([on.phase, on.event]).toEqual(['map', null]);
+  });
+
+  it('gives each player a piece of the size named, and says which', () => {
+    const run = choose(event('e', [{ op: 'gainPiece', size: 3 }]), 2);
+    expect(run.event!.changes.map((x) => [x.player, x.change, testDefs[x.def].cells.length])).toEqual([[0, 'gained', 3], [1, 'gained', 3]]);
+    for (const owner of [0, 1]) expect(run.board.benches[owner].length).toBe(runRules.starters[owner].length + 1);
+  });
+
+  it('gives each player a rare piece made for the run', () => {
+    const run = choose(event('e', [{ op: 'gainRare' }]), 2);
+    const made = run.event!.changes.map((x) => x.def);
+    expect(new Set(made).size).toBe(2);
+    for (const def of made) expect(run.generated[def].rare).toBe(true);
+  });
+
+  it('takes a piece of the size named from each player who has one, a spare one first', () => {
+    const { run, c } = at(event('e', [{ op: 'losePiece', size: 1 }]), 1);
+    const [ee, blk] = run.board.benches[0];
+    const placed = must(arrange({ ...run, phase: 'arrange' }, c, { kind: 'place', uid: ee, x: 0, y: 1, rot: 0 }));
+    const after = must(chooseEvent({ ...placed, phase: 'event' }, c, 0));
+    expect(after.board.pieces[blk]).toBeUndefined();
+    expect(after.board.pieces[ee]).toBeDefined();
+    expect(after.event!.changes).toEqual([{ player: 0, def: 'blk', change: 'lost' }]);
+    // Nobody has a piece of four cells, so nothing is lost.
+    expect(choose(event('e', [{ op: 'losePiece', size: 4 }]), 2).event!.changes).toEqual([]);
+  });
+
+  it('copies one of each player\'s own pieces', () => {
+    const run = choose(event('e', [{ op: 'copyPiece' }]), 2);
+    expect(run.event!.changes.length).toBe(2);
+    for (const x of run.event!.changes) expect(runRules.starters[x.player]).toContain(x.def);
+  });
+
+  it('offers a choice of pieces of the sizes named, then returns to the map', () => {
+    const { run, c } = at(event('e', [{ op: 'pick', sizes: [2, 3] }]), 2);
+    let r = must(leave(must(chooseEvent(run, c, 0)), c));
+    expect(r.phase).toBe('reward');
+    for (const list of r.offers!) for (const def of list!) expect([2, 3]).toContain(testDefs[def].cells.length);
+    r = must(pickReward(must(pickReward(r, c, 0, 0)), c, 1, null));
+    expect(r.phase).toBe('map');
+  });
+
+  it('can lead to a fight, which pays as that tier does', () => {
+    const { run, c } = at(event('e', [{ op: 'fight', tier: 'elite' }]));
+    let r = must(leave(must(chooseEvent(run, c, 0)), c));
+    expect([r.phase, r.encounter]).toEqual(['arrange', { enemyId: 'tough', tier: 'elite' }]);
+    r = winFight(r, c);
+    expect([r.phase, r.coins]).toEqual(['reward', 40]);
+    expect(must(pickReward(r, c, 0, null)).phase).toBe('map');
+  });
+
+  it('does not repeat an event until every event has been seen', () => {
+    const c = contentWith([event('a', []), event('b', []), event('c', [])]);
+    let run = runOn(['event', 'event', 'event', 'event'], c);
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      run = must(travel(run, c, 0));
+      seen.push(run.event!.id);
+      run = must(leave(must(chooseEvent(run, c, 0)), c));
+    }
+    expect(new Set(seen.slice(0, 3)).size).toBe(3);
+    expect(seen).not.toContain('rest');
+  });
+
+  it('uses the rest event at a rest', () => {
+    const run = { ...must(travel(runOn(['rest']), content, 0)), health: 10 };
+    expect(run.event!.id).toBe('rest');
+    expect(must(chooseEvent(run, content, 0)).health).toBe(19);
+  });
+});
+
+describe('the shop', () => {
+  const shop = (players = 1, coins = 100, c: Content = content): Run => ({ ...must(travel(runOn(['shop', 'fight'], c, players), c, 0)), coins });
+
+  it('stocks different ordinary pieces at the price for their size, and a rare one', () => {
+    const run = shop();
+    const stock = run.shop!.stock.map((item) => item!);
+    expect(stock.length).toBe(4);
+    expect(new Set(stock.map((s) => s.def)).size).toBe(4);
+    for (const item of stock.slice(0, 3)) expect(item.price).toBe(testDefs[item.def].cells.length * 10);
+    expect([runDefs(run, content)[stock[3].def].rare, stock[3].price]).toEqual([true, 80]);
+  });
+
+  it('sells a piece to the player named, once, for coins the party has', () => {
+    const run = shop(2);
+    const item = run.shop!.stock[0]!;
+    const after = must(buy(run, content, 0, 1));
+    expect(after.coins).toBe(100 - item.price);
+    expect(after.board.benches[1].map((uid) => after.board.pieces[uid].def)).toContain(item.def);
+    expect(after.shop!.stock[0]).toBeNull();
+    expect(buy(after, content, 0, 1).ok).toBe(false);
+    expect(buy({ ...run, coins: item.price - 1 }, content, 0, 1).ok).toBe(false);
+    expect(buy(run, content, 0, 5).ok).toBe(false);
+  });
+
+  it('buys a piece back for half its price, on the board or spare', () => {
+    const run = shop();
+    const bar = run.board.benches[0][2];
+    const after = must(sell(run, content, bar));
+    expect(after.coins).toBe(110);
+    expect(after.board.pieces[bar]).toBeUndefined();
+    expect(after.board.benches[0]).not.toContain(bar);
+    expect(sell(after, content, bar).ok).toBe(false);
+  });
+
+  it('heals a quarter of full health once a visit, for a price for each player', () => {
+    const run = { ...shop(2), health: 20 };
+    const after = must(buyHeal(run, content));
+    expect([after.health, after.coins]).toEqual([35, 80]);
+    expect(buyHeal(after, content).ok).toBe(false);
+    expect(buyHeal({ ...run, coins: 19 }, content).ok).toBe(false);
+    expect(buyHeal({ ...run, health: 60 }, content).ok).toBe(false);
+  });
+
+  it('is left for the map', () => {
+    const on = must(leave(shop(), content));
+    expect([on.phase, on.shop]).toEqual(['map', null]);
+  });
+});

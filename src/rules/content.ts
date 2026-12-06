@@ -2,19 +2,28 @@
 // in tests instead of quietly in a fight.
 
 import enemiesJson from '../../content/enemies.json';
+import eventsJson from '../../content/events.json';
 import piecesJson from '../../content/pieces.json';
 import rulesJson from '../../content/rules.json';
+import runJson from '../../content/run.json';
 import { STEP } from './board';
 import { cornersOf } from './generate';
+import type { NodeKind } from './map';
+import type { Content, EventDef, RunRules } from './run';
 import { CONNECTORS, SIDES } from './types';
-import type { Defs, EnemyDef, PieceDef, Rules } from './types';
+import type { Defs, EnemyDef, PieceDef, Rules, Tier } from './types';
 
 export const rules: Rules = rulesJson as Rules;
 export const pieceList: PieceDef[] = piecesJson as PieceDef[];
 export const enemyList: EnemyDef[] = enemiesJson as EnemyDef[];
+export const runRules: RunRules = runJson as RunRules;
+export const eventList: EventDef[] = eventsJson as EventDef[];
 
 export const defs: Defs = Object.fromEntries(pieceList.map((p) => [p.id, p]));
 export const enemies: Record<string, EnemyDef> = Object.fromEntries(enemyList.map((e) => [e.id, e]));
+
+/** Everything a run reads. */
+export const content: Content = { rules, run: runRules, pieces: pieceList, defs, enemies: enemyList, events: eventList };
 
 /**
  * A rough measure of how hard a piece hits, for checking that strength follows
@@ -92,5 +101,67 @@ export function contentProblems(): string[] {
       }
     }
   }
+  out.push(...runProblems(content));
+  return out;
+}
+
+const KINDS: NodeKind[] = ['fight', 'elite', 'event', 'shop', 'rest', 'boss'];
+const TIERS: Tier[] = ['normal', 'elite', 'boss'];
+const OPS = ['gainCoins', 'loseCoins', 'heal', 'healPercent', 'loseHealth', 'gainMaxHealth', 'gainPiece', 'gainRare', 'losePiece', 'copyPiece', 'pick', 'fight'];
+
+/** Every problem with the content a run reads. Empty when it is sound. */
+export function runProblems(c: Content): string[] {
+  const out: string[] = [];
+  const run = c.run;
+  const sizes = new Set(c.pieces.filter((p) => !p.rare).map((p) => p.cells.length));
+  const whole = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
+
+  if (run.starters.length === 0) out.push('The run has no starting pieces.');
+  run.starters.forEach((kit, i) => {
+    if (kit.length === 0) out.push(`Starting set ${i + 1} is empty.`);
+    for (const id of kit) if (!c.defs[id]) out.push(`Starting set ${i + 1} names an unknown piece, ${id}.`);
+  });
+
+  for (const tier of TIERS) {
+    if (!c.enemies.some((e) => (e.tier ?? 'normal') === tier)) out.push(`There is no ${tier} enemy.`);
+    if (!run.tiers[tier]) out.push(`The run has no numbers for ${tier} enemies.`);
+  }
+  for (const e of c.enemies) if (e.tier !== undefined && !TIERS.includes(e.tier)) out.push(`${e.id}: unknown tier.`);
+
+  const map = run.map;
+  if (!whole(map.floors) || !whole(map.nodesMin) || map.nodesMax < map.nodesMin) out.push('The map needs at least one floor and one place on each.');
+  for (const [floor, kinds] of Object.entries(map.fixed)) {
+    if (!whole(Number(floor)) || Number(floor) > map.floors) out.push(`The map sets floor ${floor}, which it does not have.`);
+    for (const kind of kinds) if (!KINDS.includes(kind) || kind === 'boss') out.push(`The map sets floor ${floor} to an unknown kind of place.`);
+  }
+  for (const kind of [...Object.keys(map.weights), ...Object.keys(map.minFloor), ...map.noRepeat]) {
+    if (!KINDS.includes(kind as NodeKind) || kind === 'boss') out.push(`The map names an unknown kind of place, ${kind}.`);
+  }
+  if ((map.weights.fight ?? 0) <= 0) out.push('The map must be able to place an ordinary fight anywhere.');
+
+  for (const entry of run.rewards.sizeWeights) {
+    for (const size of Object.keys(entry.weights)) if (!sizes.has(Number(size))) out.push(`Rewards name pieces of ${size} cells, and there are none.`);
+  }
+  if (run.rewards.sizeWeights.length === 0 || !whole(run.rewards.offers)) out.push('Rewards need at least one offer and one set of sizes.');
+  for (const size of sizes) if (!whole(run.shop.prices[String(size)])) out.push(`The shop has no price for pieces of ${size} cells.`);
+
+  const ids = new Set<string>();
+  for (const e of c.events) {
+    if (ids.has(e.id)) out.push(`Event id ${e.id} is used twice.`);
+    ids.add(e.id);
+    if (e.choices.length === 0) out.push(`${e.id}: no choices.`);
+    if (!e.choices.some((choice) => !choice.effects.some((x) => x.op === 'loseCoins'))) out.push(`${e.id}: every choice costs coins, so a party with none would be stuck.`);
+    for (const choice of e.choices) {
+      for (const x of choice.effects) {
+        if (!OPS.includes(x.op)) out.push(`${e.id}: "${choice.label}" has an unknown effect.`);
+        else if ('amount' in x && !whole(x.amount)) out.push(`${e.id}: "${choice.label}" needs a whole number above 0.`);
+        else if ((x.op === 'gainPiece' || x.op === 'losePiece') && !sizes.has(x.size)) out.push(`${e.id}: "${choice.label}" names a size with no pieces.`);
+        else if (x.op === 'pick' && (x.sizes.length === 0 || x.sizes.some((n) => !sizes.has(n)))) out.push(`${e.id}: "${choice.label}" names a size with no pieces.`);
+        else if (x.op === 'fight' && !TIERS.includes(x.tier)) out.push(`${e.id}: "${choice.label}" names an unknown tier.`);
+      }
+    }
+  }
+  if (!ids.has(run.restEvent)) out.push(`The rest event, ${run.restEvent}, is not in the events.`);
+  if (c.events.length < 2) out.push('There must be at least one event besides the rest.');
   return out;
 }

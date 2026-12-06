@@ -221,6 +221,8 @@ export interface BoardView {
   legal: { x: number; y: number }[];
   /** The percent a piece gains at this much Charge. */
   chargeBonus: (charge: number) => number;
+  /** Pieces that cannot be moved. Each is drawn with a pin through it. */
+  locked?: string[];
 }
 
 /** The whole board: cells, jams, cuts, spark sources, pieces, links and firing order. */
@@ -290,6 +292,12 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
       } else if (hit.step.fired && hit.step.charge > 0) {
         out += `<text x="${bx + 9}" y="${by}" font-size="8.5" font-weight="800" dominant-baseline="central" fill="${GOLD}">+${view.chargeBonus(hit.step.charge)}%</text>`;
       }
+    }
+    if (view.locked?.includes(p.uid)) {
+      // A pin in the corner of the handle cell opposite the firing number.
+      const px = shape.handle.x * CELL + CELL - 10;
+      const py = shape.handle.y * CELL + CELL - 10;
+      out += `<circle cx="${px}" cy="${py}" r="5" fill="#e9ebf1" stroke="${DARK}" stroke-width="1.5"/><circle cx="${px}" cy="${py}" r="1.8" fill="${DARK}"/>`;
     }
     out += '</g>';
 

@@ -184,19 +184,28 @@ export function chainTotals(steps: ChainStep[], intent: ResolvedIntent): ChainTo
   return totals;
 }
 
-export function startFight(board: Board, enemy: EnemyDef, rules: Rules): Fight {
+export interface FightOptions {
+  /** In a run the party brings the health it has left. Without this it starts at full health. */
+  party?: { health: number; maxHealth: number };
+  /** Pieces on the board cannot be moved once a round begins with them there. */
+  fixed?: boolean;
+}
+
+export function startFight(board: Board, enemy: EnemyDef, rules: Rules, options: FightOptions = {}): Fight {
   const players = board.benches.length;
   const partyHealth = rules.partyHealthPerPlayer * players;
   const enemyHealth = Math.floor((enemy.healthPerPlayer * players * (100 + rules.enemyHealthPerExtraPlayerPercent * (players - 1))) / 100);
-  return {
+  const fight: Fight = {
     board,
     enemyId: enemy.id,
     round: 1,
-    party: { health: partyHealth, maxHealth: partyHealth },
+    party: options.party ? { health: options.party.health, maxHealth: options.party.maxHealth } : { health: partyHealth, maxHealth: partyHealth },
     enemy: { health: enemyHealth, maxHealth: enemyHealth, block: 0 },
     movesLeft: board.benches.map(() => rules.adjustmentsPerRound),
     result: 'ongoing',
   };
+  if (options.fixed) fight.locked = board.placed.map((p) => p.uid);
+  return fight;
 }
 
 export type Adjustment =
@@ -209,6 +218,9 @@ export function adjust(fight: Fight, defs: Defs, op: Adjustment): OpResult<Fight
   const owner = fight.board.pieces[op.uid].owner;
   if (fight.movesLeft[owner] <= 0) {
     return { ok: false, reason: `Player ${owner + 1} has no adjustments left this round.` };
+  }
+  if (fight.locked?.includes(op.uid)) {
+    return { ok: false, reason: 'Pieces on the board cannot be moved in this mode. You can still put a spare piece down.' };
   }
   const result =
     op.kind === 'place' ? placePiece(fight.board, defs, op.uid, op.x, op.y, op.rot) : benchPiece(fight.board, defs, op.uid);
@@ -299,5 +311,6 @@ export function playRound(
     movesLeft: fight.board.benches.map(() => rules.adjustmentsPerRound),
     result,
   };
+  if (fight.locked) next.locked = fight.board.placed.map((p) => p.uid);
   return { fight: next, events };
 }
