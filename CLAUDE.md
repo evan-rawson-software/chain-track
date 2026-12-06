@@ -1,7 +1,8 @@
 # CLAUDE.md
 
-chain-track is a prototype of a co-op roguelite where players arrange pieces on a shared track and
-the chain plays itself. **docs/DESIGN.md is the design**: read it before changing rules. It marks
+chain-track is a prototype of a co-op roguelite where players arrange shaped pieces on one shared
+board and a spark runs through them by itself. (The name is left over from a first version that
+used a track.) **docs/DESIGN.md is the design**: read it before changing rules. It marks
 what the owner has decided and what is only proposed. Do not turn a proposal into a decision.
 
 Live build: https://evan-rawson-software.github.io/chain-track/
@@ -34,14 +35,21 @@ look at the changed screens at phone width, before pushing.
   files and is run by the tests.
 - **Every rule has a test.** Tests use the small fixed set in `tests/helpers.ts`, not the real
   content, so tuning does not break them.
-- **The screens hold no rules.** `src/ui/` asks `src/rules` what is legal (`legalStarts`,
+- **The screens hold no rules.** `src/ui/` asks `src/rules` what is legal (`legalSpots`,
   `adjust`) and what will happen (`resolveChain`, `playRound`), and draws the answer.
 - **Phone first.** The owner plays on a phone. Check screens at about 390px wide.
 - Plain language in everything the player reads.
 
-## Slots and sections
+## The board
 
-A board has one section per player, each `sectionLength` slots. Local slots are 0-based inside a
-section; global slots run across the whole track (`section * sectionLength + local`). Content
-(`jam.slots`, `sever.after`) uses local 0-based slots; the screens show global slots, 1-based, so the
-track reads as one chain.
+One grid for the whole party: `boardWidth` cells wide, `rowsBase + rowsPerPlayer * players` tall.
+Cells are x, y from the top-left, 0-based; the screens number columns and rows from 1.
+
+A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus connectors
+(`ports`) on outer edges. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
+Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
+bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
+
+The spark's path (`resolveChain`) is depth-first from each source, following a piece's connectors
+in the order they are written in content. That order is part of the rules: changing it changes
+which branch fires first.

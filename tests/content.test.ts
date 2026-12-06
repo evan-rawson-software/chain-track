@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dealHands, emptyBoard, findProblem, legalStarts } from '../src/rules';
+import { dealHands, findProblem, legalSpots, makeBoard } from '../src/rules';
 import { contentProblems, defs, pieceList, rules } from '../src/rules/content';
 
 describe('content', () => {
@@ -7,11 +7,8 @@ describe('content', () => {
     expect(contentProblems()).toEqual([]);
   });
 
-  it('offers every connector on both ends at length 1, so any join can be made', () => {
-    for (const end of ['left', 'right'] as const) {
-      const seen = new Set(pieceList.filter((p) => p.length === 1).map((p) => p[end]));
-      expect([...seen].sort()).toEqual(['ember', 'gale', 'tide']);
-    }
+  it('gives every piece a west connector, so any piece can take the spark at the source', () => {
+    for (const p of pieceList) expect(p.ports.some((port) => port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
   });
 });
 
@@ -22,8 +19,8 @@ describe('the deal', () => {
     for (const hand of hands) {
       expect(hand).toHaveLength(7);
       expect(new Set(hand.map((p) => p.def)).size).toBe(7);
-      const byLength = (n: number) => hand.filter((p) => defs[p.def].length === n).length;
-      expect([byLength(1), byLength(2), byLength(3)]).toEqual([4, 2, 1]);
+      const ofSize = (n: number) => hand.filter((p) => defs[p.def].cells.length === n).length;
+      expect([1, 2, 3, 4].map(ofSize)).toEqual([3, 2, 1, 1]);
     }
   });
 
@@ -33,9 +30,9 @@ describe('the deal', () => {
     expect(JSON.stringify(dealHands(pieceList, rules, 2, 8))).not.toBe(a);
   });
 
-  it('makes a legal starting board where every piece can go somewhere', () => {
-    const b = emptyBoard(rules.sectionLength, dealHands(pieceList, rules, 2, 99));
+  it('makes a legal empty board with room for every piece', () => {
+    const b = makeBoard(rules, dealHands(pieceList, rules, 2, 99));
     expect(findProblem(b, defs)).toBeNull();
-    for (const uid of Object.keys(b.pieces)) expect(legalStarts(b, defs, uid).length).toBeGreaterThan(0);
+    for (const uid of Object.keys(b.pieces)) expect(legalSpots(b, defs, uid, 0).length).toBeGreaterThan(0);
   });
 });

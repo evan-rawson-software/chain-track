@@ -2,8 +2,12 @@
 // everything here is plain data so the rules can be ported or run headless.
 
 export type Connector = 'ember' | 'tide' | 'gale';
-
 export const CONNECTORS: Connector[] = ['ember', 'tide', 'gale'];
+
+export type Side = 'N' | 'E' | 'S' | 'W';
+export const SIDES: Side[] = ['N', 'E', 'S', 'W'];
+/** 0 is as written in content; each step turns the piece a quarter turn clockwise. */
+export type Rot = 0 | 1 | 2 | 3;
 
 /** What a piece does when it fires. Amounts are scaled by Charge unless noted. */
 export type Effect =
@@ -15,29 +19,37 @@ export type Effect =
   /** Adds extra Charge for the pieces after this one. Not scaled. */
   | { kind: 'charge'; amount: number };
 
+/** A connector on the outer edge of one of a piece's cells. */
+export interface Port {
+  x: number;
+  y: number;
+  side: Side;
+  type: Connector;
+}
+
 export interface PieceDef {
   id: string;
   name: string;
-  /** How many slots the piece takes. */
-  length: number;
-  /** Connector on the left end and on the right end. */
-  left: Connector;
-  right: Connector;
+  /** The cells the piece covers, as [x, y]. Always includes [0, 0], the handle. */
+  cells: [number, number][];
+  ports: Port[];
   effects: Effect[];
   /** An anchored piece ignores jams. */
   anchor?: boolean;
 }
 
 export interface Rules {
-  /** Slots in each player's section. */
-  sectionLength: number;
+  boardWidth: number;
+  /** Board height is rowsBase + rowsPerPlayer for each player. */
+  rowsBase: number;
+  rowsPerPlayer: number;
   /** Adjustments each player may make between rounds. */
   adjustmentsPerRound: number;
   /** Each point of Charge adds this many percent to a piece's amounts. */
   chargePercent: number;
   /** Shared party health is this times the number of players. */
   partyHealthPerPlayer: number;
-  /** How many pieces of each length a player is dealt, keyed by length. */
+  /** How many pieces of each size (cell count) a player is dealt. */
   deal: Record<string, number>;
 }
 
@@ -48,38 +60,45 @@ export interface PieceInstance {
   owner: number;
 }
 
-export interface SectionState {
-  /** Pieces on the track: uid and the local slot (0-based) the piece starts at. */
-  placed: { uid: string; start: number }[];
-  /** Spare pieces, not on the track. */
-  bench: string[];
+/** A piece on the board. x and y are where the top-left of its bounding box sits. */
+export interface Placed {
+  uid: string;
+  x: number;
+  y: number;
+  rot: Rot;
 }
 
+/** Where the spark enters: a cell on the board's edge, and the edge it comes in through. */
+export interface Source {
+  x: number;
+  y: number;
+  side: Side;
+}
+
+/** One board shared by the whole party. */
 export interface Board {
-  sectionLength: number;
+  width: number;
+  height: number;
+  sources: Source[];
   pieces: Record<string, PieceInstance>;
-  /** One section per player, in play order. */
-  sections: SectionState[];
+  placed: Placed[];
+  /** Spare pieces per player. */
+  benches: string[][];
 }
 
 export type Defs = Record<string, PieceDef>;
 
-/** Which sections a slot-targeting intent lands on. */
-export type SectionTarget = 'all' | 'rotate';
+export type RowRef = 'top' | 'middle' | 'bottom';
 
 /** An enemy move as written in content. Attack and guard are per player. */
 export interface Intent {
   name: string;
   attack?: number;
   guard?: number;
-  /** Pieces touching these local slots (0-based) do not fire this round. */
-  jam?: { slots: number[]; sections: SectionTarget };
-  /**
-   * Charge resets where two pieces meet just after these local slots (0-based).
-   * The last slot of a section means the seam to the next section.
-   * A single piece lying across the cut is not affected.
-   */
-  sever?: { after: number[]; sections: SectionTarget };
+  /** Whole columns (0-based) or rows that are jammed this round. */
+  jam?: { columns?: number[]; rows?: RowRef[] };
+  /** Lines across the board. Charge resets for a link that crosses one. */
+  sever?: { afterColumns?: number[]; afterRows?: RowRef[] };
   /** The party takes this much damage for every hit it lands this round. */
   thorns?: number;
   /** The enemy takes double damage this round. */
@@ -97,15 +116,22 @@ export interface EnemyDef {
   ramp: number;
 }
 
+/** A line between two columns ('v') or two rows ('h'): after column or row `after`. */
+export interface Cut {
+  axis: 'v' | 'h';
+  after: number;
+}
+
 /** An intent with its numbers worked out for this fight and round. */
 export interface ResolvedIntent {
   name: string;
   attack: number;
   guard: number;
-  /** Global slot indexes that are jammed. */
+  /** Jammed cells, as y * width + x. */
   jammed: number[];
-  /** Global slot indexes k: Charge resets between slot k and slot k + 1. */
-  cuts: number[];
+  jamColumns: number[];
+  jamRows: number[];
+  cuts: Cut[];
   thorns: number;
   exposed: boolean;
 }
@@ -131,18 +157,18 @@ export interface EffectResult {
   hits: number;
 }
 
-/** One piece's part in the chain, before the enemy's health and block are involved. */
+/** One piece the spark reached, in the order it reached them. */
 export interface ChainStep {
   uid: string;
-  /** Global slot the piece starts at. */
-  slot: number;
+  /** The piece the spark came from, or null when it came from a source. */
+  from: string | null;
   fired: boolean;
   /** Why it did not fire. */
   skipped?: 'jam';
   /** Charge the piece fired with. */
   charge: number;
-  /** True when the run was broken just before this piece. */
-  broke?: 'gap' | 'cut' | 'jam';
+  /** Set when Charge was reset on the way into this piece. */
+  broke?: 'cut' | 'jam';
   results: EffectResult[];
 }
 

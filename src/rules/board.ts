@@ -1,29 +1,59 @@
-// The track: where pieces sit, and whether an arrangement is legal.
+// The board: one grid shared by the whole party, where shaped pieces sit and
+// connect, and whether an arrangement is legal.
 //
 // Fit rules:
-//  - a piece lies wholly inside its owner's section;
-//  - two pieces never overlap;
-//  - where two pieces touch, the right connector of the first equals the left
-//    connector of the second. This holds across the seam between two sections;
-//  - an empty slot is always allowed, and a piece next to one needs no match there.
+//  - a piece lies wholly on the board and overlaps nothing;
+//  - a connector that faces another piece's connector must be the same type;
+//  - a connector that faces a plain edge, an empty cell or the board's edge is
+//    allowed. It simply links to nothing.
+// Two pieces are linked where matching connectors meet. The spark travels along links.
 
-import type { Board, Defs, OpResult, PieceDef, PieceInstance } from './types';
+import type { Board, Defs, OpResult, PieceDef, PieceInstance, Placed, Port, Rot, Rules, Side, Source } from './types';
 
-export interface Placement {
-  uid: string;
-  owner: number;
-  def: PieceDef;
-  /** Global slot the piece starts at, and the last one it covers. */
-  start: number;
-  end: number;
+export const STEP: Record<Side, { dx: number; dy: number }> = {
+  N: { dx: 0, dy: -1 },
+  E: { dx: 1, dy: 0 },
+  S: { dx: 0, dy: 1 },
+  W: { dx: -1, dy: 0 },
+};
+export const OPPOSITE: Record<Side, Side> = { N: 'S', E: 'W', S: 'N', W: 'E' };
+const TURN: Record<Side, Side> = { N: 'E', E: 'S', S: 'W', W: 'N' };
+
+export interface Shape {
+  cells: { x: number; y: number }[];
+  ports: Port[];
+  width: number;
+  height: number;
+  /** Where the piece's [0, 0] cell ended up after turning. Pieces are placed by this cell. */
+  handle: { x: number; y: number };
 }
 
-export function totalSlots(board: Board): number {
-  return board.sectionLength * board.sections.length;
-}
+const shapeCache = new Map<string, Shape>();
 
-export function sectionOf(board: Board, globalSlot: number): number {
-  return Math.floor(globalSlot / board.sectionLength);
+/** A piece's cells and connectors after `rot` quarter turns clockwise, shifted to start at 0, 0. */
+export function shapeOf(def: PieceDef, rot: Rot): Shape {
+  const key = `${def.id}:${rot}`;
+  const cached = shapeCache.get(key);
+  if (cached) return cached;
+  let cells = def.cells.map(([x, y]) => ({ x, y }));
+  let ports = def.ports.map((p) => ({ ...p }));
+  for (let i = 0; i < rot; i++) {
+    cells = cells.map((c) => ({ x: -c.y, y: c.x }));
+    ports = ports.map((p) => ({ x: -p.y, y: p.x, side: TURN[p.side], type: p.type }));
+  }
+  const minX = Math.min(...cells.map((c) => c.x));
+  const minY = Math.min(...cells.map((c) => c.y));
+  cells = cells.map((c) => ({ x: c.x - minX, y: c.y - minY }));
+  ports = ports.map((p) => ({ ...p, x: p.x - minX, y: p.y - minY }));
+  const shape: Shape = {
+    cells,
+    ports,
+    width: Math.max(...cells.map((c) => c.x)) + 1,
+    height: Math.max(...cells.map((c) => c.y)) + 1,
+    handle: cells[def.cells.findIndex(([x, y]) => x === 0 && y === 0)],
+  };
+  shapeCache.set(key, shape);
+  return shape;
 }
 
 export function defOf(board: Board, defs: Defs, uid: string): PieceDef {
@@ -34,160 +64,196 @@ export function defOf(board: Board, defs: Defs, uid: string): PieceDef {
   return def;
 }
 
-/** Every piece on the track, left to right. */
-export function placements(board: Board, defs: Defs): Placement[] {
-  const out: Placement[] = [];
-  board.sections.forEach((section, owner) => {
-    for (const p of section.placed) {
-      const def = defOf(board, defs, p.uid);
-      const start = owner * board.sectionLength + p.start;
-      out.push({ uid: p.uid, owner, def, start, end: start + def.length - 1 });
-    }
-  });
-  return out.sort((a, b) => a.start - b.start);
+export interface OnBoard {
+  uid: string;
+  owner: number;
+  def: PieceDef;
+  placed: Placed;
+  /** Absolute cells and connectors. */
+  cells: { x: number; y: number }[];
+  ports: Port[];
 }
 
-/** For each global slot, the uid of the piece covering it, or null. */
+/** Every piece on the board with its absolute cells, in a fixed order. */
+export function onBoard(board: Board, defs: Defs): OnBoard[] {
+  return board.placed.map((placed) => {
+    const def = defOf(board, defs, placed.uid);
+    const shape = shapeOf(def, placed.rot);
+    return {
+      uid: placed.uid,
+      owner: board.pieces[placed.uid].owner,
+      def,
+      placed,
+      cells: shape.cells.map((c) => ({ x: c.x + placed.x, y: c.y + placed.y })),
+      ports: shape.ports.map((p) => ({ ...p, x: p.x + placed.x, y: p.y + placed.y })),
+    };
+  });
+}
+
+/** For each cell (y * width + x), the uid of the piece covering it, or null. */
 export function occupancy(board: Board, defs: Defs): (string | null)[] {
-  const slots: (string | null)[] = new Array(totalSlots(board)).fill(null);
-  for (const p of placements(board, defs)) {
-    for (let s = p.start; s <= p.end && s < slots.length; s++) slots[s] = p.uid;
+  const grid: (string | null)[] = new Array(board.width * board.height).fill(null);
+  for (const p of onBoard(board, defs)) {
+    for (const c of p.cells) {
+      if (c.x >= 0 && c.y >= 0 && c.x < board.width && c.y < board.height) grid[c.y * board.width + c.x] = p.uid;
+    }
   }
-  return slots;
+  return grid;
+}
+
+export interface Link {
+  from: string;
+  to: string;
+  /** The cell and side of `from` where the link leaves. */
+  x: number;
+  y: number;
+  side: Side;
+}
+
+interface Scan {
+  problem: string | null;
+  links: Link[];
+}
+
+function scan(board: Board, defs: Defs): Scan {
+  const pieces = onBoard(board, defs);
+  const grid: (string | null)[] = new Array(board.width * board.height).fill(null);
+  for (const p of pieces) {
+    for (const c of p.cells) {
+      if (c.x < 0 || c.y < 0 || c.x >= board.width || c.y >= board.height) {
+        return { problem: `${p.def.name} does not fit on the board there.`, links: [] };
+      }
+      const i = c.y * board.width + c.x;
+      if (grid[i] !== null) {
+        const other = pieces.find((q) => q.uid === grid[i])!;
+        return { problem: `${p.def.name} overlaps ${other.def.name}.`, links: [] };
+      }
+      grid[i] = p.uid;
+    }
+  }
+  const byUid = new Map(pieces.map((p) => [p.uid, p]));
+  const links: Link[] = [];
+  for (const p of pieces) {
+    for (const port of p.ports) {
+      const nx = port.x + STEP[port.side].dx;
+      const ny = port.y + STEP[port.side].dy;
+      if (nx < 0 || ny < 0 || nx >= board.width || ny >= board.height) continue;
+      const otherUid = grid[ny * board.width + nx];
+      if (otherUid === null || otherUid === p.uid) continue;
+      const other = byUid.get(otherUid)!;
+      const facing = other.ports.find((q) => q.x === nx && q.y === ny && q.side === OPPOSITE[port.side]);
+      if (!facing) continue;
+      if (facing.type !== port.type) {
+        return {
+          problem: `${p.def.name}'s ${port.type} connector would meet ${other.def.name}'s ${facing.type} connector.`,
+          links: [],
+        };
+      }
+      links.push({ from: p.uid, to: otherUid, x: port.x, y: port.y, side: port.side });
+    }
+  }
+  return { problem: null, links };
 }
 
 /** The first problem with the board, or null when the arrangement is legal. */
 export function findProblem(board: Board, defs: Defs): string | null {
-  const len = board.sectionLength;
   const seen = new Set<string>();
-  for (let owner = 0; owner < board.sections.length; owner++) {
-    const section = board.sections[owner];
-    for (const uid of [...section.placed.map((p) => p.uid), ...section.bench]) {
-      const piece = board.pieces[uid];
-      if (!piece) return `Unknown piece ${uid}.`;
-      if (piece.owner !== owner) return `${defOf(board, defs, uid).name} belongs to another player.`;
-      if (seen.has(uid)) return `${defOf(board, defs, uid).name} is in two places.`;
-      seen.add(uid);
-    }
-    for (const p of section.placed) {
-      const def = defOf(board, defs, p.uid);
-      if (!Number.isInteger(p.start) || p.start < 0 || p.start + def.length > len) {
-        return `${def.name} does not fit inside the section there.`;
-      }
-    }
+  const all = [...board.placed.map((p) => p.uid), ...board.benches.flat()];
+  for (const uid of all) {
+    if (!board.pieces[uid]) return `Unknown piece ${uid}.`;
+    if (seen.has(uid)) return `${defOf(board, defs, uid).name} is in two places.`;
+    seen.add(uid);
   }
-  const placed = placements(board, defs);
-  for (let i = 1; i < placed.length; i++) {
-    const a = placed[i - 1];
-    const b = placed[i];
-    if (b.start <= a.end) return `${b.def.name} overlaps ${a.def.name}.`;
-    if (b.start === a.end + 1 && a.def.right !== b.def.left) {
-      return `${a.def.name} ends in ${a.def.right}, but ${b.def.name} starts with ${b.def.left}.`;
-    }
-  }
-  return null;
+  return scan(board, defs).problem;
+}
+
+/** Every link on a legal board. Each joined pair appears twice, once from each side. */
+export function linksOf(board: Board, defs: Defs): Link[] {
+  return scan(board, defs).links;
 }
 
 function cloneBoard(board: Board): Board {
   return {
-    sectionLength: board.sectionLength,
-    pieces: board.pieces,
-    sections: board.sections.map((s) => ({
-      placed: s.placed.map((p) => ({ ...p })),
-      bench: [...s.bench],
-    })),
+    ...board,
+    placed: board.placed.map((p) => ({ ...p })),
+    benches: board.benches.map((b) => [...b]),
   };
 }
 
 function lift(board: Board, uid: string): void {
-  for (const section of board.sections) {
-    section.placed = section.placed.filter((p) => p.uid !== uid);
-    section.bench = section.bench.filter((b) => b !== uid);
-  }
+  board.placed = board.placed.filter((p) => p.uid !== uid);
+  board.benches = board.benches.map((b) => b.filter((u) => u !== uid));
 }
 
-function finish(board: Board, defs: Defs): OpResult<Board> {
-  for (const section of board.sections) section.placed.sort((a, b) => a.start - b.start);
-  const problem = findProblem(board, defs);
-  return problem ? { ok: false, reason: problem } : { ok: true, value: board };
+/** Where a piece is now, or null when it is on a bench. */
+export function locate(board: Board, uid: string): Placed | null {
+  return board.placed.find((p) => p.uid === uid) ?? null;
 }
 
-function ownerOf(board: Board, uid: string): PieceInstance {
-  const piece = board.pieces[uid];
-  if (!piece) throw new Error(`Unknown piece ${uid}`);
-  return piece;
-}
-
-/** Where a piece is now: its local start slot, or null when it is on the bench. */
-export function locate(board: Board, uid: string): { owner: number; start: number | null } {
-  const owner = ownerOf(board, uid).owner;
-  const placed = board.sections[owner].placed.find((p) => p.uid === uid);
-  return { owner, start: placed ? placed.start : null };
-}
-
-/** Put a piece on its owner's section at a local slot, from the bench or from elsewhere on the track. */
-export function movePiece(board: Board, defs: Defs, uid: string, start: number): OpResult<Board> {
-  const next = cloneBoard(board);
-  const owner = ownerOf(board, uid).owner;
-  lift(next, uid);
-  next.sections[owner].placed.push({ uid, start });
-  return finish(next, defs);
-}
-
-/** Take a piece off the track and put it on its owner's bench. */
-export function benchPiece(board: Board, defs: Defs, uid: string): OpResult<Board> {
-  const where = locate(board, uid);
-  if (where.start === null) return { ok: false, reason: 'That piece is already on the bench.' };
-  const next = cloneBoard(board);
-  lift(next, uid);
-  next.sections[where.owner].bench.push(uid);
-  return finish(next, defs);
+/** The absolute cell of a placed piece's handle. */
+export function handleOf(board: Board, defs: Defs, uid: string): { x: number; y: number } | null {
+  const placed = locate(board, uid);
+  if (!placed) return null;
+  const shape = shapeOf(defOf(board, defs, uid), placed.rot);
+  return { x: placed.x + shape.handle.x, y: placed.y + shape.handle.y };
 }
 
 /**
- * Exchange two pieces of the same owner. Two track pieces trade start slots.
- * A track piece and a bench piece trade places: the bench piece takes the
- * other's start slot.
+ * Put a piece on the board, from a bench or from elsewhere on the board, turned
+ * `rot` quarter turns, with its handle cell at x, y.
  */
-export function swapPieces(board: Board, defs: Defs, a: string, b: string): OpResult<Board> {
-  if (a === b) return { ok: false, reason: 'Pick two different pieces.' };
-  const wa = locate(board, a);
-  const wb = locate(board, b);
-  if (wa.owner !== wb.owner) return { ok: false, reason: 'You can only swap your own pieces.' };
-  if (wa.start === null && wb.start === null) {
-    return { ok: false, reason: 'Both pieces are on the bench.' };
-  }
+export function placePiece(board: Board, defs: Defs, uid: string, x: number, y: number, rot: Rot): OpResult<Board> {
+  const def = defOf(board, defs, uid);
+  const shape = shapeOf(def, rot);
   const next = cloneBoard(board);
-  const section = next.sections[wa.owner];
-  const benchIndexA = section.bench.indexOf(a);
-  const benchIndexB = section.bench.indexOf(b);
-  lift(next, a);
-  lift(next, b);
-  const put = (uid: string, start: number | null, benchIndex: number) => {
-    if (start === null) section.bench.splice(Math.max(0, benchIndex), 0, uid);
-    else section.placed.push({ uid, start });
-  };
-  put(a, wb.start, benchIndexB);
-  put(b, wa.start, benchIndexA);
-  return finish(next, defs);
+  lift(next, uid);
+  next.placed.push({ uid, x: x - shape.handle.x, y: y - shape.handle.y, rot });
+  next.placed.sort((a, b) => (a.uid < b.uid ? -1 : 1));
+  const problem = findProblem(next, defs);
+  return problem ? { ok: false, reason: problem } : { ok: true, value: next };
 }
 
-/** Every local slot the piece could legally start at in its owner's section. */
-export function legalStarts(board: Board, defs: Defs, uid: string): number[] {
-  const def = defOf(board, defs, uid);
-  const out: number[] = [];
-  for (let start = 0; start + def.length <= board.sectionLength; start++) {
-    if (movePiece(board, defs, uid, start).ok) out.push(start);
+/** Take a piece off the board and put it on its owner's bench. */
+export function benchPiece(board: Board, _defs: Defs, uid: string): OpResult<Board> {
+  if (!locate(board, uid)) return { ok: false, reason: 'That piece is already on the bench.' };
+  const next = cloneBoard(board);
+  lift(next, uid);
+  next.benches[board.pieces[uid].owner].push(uid);
+  return { ok: true, value: next };
+}
+
+/** Every cell the piece's handle could legally go, at this turn. */
+export function legalSpots(board: Board, defs: Defs, uid: string, rot: Rot): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (let y = 0; y < board.height; y++) {
+    for (let x = 0; x < board.width; x++) {
+      if (placePiece(board, defs, uid, x, y, rot).ok) out.push({ x, y });
+    }
   }
   return out;
 }
 
-/** An empty board with every piece on its owner's bench. */
-export function emptyBoard(sectionLength: number, hands: PieceInstance[][]): Board {
+/** Where the spark enters a board of this height, for this many players. */
+export function sourcesFor(height: number, players: number): Source[] {
+  if (players <= 2) return [{ x: 0, y: Math.floor((height - 1) / 2), side: 'W' }];
+  const q = Math.floor(height / 4);
+  return [
+    { x: 0, y: q, side: 'W' },
+    { x: 0, y: height - 1 - q, side: 'W' },
+  ];
+}
+
+/** An empty board for these players, with every piece on its owner's bench. */
+export function makeBoard(rules: Rules, hands: PieceInstance[][]): Board {
+  const height = rules.rowsBase + rules.rowsPerPlayer * hands.length;
   const pieces: Record<string, PieceInstance> = {};
-  const sections = hands.map((hand) => {
-    for (const piece of hand) pieces[piece.uid] = piece;
-    return { placed: [], bench: hand.map((p) => p.uid) };
-  });
-  return { sectionLength, pieces, sections };
+  for (const hand of hands) for (const piece of hand) pieces[piece.uid] = piece;
+  return {
+    width: rules.boardWidth,
+    height,
+    sources: sourcesFor(height, hands.length),
+    pieces,
+    placed: [],
+    benches: hands.map((hand) => hand.map((p) => p.uid)),
+  };
 }

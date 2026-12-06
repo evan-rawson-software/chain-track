@@ -1,152 +1,130 @@
 import { describe, expect, it } from 'vitest';
-import { benchPiece, findProblem, legalStarts, locate, movePiece, occupancy, swapPieces } from '../src/rules';
-import { board, testDefs as defs } from './helpers';
+import { benchPiece, findProblem, handleOf, legalSpots, linksOf, locate, makeBoard, occupancy, placePiece, shapeOf } from '../src/rules';
+import { board, testDefs as defs, testRules as rules } from './helpers';
+
+const at = (b: ReturnType<typeof board>, x: number, y: number) => occupancy(b, defs)[y * b.width + x];
+
+describe('shapes', () => {
+  it('turns a piece a quarter turn clockwise, cells and connectors together', () => {
+    // ell is  X X   with connectors west of the first cell and south of the last.
+    //           X
+    const turned = shapeOf(defs.ell, 1);
+    expect(turned.cells).toEqual([{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]);
+    expect(turned.ports).toEqual([
+      { x: 1, y: 0, side: 'N', type: 'ember' },
+      { x: 0, y: 1, side: 'W', type: 'ember' },
+    ]);
+    expect(turned.handle).toEqual({ x: 1, y: 0 });
+  });
+
+  it('keeps the cell count and comes back after four turns', () => {
+    for (const rot of [0, 1, 2, 3] as const) expect(shapeOf(defs.ell, rot).cells).toHaveLength(3);
+    expect(shapeOf(defs.bar, 2).ports.map((p) => p.side).sort()).toEqual(['E', 'W']);
+  });
+});
 
 describe('placing pieces', () => {
-  it('places a piece from the bench on an empty track', () => {
-    const b = board([['ee']]);
-    const r = movePiece(b, defs, '0:ee', 3);
+  it('places a piece from the bench by its handle', () => {
+    const r = placePiece(board(1, ['ell']), defs, 'ell', 2, 1, 0);
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(locate(r.value, '0:ee').start).toBe(3);
-      expect(r.value.sections[0].bench).toEqual([]);
+      expect(at(r.value, 2, 1)).toBe('ell');
+      expect(at(r.value, 3, 1)).toBe('ell');
+      expect(at(r.value, 3, 2)).toBe('ell');
+      expect(r.value.benches[0]).toEqual([]);
+      expect(handleOf(r.value, defs, 'ell')).toEqual({ x: 2, y: 1 });
     }
   });
 
-  it('covers as many slots as the piece is long', () => {
-    const b = board([['ee3@2']]);
-    expect(occupancy(b, defs).slice(0, 8)).toEqual([null, null, '0:ee3', '0:ee3', '0:ee3', null, null, null]);
+  it('places a turned piece with its handle on the chosen cell', () => {
+    const r = placePiece(board(1, ['ell']), defs, 'ell', 4, 0, 1);
+    expect(r.ok && [at(r.value, 4, 0), at(r.value, 4, 1), at(r.value, 3, 1)]).toEqual(['ell', 'ell', 'ell']);
   });
 
-  it('refuses a piece that runs off the end of the section', () => {
-    const b = board([['ee3']]);
-    expect(movePiece(b, defs, '0:ee3', 6).ok).toBe(false);
-    expect(movePiece(b, defs, '0:ee3', 5).ok).toBe(true);
+  it('refuses a piece that would hang off the board', () => {
+    const b = board(1, ['bar']);
+    expect(placePiece(b, defs, 'bar', 7, 0, 0).ok).toBe(false);
+    expect(placePiece(b, defs, 'bar', 6, 0, 0).ok).toBe(true);
+    expect(placePiece(b, defs, 'bar', 0, 3, 1).ok).toBe(false);
   });
 
   it('refuses a piece that overlaps another', () => {
-    const b = board([['ee2@2', 'ee']]);
-    const r = movePiece(b, defs, '0:ee', 3);
+    const r = placePiece(board(1, ['bar@2,1', 'ee']), defs, 'ee', 3, 1, 0);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toMatch(/overlaps/);
   });
 
   it('never changes the board it was given', () => {
-    const b = board([['ee@0', 'tt']]);
+    const b = board(1, ['ee@0,1', 'tt']);
     const before = JSON.stringify(b);
-    movePiece(b, defs, '0:ee', 4);
-    movePiece(b, defs, '0:tt', 1);
-    benchPiece(b, defs, '0:ee');
+    placePiece(b, defs, 'ee', 4, 2, 1);
+    placePiece(b, defs, 'tt', 5, 0, 0);
+    benchPiece(b, defs, 'ee');
     expect(JSON.stringify(b)).toBe(before);
+  });
+
+  it('benches a piece', () => {
+    const r = benchPiece(board(1, ['ee@0,1']), defs, 'ee');
+    expect(r.ok && r.value.benches[0]).toEqual(['ee']);
+    expect(r.ok && locate(r.value, 'ee')).toBeNull();
   });
 });
 
 describe('connectors', () => {
-  it('lets matching ends touch', () => {
-    // ember|tide then tide|tide
-    const b = board([['et@0', 'tt']]);
-    expect(movePiece(b, defs, '0:tt', 1).ok).toBe(true);
+  it('links two pieces where matching connectors meet', () => {
+    const b = board(1, ['et@0,1', 'tt@1,1']);
+    expect(findProblem(b, defs)).toBeNull();
+    expect(linksOf(b, defs).map((l) => `${l.from}>${l.to}`).sort()).toEqual(['et>tt', 'tt>et']);
   });
 
-  it('refuses a mismatch on the left', () => {
-    // ember|ember then tide|tide
-    const b = board([['ee@0', 'tt']]);
-    const r = movePiece(b, defs, '0:tt', 1);
+  it('refuses two different connectors facing each other', () => {
+    const r = placePiece(board(1, ['ee@0,1', 'tt']), defs, 'tt', 1, 1, 0);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toMatch(/ends in ember.*starts with tide/);
+    if (!r.ok) expect(r.reason).toMatch(/ember connector would meet .* tide connector/);
   });
 
-  it('refuses a mismatch on the right', () => {
-    const b = board([['ee@1', 'tt']]);
-    expect(movePiece(b, defs, '0:tt', 0).ok).toBe(false);
+  it('allows a connector against a plain edge, with no link', () => {
+    // tt sits above ee: neither has a connector on the touching edge.
+    const b = board(1, ['ee@2,1', 'tt@2,0']);
+    expect(findProblem(b, defs)).toBeNull();
+    expect(linksOf(b, defs)).toEqual([]);
+    // "end" has no east connector, so the ee to its right links to nothing.
+    expect(linksOf(board(1, ['end@2,1', 'ee#2@3,1']), defs)).toEqual([]);
   });
 
-  it('needs no match next to an empty slot', () => {
-    const b = board([['ee@0', 'tt']]);
-    expect(movePiece(b, defs, '0:tt', 2).ok).toBe(true);
+  it('links after a turn brings connectors face to face', () => {
+    // bend has west and south connectors. Turned twice they face east and north.
+    const b = board(1, ['ee@1,1', 'bend@0,1:2']);
+    expect(linksOf(b, defs).map((l) => `${l.from}>${l.to}`).sort()).toEqual(['bend>ee', 'ee>bend']);
   });
 
-  it('checks both neighbours when a piece goes between two others', () => {
-    // ember|tide, gap, ember|ember: tide|ember fits the gap, tide|tide does not.
-    const b = board([['et@0', 'ee@2', 'te', 'tt']]);
-    expect(movePiece(b, defs, '0:te', 1).ok).toBe(true);
-    expect(movePiece(b, defs, '0:tt', 1).ok).toBe(false);
+  it('links pieces of different players on the shared board', () => {
+    const b = board(2, ['ee@0,2', '2.ee#2@1,2']);
+    expect(b.pieces['ee#2'].owner).toBe(1);
+    expect(linksOf(b, defs)).toHaveLength(2);
   });
 
-  it('lists the legal start slots', () => {
-    const b = board([['ee@3', 'tt']]);
-    // Slots 2 and 4 touch the ember piece; slot 3 is taken.
-    expect(legalStarts(b, defs, '0:tt')).toEqual([0, 1, 5, 6, 7]);
-  });
-});
-
-describe('the seam between two players', () => {
-  it('applies the fit rule across the seam', () => {
-    // Player 1 ends on ember in their last slot; player 2 wants to start with tide.
-    const b = board([['ee@7'], ['tt']]);
-    const r = movePiece(b, defs, '1:tt', 0);
-    expect(r.ok).toBe(false);
-    expect(movePiece(b, defs, '1:tt', 1).ok).toBe(true);
-  });
-
-  it('lets a matching piece start the next section', () => {
-    const b = board([['et@7'], ['tt']]);
-    expect(movePiece(b, defs, '1:tt', 0).ok).toBe(true);
-  });
-
-  it('keeps a piece inside its owner\'s section', () => {
-    const b = board([['ee2'], []]);
-    // Slot 7 would put its second half in player 2's section.
-    expect(movePiece(b, defs, '0:ee2', 7).ok).toBe(false);
+  it('lists the cells where a piece may go', () => {
+    const spots = legalSpots(board(1, ['ee@3,1', 'tt']), defs, 'tt', 0);
+    const has = (x: number, y: number) => spots.some((s) => s.x === x && s.y === y);
+    expect(has(3, 1)).toBe(false); // taken
+    expect(has(2, 1)).toBe(false); // tide would meet ember
+    expect(has(4, 1)).toBe(false);
+    expect(has(3, 0)).toBe(true); // plain edges touch
+    expect(spots).toHaveLength(8 * 4 - 3);
   });
 });
 
-describe('bench and swaps', () => {
-  it('benches a piece', () => {
-    const b = board([['ee@0']]);
-    const r = benchPiece(b, defs, '0:ee');
-    expect(r.ok && r.value.sections[0].bench).toEqual(['0:ee']);
+describe('the board for a party', () => {
+  const hands = (n: number) => Array.from({ length: n }, () => []);
+  it('grows by two rows per player and has a bench each', () => {
+    expect([1, 2, 3, 4].map((n) => makeBoard(rules, hands(n)).height)).toEqual([4, 6, 8, 10]);
+    expect(makeBoard(rules, hands(3)).benches).toHaveLength(3);
   });
 
-  it('swaps two track pieces of the same length', () => {
-    const b = board([['ee@0', 'heal@1']]);
-    const r = swapPieces(b, defs, '0:ee', '0:heal');
-    expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(locate(r.value, '0:ee').start).toBe(1);
-      expect(locate(r.value, '0:heal').start).toBe(0);
-    }
-  });
-
-  it('swaps a track piece with a bench piece', () => {
-    const b = board([['ee@4', 'heal']]);
-    const r = swapPieces(b, defs, '0:heal', '0:ee');
-    expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(locate(r.value, '0:heal').start).toBe(4);
-      expect(r.value.sections[0].bench).toEqual(['0:ee']);
-    }
-  });
-
-  it('refuses a swap that breaks a join', () => {
-    const b = board([['ee@0', 'ee#2@1', 'tt']]);
-    expect(swapPieces(b, defs, '0:ee', '0:tt').ok).toBe(false);
-  });
-
-  it('refuses a swap that makes a longer piece overlap', () => {
-    const b = board([['ee@0', 'ee#2@1', 'ee2']]);
-    expect(swapPieces(b, defs, '0:ee', '0:ee2').ok).toBe(false);
-  });
-
-  it('refuses to swap pieces of two different players', () => {
-    const b = board([['ee@0'], ['ee@0']]);
-    expect(swapPieces(b, defs, '0:ee', '1:ee').ok).toBe(false);
-  });
-});
-
-describe('findProblem', () => {
-  it('accepts a legal board and an empty one', () => {
-    expect(findProblem(board([['et@0', 'tt@1', 'te@2', 'ee@3']]), defs)).toBeNull();
-    expect(findProblem(board([[], []]), defs)).toBeNull();
+  it('has one spark source for one or two players and two for more', () => {
+    expect(makeBoard(rules, hands(1)).sources).toEqual([{ x: 0, y: 1, side: 'W' }]);
+    expect(makeBoard(rules, hands(2)).sources).toEqual([{ x: 0, y: 2, side: 'W' }]);
+    expect(makeBoard(rules, hands(4)).sources.map((s) => s.y)).toEqual([2, 7]);
   });
 });

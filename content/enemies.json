@@ -3,7 +3,7 @@
     "id": "brute",
     "name": "Bramble Brute",
     "blurb": "Hits hard and often. A first fight: learn to read its intent and build block when it matters.",
-    "healthPerPlayer": 170,
+    "healthPerPlayer": 230,
     "ramp": 4,
     "intents": [
       {
@@ -18,11 +18,9 @@
       {
         "name": "Root Snare",
         "jam": {
-          "slots": [
-            3,
-            4
-          ],
-          "sections": "all"
+          "columns": [
+            3
+          ]
         },
         "attack": 12
       },
@@ -36,52 +34,50 @@
   {
     "id": "lockjaw",
     "name": "Lockjaw",
-    "blurb": "Attacks the chain itself. It jams slots and cuts the track, so the same arrangement never works twice.",
-    "healthPerPlayer": 190,
+    "blurb": "Attacks the board itself. It jams columns and rows and cuts the board, so the same arrangement never works twice.",
+    "healthPerPlayer": 260,
     "ramp": 4,
     "intents": [
       {
         "name": "Clamp",
         "jam": {
-          "slots": [
-            0,
+          "columns": [
             1
-          ],
-          "sections": "all"
+          ]
         },
         "attack": 12
       },
       {
         "name": "Shear",
         "sever": {
-          "after": [
+          "afterColumns": [
             2,
             5
-          ],
-          "sections": "all"
+          ]
         },
         "attack": 14
       },
       {
         "name": "Vice",
         "jam": {
-          "slots": [
-            4,
-            5,
-            6
+          "rows": [
+            "bottom"
           ],
-          "sections": "rotate"
+          "columns": [
+            4
+          ]
         },
         "attack": 14
       },
       {
-        "name": "Split the Seam",
+        "name": "Split",
         "sever": {
-          "after": [
-            7,
-            3
+          "afterRows": [
+            "middle"
           ],
-          "sections": "all"
+          "afterColumns": [
+            3
+          ]
         },
         "attack": 18
       }
@@ -91,7 +87,7 @@
     "id": "warden",
     "name": "Mirror Warden",
     "blurb": "Punishes the wrong kind of chain at the wrong time. Many small hits hurt you while its thorns are up.",
-    "healthPerPlayer": 180,
+    "healthPerPlayer": 250,
     "ramp": 4,
     "intents": [
       {
@@ -112,10 +108,12 @@
         "name": "Reflecting Pool",
         "thorns": 3,
         "jam": {
-          "slots": [
-            7
+          "rows": [
+            "top"
           ],
-          "sections": "all"
+          "columns": [
+            6
+          ]
         },
         "attack": 10
       },

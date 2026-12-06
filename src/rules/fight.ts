@@ -1,10 +1,11 @@
 // A fight in rounds. Each round: the enemy's intent is known, the players make
-// a few adjustments, the chain plays left to right, then the enemy acts.
+// a few adjustments, the spark runs through the board, then the enemy acts.
 
-import { benchPiece, locate, movePiece, placements, sectionOf, swapPieces, totalSlots } from './board';
+import { benchPiece, linksOf, locate, onBoard, placePiece, STEP } from './board';
 import type {
   Board,
   ChainStep,
+  Cut,
   Defs,
   EffectResult,
   EnemyDef,
@@ -12,46 +13,58 @@ import type {
   FightEvent,
   OpResult,
   ResolvedIntent,
+  Rot,
+  RowRef,
   Rules,
-  SectionTarget,
 } from './types';
 
-function targetSections(target: SectionTarget, round: number, players: number): number[] {
-  if (target === 'rotate') return [(round - 1) % players];
-  return Array.from({ length: players }, (_, i) => i);
+function rowsFor(ref: RowRef, height: number): number[] {
+  if (ref === 'top') return [0];
+  if (ref === 'bottom') return [height - 1];
+  return height % 2 === 0 ? [height / 2 - 1, height / 2] : [(height - 1) / 2];
 }
 
-/** The enemy's intent for a round, with numbers scaled to the party and slots made global. */
+/** The row a cut sits below: the line through the middle, or just inside the top or bottom row. */
+function cutRowFor(ref: RowRef, height: number): number {
+  if (ref === 'top') return 0;
+  if (ref === 'bottom') return height - 2;
+  return Math.ceil(height / 2) - 1;
+}
+
+const unique = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
+
+/** The enemy's intent for a round, with numbers scaled to the party and cells worked out. */
 export function intentFor(enemy: EnemyDef, round: number, board: Board): ResolvedIntent {
-  const players = board.sections.length;
-  const len = board.sectionLength;
+  const players = board.benches.length;
   const index = (round - 1) % enemy.intents.length;
   const cycle = Math.floor((round - 1) / enemy.intents.length);
   const intent = enemy.intents[index];
 
+  const jamColumns = unique((intent.jam?.columns ?? []).filter((c) => c >= 0 && c < board.width));
+  const jamRows = unique((intent.jam?.rows ?? []).flatMap((r) => rowsFor(r, board.height)));
   const jammed: number[] = [];
-  if (intent.jam) {
-    for (const s of targetSections(intent.jam.sections, round, players)) {
-      for (const slot of intent.jam.slots) if (slot < len) jammed.push(s * len + slot);
+  for (let y = 0; y < board.height; y++) {
+    for (let x = 0; x < board.width; x++) {
+      if (jamColumns.includes(x) || jamRows.includes(y)) jammed.push(y * board.width + x);
     }
   }
-  const cuts: number[] = [];
-  if (intent.sever) {
-    for (const s of targetSections(intent.sever.sections, round, players)) {
-      for (const after of intent.sever.after) {
-        const k = s * len + after;
-        // A cut after the very last slot of the track would do nothing.
-        if (after < len && k < totalSlots(board) - 1) cuts.push(k);
-      }
-    }
-  }
+  const cuts: Cut[] = [
+    ...unique((intent.sever?.afterColumns ?? []).filter((c) => c >= 0 && c < board.width - 1)).map(
+      (after): Cut => ({ axis: 'v', after }),
+    ),
+    ...unique((intent.sever?.afterRows ?? []).map((r) => cutRowFor(r, board.height)).filter((r) => r >= 0 && r < board.height - 1)).map(
+      (after): Cut => ({ axis: 'h', after }),
+    ),
+  ];
   const attack = intent.attack === undefined ? 0 : (intent.attack + enemy.ramp * cycle) * players;
   return {
     name: intent.name,
     attack,
     guard: (intent.guard ?? 0) * players,
-    jammed: jammed.sort((a, b) => a - b),
-    cuts: cuts.sort((a, b) => a - b),
+    jammed,
+    jamColumns,
+    jamRows,
+    cuts,
     thorns: intent.thorns ?? 0,
     exposed: intent.exposed ?? false,
   };
@@ -63,34 +76,33 @@ export function scaled(amount: number, charge: number, rules: Rules): number {
 }
 
 /**
- * What each piece on the track does this round, left to right. This is the
- * chain on its own: enemy block and health are applied in playRound.
+ * The path of the spark. It enters at each source, fires the piece there, then
+ * leaves through that piece's other connectors, in the order they are written,
+ * following each branch to its end before starting the next. A piece fires
+ * once, the first time the spark reaches it. Each piece adds 1 Charge for the
+ * pieces after it on its branch. Pieces the spark never reaches do not appear.
  */
 export function resolveChain(board: Board, defs: Defs, rules: Rules, intent: ResolvedIntent): ChainStep[] {
+  const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
+  const links = linksOf(board, defs);
   const jammed = new Set(intent.jammed);
-  const cuts = new Set(intent.cuts);
   const steps: ChainStep[] = [];
-  let charge = 0;
-  let prevEnd: number | null = null;
-  let prevJammed = false;
+  const reached = new Set<string>();
 
-  for (const p of placements(board, defs)) {
-    let broke: ChainStep['broke'];
-    if (prevEnd !== null) {
-      if (p.start !== prevEnd + 1) broke = 'gap';
-      else if (prevJammed) broke = 'jam';
-      else if (cuts.has(prevEnd)) broke = 'cut';
-    }
-    if (broke) charge = 0;
+  const crossesCut = (x: number, y: number, dx: number, dy: number): boolean =>
+    intent.cuts.some((cut) =>
+      cut.axis === 'v' ? dx !== 0 && Math.min(x, x + dx) === cut.after : dy !== 0 && Math.min(y, y + dy) === cut.after,
+    );
 
-    let isJammed = false;
-    if (!p.def.anchor) {
-      for (let s = p.start; s <= p.end; s++) if (jammed.has(s)) isJammed = true;
-    }
-
+  const visit = (uid: string, from: string | null, charge: number, broke: ChainStep['broke']): void => {
+    if (reached.has(uid)) return;
+    reached.add(uid);
+    const p = pieces.get(uid)!;
+    const isJammed = !p.def.anchor && p.cells.some((c) => jammed.has(c.y * board.width + c.x));
+    let next: number;
     if (isJammed) {
-      steps.push({ uid: p.uid, slot: p.start, fired: false, skipped: 'jam', charge: 0, broke, results: [] });
-      charge = 0;
+      steps.push({ uid, from, fired: false, skipped: 'jam', charge: 0, broke, results: [] });
+      next = 0;
     } else {
       const results: EffectResult[] = [];
       let extra = 0;
@@ -103,11 +115,24 @@ export function resolveChain(board: Board, defs: Defs, rules: Rules, intent: Res
           results.push({ kind: effect.kind, value: scaled(effect.amount, charge, rules), hits });
         }
       }
-      steps.push({ uid: p.uid, slot: p.start, fired: true, charge, broke, results });
-      charge += 1 + extra;
+      steps.push({ uid, from, fired: true, charge, broke, results });
+      next = charge + 1 + extra;
     }
-    prevEnd = p.end;
-    prevJammed = isJammed;
+    // Leave through the connectors in the order the piece lists them.
+    for (const port of p.ports) {
+      const link = links.find((l) => l.from === uid && l.x === port.x && l.y === port.y && l.side === port.side);
+      if (!link) continue;
+      const cut = crossesCut(port.x, port.y, STEP[port.side].dx, STEP[port.side].dy);
+      visit(link.to, uid, cut ? 0 : next, cut ? 'cut' : isJammed ? 'jam' : undefined);
+    }
+  };
+
+  for (const source of board.sources) {
+    for (const p of pieces.values()) {
+      if (p.ports.some((port) => port.x === source.x && port.y === source.y && port.side === source.side)) {
+        visit(p.uid, null, 0, undefined);
+      }
+    }
   }
   return steps;
 }
@@ -137,7 +162,7 @@ export function chainTotals(steps: ChainStep[], intent: ResolvedIntent): ChainTo
 }
 
 export function startFight(board: Board, enemy: EnemyDef, rules: Rules): Fight {
-  const players = board.sections.length;
+  const players = board.benches.length;
   const partyHealth = rules.partyHealthPerPlayer * players;
   const enemyHealth = enemy.healthPerPlayer * players;
   return {
@@ -146,40 +171,38 @@ export function startFight(board: Board, enemy: EnemyDef, rules: Rules): Fight {
     round: 1,
     party: { health: partyHealth, maxHealth: partyHealth },
     enemy: { health: enemyHealth, maxHealth: enemyHealth, block: 0 },
-    movesLeft: board.sections.map(() => rules.adjustmentsPerRound),
+    movesLeft: board.benches.map(() => rules.adjustmentsPerRound),
     result: 'ongoing',
   };
 }
 
 export type Adjustment =
-  | { kind: 'move'; uid: string; start: number }
-  | { kind: 'bench'; uid: string }
-  | { kind: 'swap'; a: string; b: string };
+  | { kind: 'place'; uid: string; x: number; y: number; rot: Rot }
+  | { kind: 'bench'; uid: string };
 
 /** One adjustment between rounds. It costs the piece's owner one of their adjustments. */
 export function adjust(fight: Fight, defs: Defs, op: Adjustment): OpResult<Fight> {
   if (fight.result !== 'ongoing') return { ok: false, reason: 'The fight is over.' };
-  const uid = op.kind === 'swap' ? op.a : op.uid;
-  const owner = locate(fight.board, uid).owner;
+  const owner = fight.board.pieces[op.uid].owner;
   if (fight.movesLeft[owner] <= 0) {
-    return { ok: false, reason: 'No adjustments left this round.' };
-  }
-  if (op.kind === 'move' && locate(fight.board, uid).start === op.start) {
-    return { ok: false, reason: 'That piece is already there.' };
+    return { ok: false, reason: `Player ${owner + 1} has no adjustments left this round.` };
   }
   const result =
-    op.kind === 'move'
-      ? movePiece(fight.board, defs, op.uid, op.start)
-      : op.kind === 'bench'
-        ? benchPiece(fight.board, defs, op.uid)
-        : swapPieces(fight.board, defs, op.a, op.b);
+    op.kind === 'place' ? placePiece(fight.board, defs, op.uid, op.x, op.y, op.rot) : benchPiece(fight.board, defs, op.uid);
   if (!result.ok) return result;
+  if (op.kind === 'place') {
+    const before = locate(fight.board, op.uid);
+    const after = locate(result.value, op.uid)!;
+    if (before && before.x === after.x && before.y === after.y && before.rot === after.rot) {
+      return { ok: false, reason: 'That piece is already there.' };
+    }
+  }
   const movesLeft = [...fight.movesLeft];
   movesLeft[owner] -= 1;
   return { ok: true, value: { ...fight, board: result.value, movesLeft } };
 }
 
-/** Play the chain, then the enemy's move. Returns the fight after the round and what happened. */
+/** Run the spark, then the enemy's move. Returns the fight after the round and what happened. */
 export function playRound(
   fight: Fight,
   defs: Defs,
@@ -239,15 +262,7 @@ export function playRound(
     partyHealth = Math.max(0, partyHealth);
     // The enemy's old block is gone; a guard lasts through the next chain.
     enemyBlock = intent.guard;
-    events.push({
-      type: 'enemy',
-      intent,
-      attack,
-      blocked,
-      damage: attack - blocked,
-      partyHealth,
-      enemyBlock,
-    });
+    events.push({ type: 'enemy', intent, attack, blocked, damage: attack - blocked, partyHealth, enemyBlock });
     if (partyHealth <= 0) result = 'lost';
   }
   if (result !== 'ongoing') events.push({ type: 'result', result });
@@ -258,15 +273,8 @@ export function playRound(
     round: result === 'ongoing' ? fight.round + 1 : fight.round,
     party: { health: partyHealth, maxHealth: fight.party.maxHealth },
     enemy: { health: enemyHealth, maxHealth: fight.enemy.maxHealth, block: enemyBlock },
-    movesLeft: fight.board.sections.map(() => rules.adjustmentsPerRound),
+    movesLeft: fight.board.benches.map(() => rules.adjustmentsPerRound),
     result,
   };
   return { fight: next, events };
-}
-
-/** Which section a global slot belongs to, for screens that show jams per player. */
-export function jammedBySection(board: Board, intent: ResolvedIntent): number[][] {
-  const out: number[][] = board.sections.map(() => []);
-  for (const slot of intent.jammed) out[sectionOf(board, slot)].push(slot % board.sectionLength);
-  return out;
 }

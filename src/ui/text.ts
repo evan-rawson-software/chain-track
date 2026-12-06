@@ -1,6 +1,6 @@
 // Plain-language descriptions of pieces and intents.
 
-import type { Board, Effect, ResolvedIntent } from '../rules';
+import type { Effect, ResolvedIntent } from '../rules';
 
 export function effectText(e: Effect): string {
   switch (e.kind) {
@@ -29,28 +29,28 @@ export interface IntentLine {
   text: string;
 }
 
-export function intentLines(intent: ResolvedIntent, board: Board): IntentLine[] {
-  const len = board.sectionLength;
+export function intentLines(intent: ResolvedIntent): IntentLine[] {
   const lines: IntentLine[] = [];
-  const plural = (n: number[]) => (n.length > 1 ? 's' : '');
+  const named = (word: string, zeroBased: number[]) => `${word}${zeroBased.length > 1 ? 's' : ''} ${list(zeroBased.map((n) => n + 1))}`;
 
-  if (intent.jammed.length > 0) {
-    const slots = intent.jammed.map((g) => g + 1);
+  const jams = [
+    intent.jamColumns.length > 0 ? named('column', intent.jamColumns) : '',
+    intent.jamRows.length > 0 ? named('row', intent.jamRows) : '',
+  ].filter(Boolean);
+  if (jams.length > 0) {
     lines.push({
       icon: 'jam',
-      text: `Jams slot${plural(slots)} ${list(slots)}. A piece touching a jammed slot does not fire.`,
+      text: `Jams ${jams.join(' and ')}. A piece touching a jammed cell does not fire, and the spark leaves it with no Charge.`,
     });
   }
-  const inner = intent.cuts.filter((k) => k % len !== len - 1).map((k) => k + 1);
-  if (inner.length > 0) {
+  const v = intent.cuts.filter((c) => c.axis === 'v').map((c) => c.after);
+  const h = intent.cuts.filter((c) => c.axis === 'h').map((c) => c.after);
+  const cuts = [v.length > 0 ? `after ${named('column', v)}` : '', h.length > 0 ? `after ${named('row', h)}` : ''].filter(Boolean);
+  if (cuts.length > 0) {
     lines.push({
       icon: 'cut',
-      text: `Cuts the chain after slot${plural(inner)} ${list(inner)}. Charge resets there unless one piece lies across the cut.`,
+      text: `Cuts the board ${cuts.join(' and ')}. Charge resets for a link that crosses the line. A piece lying across it is safe.`,
     });
-  }
-  for (const k of intent.cuts.filter((c) => c % len === len - 1)) {
-    const owner = Math.floor(k / len);
-    lines.push({ icon: 'cut', text: `Cuts the seam between Player ${owner + 1} and Player ${owner + 2}. Charge resets there.` });
   }
   if (intent.thorns > 0) {
     lines.push({ icon: 'thorns', text: `Thorns: you take ${intent.thorns} for every hit you land.` });

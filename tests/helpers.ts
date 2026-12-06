@@ -1,55 +1,69 @@
-import { emptyBoard, movePiece } from '../src/rules';
-import type { Board, Defs, PieceDef, PieceInstance, Rules } from '../src/rules';
+import { makeBoard, placePiece } from '../src/rules';
+import type { Board, Defs, Effect, PieceDef, PieceInstance, Port, Rot, Rules, Side } from '../src/rules';
 
 export const testRules: Rules = {
-  sectionLength: 8,
+  boardWidth: 8,
+  rowsBase: 2,
+  rowsPerPlayer: 2,
   adjustmentsPerRound: 2,
   chargePercent: 20,
   partyHealthPerPlayer: 30,
-  deal: { '1': 4, '2': 2, '3': 1 },
+  deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
 };
 
-const piece = (id: string, length: number, left: string, right: string, effects: PieceDef['effects'], anchor = false): PieceDef =>
-  ({ id, name: id, length, left, right, effects, anchor }) as PieceDef;
+const port = (x: number, y: number, side: Side, type: string): Port => ({ x, y, side, type }) as Port;
+const piece = (id: string, cells: [number, number][], ports: Port[], effects: Effect[], anchor = false): PieceDef => ({
+  id,
+  name: id,
+  cells,
+  ports,
+  effects,
+  anchor,
+});
+const ONE: [number, number][] = [[0, 0]];
+const straight = (a: string, b: string) => [port(0, 0, 'W', a), port(0, 0, 'E', b)];
 
 /** A small fixed set, so tests do not move when the real content is tuned. */
 export const testDefs: Defs = Object.fromEntries(
   [
-    piece('ee', 1, 'ember', 'ember', [{ kind: 'damage', amount: 10 }]),
-    piece('et', 1, 'ember', 'tide', [{ kind: 'damage', amount: 10 }]),
-    piece('tt', 1, 'tide', 'tide', [{ kind: 'block', amount: 10 }]),
-    piece('te', 1, 'tide', 'ember', [{ kind: 'block', amount: 10 }]),
-    piece('ee2', 2, 'ember', 'ember', [{ kind: 'damage', amount: 10 }]),
-    piece('ee3', 3, 'ember', 'ember', [{ kind: 'damage', amount: 5, hits: 3 }]),
-    piece('amp', 1, 'ember', 'ember', [{ kind: 'charge', amount: 2 }]),
-    piece('anchor', 2, 'ember', 'ember', [{ kind: 'damage', amount: 10 }], true),
-    piece('heal', 1, 'ember', 'ember', [{ kind: 'heal', amount: 10 }]),
-    piece('weak', 1, 'ember', 'ember', [{ kind: 'weaken', amount: 10 }]),
+    piece('ee', ONE, straight('ember', 'ember'), [{ kind: 'damage', amount: 10 }]),
+    piece('et', ONE, straight('ember', 'tide'), [{ kind: 'damage', amount: 10 }]),
+    piece('tt', ONE, straight('tide', 'tide'), [{ kind: 'block', amount: 10 }]),
+    piece('blk', ONE, straight('ember', 'ember'), [{ kind: 'block', amount: 10 }]),
+    piece('bend', ONE, [port(0, 0, 'W', 'ember'), port(0, 0, 'S', 'ember')], [{ kind: 'damage', amount: 10 }]),
+    piece('fork', ONE, [port(0, 0, 'W', 'ember'), port(0, 0, 'N', 'ember'), port(0, 0, 'S', 'ember')], [{ kind: 'damage', amount: 10 }]),
+    piece('up', ONE, [port(0, 0, 'S', 'ember'), port(0, 0, 'E', 'ember')], [{ kind: 'damage', amount: 10 }]),
+    piece('end', ONE, [port(0, 0, 'W', 'ember')], [{ kind: 'damage', amount: 10 }]),
+    piece('bar', [[0, 0], [1, 0]], [port(0, 0, 'W', 'ember'), port(1, 0, 'E', 'ember')], [{ kind: 'damage', amount: 10 }]),
+    piece('ell', [[0, 0], [1, 0], [1, 1]], [port(0, 0, 'W', 'ember'), port(1, 1, 'S', 'ember')], [{ kind: 'damage', amount: 5, hits: 3 }]),
+    piece('amp', ONE, straight('ember', 'ember'), [{ kind: 'charge', amount: 2 }]),
+    piece('anchor', ONE, straight('ember', 'ember'), [{ kind: 'damage', amount: 10 }], true),
+    piece('heal', ONE, straight('ember', 'ember'), [{ kind: 'heal', amount: 10 }]),
+    piece('weak', ONE, straight('ember', 'ember'), [{ kind: 'weaken', amount: 10 }]),
   ].map((p) => [p.id, p]),
 );
 
 /**
- * Build a board from a layout per player, e.g. [['ee@0', 'ee#2@1', 'tt']]:
- * "def@slot" is placed at that local slot, a bare "def" goes on the bench.
- * A second copy of a piece is written "def#2". The uid is "<player>:<def>" or
- * "<player>:<def>#2".
+ * Build a board for `players` from entries like "ee@0,1", "bend#2@3,1:1" or "2.tt":
+ *   [player.]name[@x,y[:turns]]
+ * The name is the uid; the part before "#" is the piece. With no "@" the piece
+ * starts on its owner's bench. x,y is where the piece's handle goes.
+ * One player: 8 by 4, spark enters at 0,1. Two players: 8 by 6, spark enters at 0,2.
  */
-export function board(layout: string[][], defs: Defs = testDefs, sectionLength = 8): Board {
-  const hands: PieceInstance[][] = [];
-  const todo: { uid: string; start: number }[] = [];
-  layout.forEach((entries, owner) => {
-    hands.push(
-      entries.map((entry) => {
-        const [name, at] = entry.split('@');
-        const uid = `${owner}:${name}`;
-        if (at !== undefined) todo.push({ uid, start: Number(at) });
-        return { uid, def: name.split('#')[0], owner };
-      }),
-    );
-  });
-  let b = emptyBoard(sectionLength, hands);
+export function board(players: number, entries: string[], defs: Defs = testDefs): Board {
+  const hands: PieceInstance[][] = Array.from({ length: players }, () => []);
+  const todo: { uid: string; x: number; y: number; rot: Rot }[] = [];
+  for (const entry of entries) {
+    const m = /^(?:(\d)\.)?([^@]+)(?:@(\d+),(\d+)(?::(\d))?)?$/.exec(entry);
+    if (!m) throw new Error(`Bad test entry ${entry}`);
+    const owner = m[1] ? Number(m[1]) - 1 : 0;
+    const uid = m[2];
+    hands[owner].push({ uid, def: uid.split('#')[0], owner });
+    if (m[3] !== undefined) todo.push({ uid, x: Number(m[3]), y: Number(m[4]), rot: Number(m[5] ?? 0) as Rot });
+  }
+  let b = makeBoard(testRules, hands);
   for (const t of todo) {
-    const r = movePiece(b, defs, t.uid, t.start);
+    const r = placePiece(b, defs, t.uid, t.x, t.y, t.rot);
     if (!r.ok) throw new Error(`Bad test layout: ${r.reason}`);
     b = r.value;
   }
