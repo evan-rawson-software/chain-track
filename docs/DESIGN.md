@@ -30,6 +30,7 @@ These two come first when other choices conflict with them.
 - **Strength follows the connectors** (2026-12-06). A piece with more than one input is stronger, because it is harder to place. A piece with more than one output is weaker, because it splits the flow and lets more other pieces fire. A piece with no output is the strongest, most of all if it has several inputs.
 - **The more complex the shape, the stronger the piece** (2026-12-06).
 - **Rare pieces with odd shapes**, continuous and no more than 8 squares in area (2026-12-06). The designer's idea, put as a "maybe": big pieces have randomly generated shapes, and their effect is multiplied by a coefficient based on how complex the shape came out. The prototype does this.
+- **By the end of a run, board space should be a constraint** (2026-12-06): a party should hold more than it can place.
 - **The shapes are like jigsaw puzzle pieces** (asked for 2026-12-06, after the first 2D build looked like plain blocks with markers).
 - Pieces are arranged between fights and fire automatically.
 
@@ -85,6 +86,13 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 - **The forecast** of the round (damage dealt and taken) is always shown, with the firing order numbered on the board.
 
 A rough balance check with two automated parties (2 players, 100 deals): one that never adjusts wins about 80% / 52% / 67% against the three enemies; one that adjusts wins about 91% / 67% / 76%. Enemy health was raised by half to keep pace with the stronger pieces. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 8 of its 14 pieces and does not build loops on purpose.
+
+### How full a late board gets (measured 2026-12-06)
+A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.
+- **Placing pieces without a plan fills about 40% of the board.** The network runs out of free tabs: a plain piece uses one and offers one, and a dead end offers none.
+- **Planning for it fills about 72% on average and up to 81%**, with about half the pieces left over. Planning means splitters early and dead ends last, taking the best of 40 tries per deal. At that point space is the limit, as the designer wants.
+- **Letting tabs rest against flat edges and walls adds only about 5 points** (77% on average, 88% at best), so the strict jigsaw fit is not what keeps boards from filling.
+- What this asks of the run: collections must outgrow the board, and players need a steady supply of pieces with two or more tabs, or the network closes up before the space does.
 
 ### Things the 2D version raises
 - **Strong pieces and Charge multiply each other.** A rare piece worth 60 at the end of a long path is worth several times that. Charge was already running away on big boards; stronger pieces make that more pressing.
