@@ -1,0 +1,24 @@
+[
+  { "id": "spark", "name": "Spark", "length": 1, "left": "ember", "right": "ember", "effects": [{ "kind": "damage", "amount": 4 }] },
+  { "id": "kindle", "name": "Kindle", "length": 1, "left": "ember", "right": "tide", "effects": [{ "kind": "damage", "amount": 4 }] },
+  { "id": "cinder", "name": "Cinder", "length": 1, "left": "ember", "right": "gale", "effects": [{ "kind": "charge", "amount": 1 }] },
+  { "id": "ripple", "name": "Ripple", "length": 1, "left": "tide", "right": "tide", "effects": [{ "kind": "block", "amount": 4 }] },
+  { "id": "eddy", "name": "Eddy", "length": 1, "left": "tide", "right": "gale", "effects": [{ "kind": "block", "amount": 4 }] },
+  { "id": "flint", "name": "Flint", "length": 1, "left": "tide", "right": "ember", "effects": [{ "kind": "charge", "amount": 1 }] },
+  { "id": "gust", "name": "Gust", "length": 1, "left": "gale", "right": "gale", "effects": [{ "kind": "damage", "amount": 2, "hits": 2 }] },
+  { "id": "updraft", "name": "Updraft", "length": 1, "left": "gale", "right": "ember", "effects": [{ "kind": "damage", "amount": 4 }] },
+  { "id": "whirl", "name": "Whirl", "length": 1, "left": "gale", "right": "tide", "effects": [{ "kind": "block", "amount": 4 }] },
+
+  { "id": "firebrand", "name": "Firebrand", "length": 2, "left": "ember", "right": "gale", "effects": [{ "kind": "damage", "amount": 10 }] },
+  { "id": "bellows", "name": "Bellows", "length": 2, "left": "ember", "right": "ember", "effects": [{ "kind": "charge", "amount": 3 }] },
+  { "id": "breakwater", "name": "Breakwater", "length": 2, "left": "tide", "right": "ember", "effects": [{ "kind": "block", "amount": 10 }] },
+  { "id": "undertow", "name": "Undertow", "length": 2, "left": "tide", "right": "tide", "effects": [{ "kind": "weaken", "amount": 6 }, { "kind": "damage", "amount": 4 }] },
+  { "id": "galeblade", "name": "Gale Blade", "length": 2, "left": "gale", "right": "tide", "effects": [{ "kind": "damage", "amount": 4, "hits": 3 }] },
+  { "id": "mend", "name": "Mend", "length": 2, "left": "gale", "right": "gale", "effects": [{ "kind": "heal", "amount": 4 }, { "kind": "block", "amount": 4 }] },
+
+  { "id": "inferno", "name": "Inferno", "length": 3, "left": "ember", "right": "ember", "effects": [{ "kind": "damage", "amount": 20 }] },
+  { "id": "keystone", "name": "Keystone", "length": 3, "left": "ember", "right": "tide", "anchor": true, "effects": [{ "kind": "damage", "amount": 12 }, { "kind": "block", "amount": 6 }] },
+  { "id": "tidalwall", "name": "Tidal Wall", "length": 3, "left": "tide", "right": "gale", "effects": [{ "kind": "block", "amount": 20 }] },
+  { "id": "tempest", "name": "Tempest", "length": 3, "left": "gale", "right": "ember", "effects": [{ "kind": "damage", "amount": 5, "hits": 4 }] },
+  { "id": "monsoon", "name": "Monsoon", "length": 3, "left": "tide", "right": "tide", "effects": [{ "kind": "damage", "amount": 10 }, { "kind": "block", "amount": 10 }] }
+]

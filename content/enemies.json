@@ -1,0 +1,129 @@
+[
+  {
+    "id": "brute",
+    "name": "Bramble Brute",
+    "blurb": "Hits hard and often. A first fight: learn to read its intent and build block when it matters.",
+    "healthPerPlayer": 170,
+    "ramp": 4,
+    "intents": [
+      {
+        "name": "Swipe",
+        "attack": 12
+      },
+      {
+        "name": "Brace",
+        "guard": 14,
+        "attack": 8
+      },
+      {
+        "name": "Root Snare",
+        "jam": {
+          "slots": [
+            3,
+            4
+          ],
+          "sections": "all"
+        },
+        "attack": 12
+      },
+      {
+        "name": "Overreach",
+        "attack": 22,
+        "exposed": true
+      }
+    ]
+  },
+  {
+    "id": "lockjaw",
+    "name": "Lockjaw",
+    "blurb": "Attacks the chain itself. It jams slots and cuts the track, so the same arrangement never works twice.",
+    "healthPerPlayer": 190,
+    "ramp": 4,
+    "intents": [
+      {
+        "name": "Clamp",
+        "jam": {
+          "slots": [
+            0,
+            1
+          ],
+          "sections": "all"
+        },
+        "attack": 12
+      },
+      {
+        "name": "Shear",
+        "sever": {
+          "after": [
+            2,
+            5
+          ],
+          "sections": "all"
+        },
+        "attack": 14
+      },
+      {
+        "name": "Vice",
+        "jam": {
+          "slots": [
+            4,
+            5,
+            6
+          ],
+          "sections": "rotate"
+        },
+        "attack": 14
+      },
+      {
+        "name": "Split the Seam",
+        "sever": {
+          "after": [
+            7,
+            3
+          ],
+          "sections": "all"
+        },
+        "attack": 18
+      }
+    ]
+  },
+  {
+    "id": "warden",
+    "name": "Mirror Warden",
+    "blurb": "Punishes the wrong kind of chain at the wrong time. Many small hits hurt you while its thorns are up.",
+    "healthPerPlayer": 180,
+    "ramp": 4,
+    "intents": [
+      {
+        "name": "Thorn Mantle",
+        "thorns": 2,
+        "attack": 10
+      },
+      {
+        "name": "Gather",
+        "guard": 22,
+        "attack": 6
+      },
+      {
+        "name": "Shatterstrike",
+        "attack": 26
+      },
+      {
+        "name": "Reflecting Pool",
+        "thorns": 3,
+        "jam": {
+          "slots": [
+            7
+          ],
+          "sections": "all"
+        },
+        "attack": 10
+      },
+      {
+        "name": "Falter",
+        "exposed": true,
+        "attack": 12
+      }
+    ]
+  }
+]

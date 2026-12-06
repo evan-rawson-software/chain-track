@@ -1,0 +1,7 @@
+{
+  "sectionLength": 8,
+  "adjustmentsPerRound": 2,
+  "chargePercent": 20,
+  "partyHealthPerPlayer": 30,
+  "deal": { "1": 4, "2": 2, "3": 1 }
+}
