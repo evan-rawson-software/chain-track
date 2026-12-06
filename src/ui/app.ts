@@ -11,6 +11,7 @@ import {
   legalStarts,
   locate,
   movePiece,
+  occupancy,
   playRound,
   resolveChain,
   startFight,
@@ -366,6 +367,7 @@ export function startApp(root: HTMLElement): void {
     if (state.selected === uid) classes.push('selected');
     if (jammed) classes.push('jammed');
     if (def.anchor) classes.push('anchor');
+    if (step && step.fired && step.charge > 0) classes.push('linked');
     if (state.swapMode && state.selected && state.selected !== uid && b.pieces[uid].owner === b.pieces[state.selected].owner) {
       classes.push('swap-target');
     }
@@ -403,7 +405,12 @@ export function startApp(root: HTMLElement): void {
     );
   }
 
-  function sectionView(owner: number, b: Board, intent: ResolvedIntent, steps: Map<string, ChainStep>): HTMLElement {
+  function sectionView(
+    owner: number,
+    b: Board,
+    intent: ResolvedIntent,
+    steps: Map<string, ChainStep>,
+  ): { row: HTMLElement; bench: HTMLElement } {
     const len = b.sectionLength;
     const section = b.sections[owner];
     const base = owner * len;
@@ -425,7 +432,7 @@ export function startApp(root: HTMLElement): void {
           'span',
           { class: `label${isJam ? ' jam' : ''}${isCut ? ' cut-after' : ''}` },
           isJam ? icon('jam') : null,
-          String(s + 1),
+          String(base + s + 1),
           isCut ? h('span', { class: 'cut-mark', title: 'The chain is cut here' }, icon('cut')) : null,
         ),
       );
@@ -434,7 +441,7 @@ export function startApp(root: HTMLElement): void {
           class: `slot${isJam ? ' jam' : ''}${isCut ? ' cut-after' : ''}${legal.has(s) ? ' legal' : ''}`,
           type: 'button',
           style: `grid-column:${s + 1}`,
-          'aria-label': `Player ${owner + 1}, slot ${s + 1}${isJam ? ', jammed' : ''}`,
+          'aria-label': `Player ${owner + 1}, slot ${base + s + 1}${isJam ? ', jammed' : ''}`,
           onclick: () => tapSlot(owner, s),
         }),
       );
@@ -471,34 +478,113 @@ export function startApp(root: HTMLElement): void {
           )
         : null;
 
-    return h(
-      'section',
-      { class: `section p${owner + 1}` },
-      h('header', { class: 'section-head' }, h('h3', {}, `Player ${owner + 1}`), moves),
-      labels,
-      track,
-      h('div', { class: 'bench-head' }, 'Bench'),
-      bench,
-    );
+    return {
+      row: h(
+        'div',
+        { class: `row-block p${owner + 1}` },
+        h('header', { class: 'section-head' }, h('h3', {}, `Player ${owner + 1}`), moves),
+        labels,
+        track,
+      ),
+      bench: h(
+        'div',
+        { class: `bench-block p${owner + 1}` },
+        h('div', { class: 'bench-head' }, `Player ${owner + 1}'s bench`),
+        bench,
+      ),
+    };
   }
 
-  function seamView(owner: number, b: Board, intent: ResolvedIntent): HTMLElement {
+  const connChip = (c: 'ember' | 'tide' | 'gale') =>
+    h('span', { class: `conn ${c}` }, h('span', { class: 'icon', html: CONNECTOR_SHAPE[c] }), CONNECTOR_NAME[c]);
+
+  /** The join between two players' sections: what one hands to the next. */
+  function seamView(owner: number, b: Board, intent: ResolvedIntent, steps: Map<string, ChainStep>): HTMLElement {
     const len = b.sectionLength;
+    const lastSlot = owner * len + len;
+    const a = `Player ${owner + 1}`;
+    const c = `Player ${owner + 2}`;
     const last = b.sections[owner].placed.find((p) => p.start + defOf(b, defs, p.uid).length === len);
     const first = b.sections[owner + 1].placed.find((p) => p.start === 0);
     const cut = intent.cuts.includes(owner * len + len - 1);
-    const conn = (c: 'ember' | 'tide' | 'gale') =>
-      h('span', { class: `conn ${c}` }, h('span', { class: 'icon', html: CONNECTOR_SHAPE[c] }), CONNECTOR_NAME[c]);
+    const lastStep = last ? steps.get(last.uid) : undefined;
+    const firstStep = first ? steps.get(first.uid) : undefined;
+    const ready =
+      lastStep && lastStep.fired
+        ? lastStep.charge + 1 + lastStep.results.filter((r) => r.kind === 'charge').reduce((n, r) => n + r.value, 0)
+        : 0;
+    const pct = (n: number) => `+${n * rules().chargePercent}%`;
+
+    let kind: 'joined' | 'open' | 'broken';
     let text: (HTMLElement | string)[];
-    if (last && first) text = ['Joined across the seam with ', conn(defOf(b, defs, last.uid).right), '.'];
-    else if (last) text = [`Player ${owner + 1} ends in `, conn(defOf(b, defs, last.uid).right), `. Player ${owner + 2} can join on with it.`];
-    else if (first) text = [`Player ${owner + 2} starts with `, conn(defOf(b, defs, first.uid).left), `. Player ${owner + 1} can end on it.`];
-    else text = ['Not joined here. A gap resets Charge.'];
+    if (last && first) {
+      if (firstStep && firstStep.fired && !firstStep.broke) {
+        kind = 'joined';
+        text = [`The chain carries on. ${c} starts at Charge ${firstStep.charge} (${pct(firstStep.charge)}), built by ${a}.`];
+      } else if (cut) {
+        kind = 'broken';
+        text = [`The enemy cuts the chain here this round. ${c} starts again from Charge 0.`];
+      } else {
+        kind = 'broken';
+        text = [`Joined, but a jam breaks the chain here this round. ${c} starts again from Charge 0.`];
+      }
+    } else if (last) {
+      kind = 'open';
+      text = [
+        `${a} ends on `,
+        connChip(defOf(b, defs, last.uid).right),
+        ` with Charge ${ready} to hand on. ${c}: put a piece that starts with `,
+        connChip(defOf(b, defs, last.uid).right),
+        ` in slot ${lastSlot + 1} to take it.`,
+      ];
+    } else if (first) {
+      kind = 'open';
+      text = [
+        `${c} starts on `,
+        connChip(defOf(b, defs, first.uid).left),
+        `. ${a}: end slot ${lastSlot} on `,
+        connChip(defOf(b, defs, first.uid).left),
+        ' to hand your Charge on.',
+      ];
+    } else {
+      kind = 'broken';
+      text = [
+        `The chain is broken here, so ${c} starts from Charge 0. To link up, fill slots ${lastSlot} and ${lastSlot + 1} with matching connectors.`,
+      ];
+    }
+    return h('div', { class: `seam ${kind}` }, h('span', { class: 'seam-arrow' }, kind === 'broken' ? '✕' : '↳'), h('span', {}, ...text));
+  }
+
+  /** The whole chain in one line: how Charge climbs along it, and where it drops. */
+  function chargeMap(b: Board, steps: Map<string, ChainStep>): HTMLElement {
+    const len = b.sectionLength;
+    const occ = occupancy(b, defs);
+    const top = Math.max(3, ...[...steps.values()].map((st) => (st.fired ? st.charge : 0)));
+    const cells = occ.map((uid, g) => {
+      const step = uid ? steps.get(uid) : undefined;
+      const owner = Math.floor(g / len);
+      const starts = uid !== null && (g === 0 || occ[g - 1] !== uid);
+      let inner: HTMLElement | null = null;
+      if (uid && step && step.fired) {
+        inner = h(
+          'span',
+          { class: 'cm-bar', style: `height:${Math.round(((step.charge + 1) / (top + 1)) * 100)}%` },
+          starts ? h('span', { class: 'cm-n' }, String(step.charge)) : null,
+        );
+      } else if (uid) inner = h('span', { class: 'cm-jam' }, starts ? icon('jam') : null);
+      return h('span', { class: `cm-cell p${owner + 1}${g > 0 && g % len === 0 ? ' cm-seam' : ''}` }, inner);
+    });
     return h(
       'div',
-      { class: `seam${last && first ? ' joined' : ''}${cut ? ' cut' : ''}` },
-      h('span', { class: 'seam-arrow' }, '↳'),
-      h('span', {}, ...text, cut ? ' The enemy cuts this seam this round.' : ''),
+      { class: 'charge-map' },
+      h('div', { class: 'cm-title' }, 'Charge along the whole chain'),
+      h('div', { class: 'cm-cells', style: `--slots:${occ.length}` }, cells),
+      h(
+        'div',
+        { class: 'cm-owners', style: `--players:${b.sections.length}` },
+        b.sections.map((_, i) => h('span', { class: `p${i + 1}` }, `Player ${i + 1}`)),
+      ),
+      h('p', { class: 'fine' }, 'It climbs while pieces stay joined, across players too, and drops to nothing at a gap.'),
     );
   }
 
@@ -696,11 +782,28 @@ export function startApp(root: HTMLElement): void {
     const steps = new Map(resolveChain(b, defs, rules(), shown).map((s) => [s.uid, s]));
     const after = over ? f : playRound(f, defs, enemy(), rules()).fight;
 
-    const sections: HTMLElement[] = [];
+    const rows: HTMLElement[] = [];
+    const benches: HTMLElement[] = [];
     b.sections.forEach((_, owner) => {
-      sections.push(sectionView(owner, b, shown, steps));
-      if (owner < b.sections.length - 1) sections.push(seamView(owner, b, shown));
+      const view = sectionView(owner, b, shown, steps);
+      rows.push(view.row);
+      benches.push(view.bench);
+      if (owner < b.sections.length - 1) rows.push(seamView(owner, b, shown, steps));
     });
+    const many = b.sections.length > 1;
+    const chain = h(
+      'section',
+      { class: 'chain panel' },
+      h(
+        'div',
+        { class: 'chain-head' },
+        h('h2', {}, many ? 'The party\'s chain' : 'Your chain'),
+        h('span', { class: 'fine' }, many ? 'One chain, played in slot order' : 'Played in slot order'),
+      ),
+      chargeMap(b, steps),
+      ...rows,
+    );
+    const benchArea = h('section', { class: 'benches' }, benches);
 
     const placedCount = b.sections.reduce((n, s) => n + s.placed.length, 0);
     const actions = state.playing
@@ -746,11 +849,12 @@ export function startApp(root: HTMLElement): void {
         ? h(
             'p',
             { class: 'fine lead' },
-            'Tap a piece, then a slot. Touching pieces must share a connector. The chain plays left to right, Player 1 first.',
+            'Tap a piece, then a slot. Touching pieces must share a connector. Everyone builds the same chain: it runs through Player 1\'s slots, then straight on into the next player\'s.',
           )
         : null,
       h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The chain plays…' : ''),
-      ...sections,
+      chain,
+      benchArea,
       state.lastRound.length > 0 && !state.playing
         ? h('details', { class: 'last-round panel' }, h('summary', {}, 'What happened last round'), h('ol', {}, state.lastRound.map((l) => h('li', {}, l))))
         : null,
@@ -803,9 +907,10 @@ export function startApp(root: HTMLElement): void {
         h(
           'ol',
           {},
-          h('li', {}, 'Each player has a section of one long track, and a handful of pieces of different lengths.'),
+          h('li', {}, 'The party builds one chain on one long track. Each player owns a stretch of it and a handful of pieces of different lengths.'),
           h('li', {}, 'Every piece has a connector on each end. Pieces that touch must share a connector. An empty slot is always allowed.'),
           h('li', {}, 'The chain plays left to right. Each piece in an unbroken run adds 1 Charge, and Charge makes the pieces after it stronger. A gap resets it.'),
+          h('li', {}, 'Charge carries from one player into the next when their pieces join at the seam, so an early player can build it up for a later player to spend.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam slots or cut the chain.'),
           h('li', {}, 'Before the chain plays, each player may make a few adjustments: move a piece, bench one, or swap two.'),
         ),

@@ -39,4 +39,5 @@ Pushing to `main` deploys to GitHub Pages after the tests and build pass.
 
 A board has one section per player, each `sectionLength` slots. Local slots are 0-based inside a
 section; global slots run across the whole track (`section * sectionLength + local`). Content
-(`jam.slots`, `sever.after`) uses local 0-based slots; the screens show them 1-based.
+(`jam.slots`, `sever.after`) uses local 0-based slots; the screens show global slots, 1-based, so the
+track reads as one chain.

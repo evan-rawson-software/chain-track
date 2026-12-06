@@ -24,16 +24,6 @@ function list(numbers: number[]): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-function sectionPhrase(board: Board, bySection: number[][], describe: (local: number[]) => string): string[] {
-  const players = board.sections.length;
-  const hit = bySection.map((slots, i) => ({ i, slots })).filter((s) => s.slots.length > 0);
-  if (hit.length === 0) return [];
-  const same = hit.length === players && hit.every((s) => s.slots.join() === hit[0].slots.join());
-  if (players === 1) return [describe(hit[0].slots)];
-  if (same) return [`${describe(hit[0].slots)} in every section`];
-  return hit.map((s) => `${describe(s.slots)} in Player ${s.i + 1}'s section`);
-}
-
 export interface IntentLine {
   icon: 'damage' | 'block' | 'jam' | 'cut' | 'thorns' | 'exposed';
   text: string;
@@ -42,23 +32,25 @@ export interface IntentLine {
 export function intentLines(intent: ResolvedIntent, board: Board): IntentLine[] {
   const len = board.sectionLength;
   const lines: IntentLine[] = [];
-  const split = (globals: number[]) => {
-    const out: number[][] = board.sections.map(() => []);
-    for (const g of globals) out[Math.floor(g / len)].push((g % len) + 1);
-    return out;
-  };
+  const plural = (n: number[]) => (n.length > 1 ? 's' : '');
 
-  for (const text of sectionPhrase(board, split(intent.jammed), (s) => `Jams slot${s.length > 1 ? 's' : ''} ${list(s)}`)) {
-    lines.push({ icon: 'jam', text: `${text}. A piece touching a jammed slot does not fire.` });
+  if (intent.jammed.length > 0) {
+    const slots = intent.jammed.map((g) => g + 1);
+    lines.push({
+      icon: 'jam',
+      text: `Jams slot${plural(slots)} ${list(slots)}. A piece touching a jammed slot does not fire.`,
+    });
   }
-
-  const seamCuts = intent.cuts.filter((k) => k % len === len - 1);
-  const innerCuts = intent.cuts.filter((k) => k % len !== len - 1);
-  for (const text of sectionPhrase(board, split(innerCuts), (s) => `Cuts the chain after slot${s.length > 1 ? 's' : ''} ${list(s)}`)) {
-    lines.push({ icon: 'cut', text: `${text}. Charge resets there unless one piece lies across the cut.` });
+  const inner = intent.cuts.filter((k) => k % len !== len - 1).map((k) => k + 1);
+  if (inner.length > 0) {
+    lines.push({
+      icon: 'cut',
+      text: `Cuts the chain after slot${plural(inner)} ${list(inner)}. Charge resets there unless one piece lies across the cut.`,
+    });
   }
-  if (seamCuts.length > 0) {
-    lines.push({ icon: 'cut', text: 'Cuts the seam between players. Charge resets there.' });
+  for (const k of intent.cuts.filter((c) => c % len === len - 1)) {
+    const owner = Math.floor(k / len);
+    lines.push({ icon: 'cut', text: `Cuts the seam between Player ${owner + 1} and Player ${owner + 2}. Charge resets there.` });
   }
   if (intent.thorns > 0) {
     lines.push({ icon: 'thorns', text: `Thorns: you take ${intent.thorns} for every hit you land.` });
