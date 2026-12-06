@@ -18,6 +18,10 @@ npm run sim        # balance check with two automated players
 
 Pushing to `main` deploys to GitHub Pages after the tests and build pass.
 
+The owner playtests on the live build and has asked (2026-12-05) that prototype changes be
+committed to `main` and deployed without asking first. Run the tests, typecheck and build, and
+look at the changed screens at phone width, before pushing.
+
 ## Conventions
 
 - **Rules are separate from screens.** `src/rules/` has no DOM, no browser APIs, no wall clock and
