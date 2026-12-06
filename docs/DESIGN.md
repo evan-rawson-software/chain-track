@@ -49,6 +49,11 @@ These were decided for the track on 2026-12-05. The prototype keeps them in 2D f
 - **Unbroken runs build power.** Each piece along the path adds to a counter (Charge) that strengthens the pieces after it.
 - **Connectors that meet must match.** On the track every touching pair of pieces had to match. On the board a tab must fit the socket it points at (see "The prototype").
 
+### The look (decided 2026-12-06)
+- **The art style is "Pop".** The designer chose it from four mock-ups of the fight screen (Runeglass, Tabletop, Field Notes, Pop). Pop is flat and bright: pieces in solid colour with thick dark outlines and hard drop shadows, white cards with the same outline, pill-shaped buttons and counters, and rounded chunky type. The mock-ups, with Pop carried over to the map, the shop and an event, are on a design canvas: https://claude.ai/artifact/PRSf1Xp9pXah6nLZa5263q
+- The values used in the mock-ups are proposed, not decided: type Fredoka; outline #14142b; background blue #3b4be0; board navy #1b1f5e; player colours yellow #ffd23f and pink #ff8fb8 (two more are needed for four players); connectors Ember #ff5a1f, Tide #19a7f0, Gale #1fbf6b; the main button mint #7df2a8.
+- **The game does not use this style yet.** The prototype still has its first dark look.
+
 ### Building it
 - **A TypeScript web app on GitHub Pages**, with the rules kept separate from the screens. It can be played on a phone, and the rules can carry over if the game moves to Godot.
 - **Repository**: https://github.com/evan-rawson-software/chain-track
