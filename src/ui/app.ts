@@ -576,7 +576,9 @@ export function startApp(root: HTMLElement): void {
     const def = piece ? defs[piece.def] : defs[el.getAttribute('data-def') ?? ''];
     if (!def) return null;
     const facts = piece && b ? pieceFacts(b, shownSteps, piece.uid) : pieceNotes(def).map((n) => h('li', {}, n));
-    if (piece && lockedNow().includes(piece.uid)) facts.push(h('li', {}, 'Fixed: it stays where it is.'));
+    // A fixed piece is fixed on every screen of a run, not only where the board can be worked on.
+    const fixed = state.screen === 'fight' ? state.fight?.locked ?? [] : state.run?.locked ?? [];
+    if (piece && fixed.includes(piece.uid)) facts.push(h('li', {}, 'Fixed: it stays where it is.'));
     const size = `${def.cells.length} cell${def.cells.length > 1 ? 's' : ''}${def.rare ? ' · rare' : ''}`;
     return h(
       'div',
