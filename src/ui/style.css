@@ -1463,6 +1463,31 @@ button:disabled {
     align-items: start;
   }
 
+  /* The menu, the lobbies and settings have one column of things, so they sit in the middle of the window. */
+  #app.screen-setup,
+  #app.screen-bye,
+  #app.screen-solo,
+  #app.screen-lobby,
+  #app.screen-settings {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 560px;
+  }
+
+  /* The main menu is centred from top to bottom as well. */
+  #app.screen-setup,
+  #app.screen-bye {
+    min-height: 100vh;
+    justify-content: center;
+    padding-bottom: 12vh;
+  }
+
+  #app.screen-setup .top.title,
+  #app.screen-bye .top.title {
+    margin-top: 0;
+  }
+
   #app > .top,
   #app > .run-strip {
     grid-column: 1 / -1;
