@@ -19,6 +19,7 @@ These two come first when other choices conflict with them.
 - Runs last roughly 1 to 2 hours.
 - A branching map of encounters, in the style of Slay the Spire.
 - Randomized rewards.
+- **Each player's starting pieces include one piece with two outputs and one with no outputs** (2026-12-07). Which pieces make up each set is proposed; see "The run in the prototype".
 - **The map is climbed from the bottom to the top** (2026-12-07): the start is the bottom row and the boss is at the top.
 - **Players can see the board while on the map, at a rest, in a shop and at an event** (2026-12-07). The prototype shows it under "Look at the board" on each of those screens. On the map it can be rearranged as well (see "The board"); at a rest, in a shop and at an event it can only be looked at.
 - **A map, encounters, events and a shop, taking the three earlier games as inspiration** (asked for 2026-12-06). What was built is under "The run in the prototype"; its details are proposed.
@@ -110,7 +111,12 @@ All of this is proposed. The numbers are in `content/run.json`, the events in `c
 - **The map** (shape from Pass the Spark and Chain Spell): 8 floors of 2 or 3 places, then one boss. The party starts at any place on floor 1, drawn as the bottom row, and follows paths up the screen. Paths never cross, every place leads on, and every place can be reached. Floor 1 is all fights. Floor 8 offers a rest or a shop, the choice Chain Spell gave before its boss. Between them a place is a fight (weight 45), an event (24), a hard fight (14), a shop (11) or a rest (6). Hard fights and rests start at floor 4; events and shops at floor 2. A hard fight, a shop or a rest never follows another of its kind along a path. Three nodes a floor is the most that reads well at phone width.
 - **One act.** The earlier games ran three acts. This is one, about 5 or 6 fights, to see whether the run works before making it longer. At the 1 to 2 hours the designer wants, it will need more floors or more acts.
 - **Carried between places:** one health bar for the party (it does not refill), one purse of coins, each player's pieces, and the board with its arrangement.
-- **Starting pieces** (the starter deck idea): each seat has its own fixed set of five pieces, 8 cells, which link into one chain. Seat 1 leans to damage, seat 2 to block, seat 3 to many hits, seat 4 to support. A full practice deal is 14 cells.
+- **Starting pieces** (the starter deck idea): each seat has its own fixed set of five pieces, 7 to 9 cells. As decided, each set has exactly one piece with two tabs and one with none; the other three have one tab each. All five can be linked on the smallest board that seat plays on. A content check holds the rule.
+  - Seat 1, damage: Spark, Twinflame (two tabs), Breakwater, Inferno, Cinderfall (no tab).
+  - Seat 2, block: Eddy, Gale Blade, Delta (two tabs), Tidal Wall, Lull (no tab).
+  - Seat 3, many hits: Gust, Crosswind (two tabs), Updraft, Tempest, Cinderfall (no tab).
+  - Seat 4, support: Prism (two tabs), Mend, Whirl, Whirlpool, Stillwater (no tab).
+  A full practice deal is 14 cells.
 - **Enemies grow by floor.** An enemy's health and attacks are a percent of what is written, rising each floor: ordinary fights start at 30% health and 50% attack and gain 10 and 7 points a floor; hard fights start at 35% and 55%; the boss is at 140% and 116% on floor 9. A written enemy is tuned for a full practice deal, which a party only matches late in a run.
 - **After a fight** (personal offers picked by each player are from Pass the Spark): coins for the party (10 a player, 20 for a hard fight), and each player chooses one of three different pieces or takes none. Bigger pieces are offered more often on later floors. After a hard fight one of the three is a rare piece; after an ordinary fight there is a 10% chance of one.
 - **Events** (the data format, with choices made of small effects, is from Chainwright; several of the scenes are from Pass the Spark and Chain Spell): ten, each with two or three choices. A choice can gain or cost coins, heal or hurt, raise full health, give each player a piece or a rare piece, take a small piece, copy a piece, offer a choice of pieces, or start a fight. Amounts are per player, so events keep their weight in a bigger party. An event never takes the party below 1 health. An event is not repeated until all have been seen. The words describing what a choice does are made from its effects, so they cannot drift from the rules. The ten: The Toll Bridge, The Tinker's Bench, The Wishing Well, The Sleeping Giant, The Spark Shrine, The Lost Courier, The Mirror Pond, The Leech-Keeper, The Rag-and-Bone Cart, The Challenge Post.
@@ -130,11 +136,17 @@ The designer asked for two modes: one where the pieces on the board cannot be mo
 - **Freeing a piece:** in this mode a shop will take a fixed piece off the board for 15 coins, rising by 10 each time (Pass the Spark's rising removal fee, put to a new use). A fixed piece cannot be sold until it is freed, and events take spare pieces first and never a fixed one.
 - **Not yet known:** whether "cannot be moved" should instead mean only during a fight, with free rearranging between fights. That would be a small change to make.
 
-### Balance of the run (measured 2026-12-06)
+### Balance of the run (measured 2026-12-07, with the new starting pieces)
 
-An automated party played whole runs, taking a random path but resting when hurt. Pieces can move, 100 runs of 2 players: 46% of runs won, 81% reached the boss. Ordinary fights were won 98% of the time in about 4 rounds, hard fights 81% in 7, the boss 57% in 6. One player won 58% of 60 runs; four players won 60% of 40.
+An automated party played whole runs, taking a random path but resting when hurt. Pieces can move: two players won 57% of 100 runs and 91% reached the boss; one player won 47% of 60; four players won 93% of 40. Ordinary fights were won 99% of the time in about 3 rounds, hard fights 92% in 5, the boss 63% in 5.
 
-With pieces staying put, the same party won 8% of 100 two-player runs and 28% of 40 four-player runs. **That figure says more about the automated party than the mode.** It places pieces for the fight in front of it and boxes its own open tabs in, so its board ends about 23% full against 38% when it may rearrange. A person who leaves tabs open will do far better, but how much better has not been measured. The 70% and 85% above are a first guess.
+With pieces staying put, two players won 59% of 100 runs and four players 85% of 40.
+
+Two things changed when every starting set got a piece with two tabs (before that the figures were 46%, 58% and 60% with pieces free to move, and 8% and 28% with pieces staying put):
+- **Four players became much too safe.** A splitter in each of four sets lets the party link far more of its pieces on the big board. The extra enemy health for each further player (15%) is now too little.
+- **The mode where pieces stay put is no longer the harder one for the automated party.** It used to box its own open tabs in; a second tab in the starting set stops that. With enemies at 70% health and 85% attack in that mode, it now wins as often as when it may rearrange, so that allowance is probably too generous. It was a first guess and has not been retuned.
+
+These are figures for an automated party that arranges poorly, so they are a rough guide only.
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.

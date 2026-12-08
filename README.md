@@ -60,7 +60,8 @@ the board, and the party can only add spare pieces.
 
 - **Map.** 8 floors of 2 or 3 places, then a boss. Start anywhere on floor 1 and follow the paths.
   A place is a fight, a hard fight, an event, a shop or a rest.
-- **Start.** Each seat has its own five starting pieces, and the party has 15 coins a player.
+- **Start.** Each seat has its own five starting pieces, one of them with two tabs and one with
+  none, and the party has 15 coins a player.
 - **Fights.** Enemies are scaled by floor. A win pays coins, and each player chooses one of three
   pieces or none. A hard fight always offers a rare piece.
 - **Events.** Ten, each with two or three choices, written as data in `content/events.json`. The
@@ -90,13 +91,13 @@ rewards, shop prices, the two modes) and `events.json` (10 events and the rest).
 
 | Party | Pieces can move | Pieces stay put |
 |---|---|---|
-| 1 player | 58% of runs won | not measured |
-| 2 players | 46% | 8% |
-| 4 players | 60% | 28% |
+| 1 player | 47% of runs won | not measured |
+| 2 players | 57% | 59% |
+| 4 players | 93% | 85% |
 
-Ordinary fights last about 4 rounds, hard fights 7, the boss 6. The automated party plays the
-mode where pieces stay put badly: it boxes in its own open tabs, so its board stays a quarter
-full. Those figures say little about how a person will find it.
+Ordinary fights last about 3 rounds, hard fights 5, the boss 5. Four players are too safe, and the
+mode where pieces stay put is no longer harder for the automated party, since every starting set
+got a piece with two tabs. Neither has been retuned.
 
 `npm run sim` plays single practice fights against every enemy with two automated parties, one
 that never adjusts and one that does. The automated party is poor at arranging a 2D board (it

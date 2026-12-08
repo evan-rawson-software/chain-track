@@ -3,31 +3,31 @@
   "starters": [
     [
       "spark",
-      "kindle",
-      "ripple",
+      "twinflame",
       "breakwater",
-      "inferno"
+      "inferno",
+      "cinderfall"
     ],
     [
       "eddy",
-      "gust",
       "galeblade",
-      "ripple",
-      "tidalwall"
+      "delta",
+      "tidalwall",
+      "lull"
     ],
     [
       "gust",
+      "crosswind",
       "updraft",
-      "spark",
-      "firebrand",
-      "tempest"
+      "tempest",
+      "cinderfall"
     ],
     [
-      "cinder",
+      "prism",
       "mend",
       "whirl",
-      "ripple",
-      "whirlpool"
+      "whirlpool",
+      "stillwater"
     ]
   ],
   "map": {

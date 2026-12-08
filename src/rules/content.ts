@@ -120,6 +120,10 @@ export function runProblems(c: Content): string[] {
   run.starters.forEach((kit, i) => {
     if (kit.length === 0) out.push(`Starting set ${i + 1} is empty.`);
     for (const id of kit) if (!c.defs[id]) out.push(`Starting set ${i + 1} names an unknown piece, ${id}.`);
+    // The owner's rule: a starting set has one piece with two tabs and one with none.
+    const tabs = kit.filter((id) => c.defs[id]).map((id) => c.defs[id].ports.filter((port) => port.kind === 'tab').length);
+    if (tabs.filter((n) => n === 2).length !== 1) out.push(`Starting set ${i + 1} must have exactly one piece with two tabs.`);
+    if (tabs.filter((n) => n === 0).length !== 1) out.push(`Starting set ${i + 1} must have exactly one piece with no tabs.`);
   });
 
   for (const tier of TIERS) {
