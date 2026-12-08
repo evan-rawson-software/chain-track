@@ -78,7 +78,7 @@ The run is saved in the browser after every step. To replay or share a map, add 
 address: `?run=77`.
 
 Simplifications, to be replaced later: one act; the party simply picks at events and shops (online
-this will need a vote or a turn order); the full forecast of the round is always shown.
+this will need a vote or a turn order); what the board will do to the enemy is always shown.
 
 ## Numbers
 

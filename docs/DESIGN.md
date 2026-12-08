@@ -53,6 +53,7 @@ These two come first when other choices conflict with them.
 - **Some intents target the arrangement itself.**
 - **Players get a few adjustments between rounds.**
 - **No active abilities during playback.** Nothing is pressed while the spark runs.
+- **No summary of whether the enemy will damage the party** (2026-12-07): the players work that out from the enemy's move and their own block. The prototype used to say "You take nothing" or "You lose 12", and "This loses the fight"; both are gone.
 
 ### Carried over from the track, and still wanted unless the designer says otherwise
 These were decided for the track on 2026-12-05. The prototype keeps them in 2D form.
@@ -102,7 +103,7 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 - **Other intents:** attack, guard (blocks the next chain's damage), thorns (the party takes damage per hit it lands) and exposed (the enemy takes double damage that round).
 - **Enemies:** eight, in three tiers. Ordinary: Bramble Brute (attacks and one jam), Mire Toad (guards, and jams the bottom row), Thornling (thorns, so many small hits cost you), Shearwing (cuts). Hard: Lockjaw (jams or cuts every round), Rust Colossus (heavy guard, jams, a cut with thorns). Bosses: Mirror Warden (thorns, a big telegraphed attack, an exposed round), The Unraveller (a different cut, jam or thorns every round). Each repeats its list of moves and its attacks grow each time round.
 - **Scaling with players:** enemy health and attacks are multiplied by the number of players. Health then gets a further 15% for each player beyond the first, because a bigger party shares longer paths and hits harder than its size alone suggests.
-- **The forecast** of the round (damage dealt and taken) is always shown, with the firing order numbered on the board.
+- **The forecast:** before the spark runs, the screen says how much health the enemy will lose, and the firing order is numbered on the board. It no longer says what the party will take (see "Combat" under "Decided so far").
 
 A rough balance check of single practice fights with two automated parties (2 players, 60 deals): one that never adjusts wins about 78% against each ordinary enemy, 43% and 57% against the hard ones and 58% and 43% against the bosses; one that adjusts wins 83% to 88%, 60% and 73%, and 72% and 58%. Fights last 5 to 8 rounds. A late-run four-player board, arranged for power, deals about 380 damage a round against about 2,000 enemy health, so it needs five rounds or more. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 8 of its 14 pieces and does not build loops on purpose.
 
@@ -179,7 +180,7 @@ A search stood in for a four-player party late in a run: an 8 by 10 board, and a
 9. **Choosing together online:** on one screen the party just picks. Online, events and paths need a rule: a vote (as in Pass the Spark), a leader, or taking turns. The purse is shared, so buying needs one too.
 9. **The mode where pieces stay put:** whether a piece is fixed for the whole run (as built) or only during a fight, and how much weaker enemies should be.
 10. **Solo play:** confirm it is supported on a smaller board.
-11. **Hidden or shown forecast:** Pass the Spark 0.2 hid the damage total until the chain fired. The prototype shows everything.
+11. **Hidden or shown forecast:** partly decided: the party is not told whether the enemy will hurt it. Still open is whether to show what the board will do to the enemy; the prototype does. Pass the Spark 0.2 hid the damage total until the chain fired.
 12. **Health:** one shared pool, or health per player?
 
 ## Considered and not chosen

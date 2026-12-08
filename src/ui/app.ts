@@ -812,12 +812,10 @@ export function startApp(root: HTMLElement): void {
   }
 
   function forecastView(f: Fight, after: Fight): HTMLElement {
+    // Only what the board does to the enemy is worked out for the players. Whether the enemy's move
+    // will get through their block is left for them to work out, at the owner's request.
     const dealt = f.enemy.health - after.enemy.health;
-    const delta = after.party.health - f.party.health;
-    const you = delta < 0 ? `You lose ${-delta}` : delta > 0 ? `You heal ${delta}` : 'You take nothing';
-    let verdict: HTMLElement | null = null;
-    if (after.result === 'won') verdict = h('strong', { class: 'good' }, 'This wins the fight.');
-    if (after.result === 'lost') verdict = h('strong', { class: 'bad' }, 'This loses the fight.');
+    const verdict = after.result === 'won' ? h('strong', { class: 'good' }, 'This wins the fight.') : null;
     return h(
       'section',
       { class: 'forecast panel' },
@@ -827,7 +825,7 @@ export function startApp(root: HTMLElement): void {
         'p',
         { class: 'forecast-line' },
         h('span', { class: 'fine' }, 'If the spark runs now: '),
-        `enemy loses ${dealt} (${f.enemy.health} → ${after.enemy.health}). ${you} (${f.party.health} → ${after.party.health}). `,
+        `enemy loses ${dealt} (${f.enemy.health} → ${after.enemy.health}). `,
         verdict,
       ),
     );
