@@ -2,7 +2,8 @@
 
 chain-track is a prototype of a co-op roguelite where players arrange shaped pieces on one shared
 board and a spark runs through them by itself. It has a short run (map, fights, events, shop,
-boss) and a practice fight. (The name is left over from a first version that
+boss). A practice fight against any one enemy is kept for testing but is off the menu at the
+owner's request: add `?practice` to the address to see it. (The name is left over from a first version that
 used a track.) **docs/DESIGN.md is the design**: read it before changing rules. It marks
 what the owner has decided and what is only proposed. Do not turn a proposal into a decision.
 
@@ -44,7 +45,10 @@ look at the changed screens at phone width, before pushing.
   parts into them, and the last section of `style.css` lays them out), so check about 1280px too.
 - **Pieces are dragged.** The drag code is in `app.ts` ("dragging a piece"). It does not redraw the
   screen while a piece is held, because replacing the element under a finger ends a touch drag. A
-  drop goes through `change`, the same as a tap, so the rules still decide what is allowed.
+  drop goes through `change`, the same as a tap, so the rules still decide what is allowed. The
+  piece in hand follows the pointer and a faint copy shows the cell it would land on. Do not mark
+  the cells a piece fits: the owner wants players to work that out.
+- The board can be arranged on the map as well as before a fight (`arrange` allows both phases).
 - Plain language in everything the player reads.
 - **The look is "Pop"**, chosen by the owner: flat bright colour, one dark outline colour
   (`--ink`), hard shadows, white cards on a blue ground, pill buttons, Fredoka. The tokens are at

@@ -18,7 +18,6 @@ import {
   floorOf,
   handleOf,
   intentFor,
-  legalSpots,
   linksOf,
   locate,
   makeBoard,
@@ -35,7 +34,7 @@ import { content, defs as writtenDefs, enemies, enemyList, pieceList, rules as b
 import { columns, h, sleep } from './dom';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
-import { KIND_NAME, runScreen, statusStrip } from './runscreens';
+import { KIND_NAME, NOTHING, runScreen, statusStrip } from './runscreens';
 import { effectText, intentLines } from './text';
 
 /** 'run' covers the screens of a run that are not a fight: map, reward, event, shop and the end. */
@@ -143,7 +142,11 @@ export function startApp(root: HTMLElement): void {
   /** Pieces that cannot be moved just now. */
   function lockedNow(): string[] {
     if (state.screen === 'fight') return state.fight?.locked ?? [];
-    return state.run && state.screen === 'arrange' ? state.run.locked : [];
+    return state.run && arranging() ? state.run.locked : [];
+  }
+  /** True when the board can be arranged freely: before a fight, and on the map. */
+  function arranging(): boolean {
+    return state.screen === 'arrange' || (state.screen === 'run' && state.run?.phase === 'map');
   }
   const board = (): Board => (state.screen === 'fight' ? state.fight!.board : state.board!);
 
@@ -225,6 +228,8 @@ export function startApp(root: HTMLElement): void {
   // ---- actions -----------------------------------------------------------
 
   /** A deal number in the address (?deal=1234) is used for the first deal, so a deal can be shared. */
+  /** One fight with a full deal against any enemy. Off the menu; ?practice or ?deal=N in the address brings it back, for testing. */
+  const practiceShown = new URLSearchParams(window.location.search).has('practice') || new URLSearchParams(window.location.search).has('deal');
   let askedFor = Number(new URLSearchParams(window.location.search).get('deal'));
 
   function deal(seed = newSeed()): void {
@@ -315,10 +320,12 @@ export function startApp(root: HTMLElement): void {
     y: number;
     /** False until the pointer has moved far enough to be a drag and not a tap. */
     active: boolean;
+    /** The piece in hand. It follows the pointer exactly and never snaps, so it moves smoothly. */
     ghost: HTMLElement | null;
+    /** A faint copy on the grid, showing the cell the piece will land on if it is dropped now. */
+    landing: HTMLElement | null;
     /** The size of a board cell on screen when the drag began, which the ghost is drawn at. */
     cellPx: number;
-    legal: { x: number; y: number }[];
     /** The board cell the piece's handle is over, if any. */
     cell: { x: number; y: number } | null;
     frame: number;
@@ -329,7 +336,7 @@ export function startApp(root: HTMLElement): void {
   function mayDrag(uid: string): boolean {
     const piece = board().pieces[uid];
     if (!piece || state.playing || lockedNow().includes(uid)) return false;
-    if (state.screen === 'arrange') return true;
+    if (arranging()) return true;
     return state.screen === 'fight' && state.fight!.result === 'ongoing' && canAct(piece.owner);
   }
 
@@ -348,8 +355,8 @@ export function startApp(root: HTMLElement): void {
       y: e.clientY,
       active: false,
       ghost: null,
+      landing: null,
       cellPx: 40,
-      legal: [],
       cell: null,
       frame: 0,
     };
@@ -372,6 +379,7 @@ export function startApp(root: HTMLElement): void {
     if (drag) {
       cancelAnimationFrame(drag.frame);
       drag.ghost?.remove();
+      drag.landing?.remove();
     }
     drag = null;
   }
@@ -384,29 +392,36 @@ export function startApp(root: HTMLElement): void {
     return { box, unit: box.width / (board().width * CELL + MARGIN.left + MARGIN.right) };
   }
 
-  /** Put the ghost where the pointer is, snapped onto a cell the piece may go to. */
+  /**
+   * Put the piece in hand where the pointer is. It is never pulled towards the
+   * grid, which made dragging feel sticky. Instead a faint copy sits on the
+   * cell it would land on. The copy does not say whether the piece may go
+   * there: the owner wants players to work that out, so nothing marks the
+   * cells a piece fits. A drop the rules refuse says why.
+   */
   function placeGhost(): void {
     const d = drag;
     const at = boardOnScreen();
-    if (!d || !d.ghost || !at) return;
+    if (!d || !d.ghost || !d.landing || !at) return;
     const b = board();
     const shape = shapeOf(defOf(b, defs, d.uid), d.rot);
     // Under a finger the piece would be hidden, so it rides a little above it.
-    let aimX = d.x;
-    let aimY = d.y - (d.touch ? d.cellPx * 1.2 : 0);
+    const aimX = d.x;
+    const aimY = d.y - (d.touch ? d.cellPx * 1.2 : 0);
     const cx = Math.floor(((aimX - at.box.left) / at.unit - MARGIN.left) / CELL);
     const cy = Math.floor(((aimY - at.box.top) / at.unit - MARGIN.top) / CELL);
     const inside = cx >= 0 && cy >= 0 && cx < b.width && cy < b.height;
-    const fits = inside && d.legal.some((s) => s.x === cx && s.y === cy);
-    if (fits) {
-      aimX = at.box.left + (MARGIN.left + (cx + 0.5) * CELL) * at.unit;
-      aimY = at.box.top + (MARGIN.top + (cy + 0.5) * CELL) * at.unit;
-    }
     d.cell = inside ? { x: cx, y: cy } : null;
     const pad = d.cellPx * 0.4;
-    d.ghost.style.left = `${aimX - pad - (shape.handle.x + 0.5) * d.cellPx}px`;
-    d.ghost.style.top = `${aimY - pad - (shape.handle.y + 0.5) * d.cellPx}px`;
-    d.ghost.classList.toggle('fits', fits);
+    const offX = pad + (shape.handle.x + 0.5) * d.cellPx;
+    const offY = pad + (shape.handle.y + 0.5) * d.cellPx;
+    d.ghost.style.transform = `translate(${aimX - offX}px, ${aimY - offY}px)`;
+    d.landing.hidden = !inside;
+    if (inside) {
+      const cellX = at.box.left + (MARGIN.left + (cx + 0.5) * CELL) * at.unit;
+      const cellY = at.box.top + (MARGIN.top + (cy + 0.5) * CELL) * at.unit;
+      d.landing.style.transform = `translate(${cellX - offX}px, ${cellY - offY}px)`;
+    }
   }
 
   /** Near the top or bottom of the screen, scroll, so a piece can be carried to a board that is out of view. */
@@ -431,30 +446,16 @@ export function startApp(root: HTMLElement): void {
       if (Math.hypot(d.x - d.startX, d.y - d.startY) < 7) return;
       const b = board();
       d.active = true;
-      d.legal = legalSpots(b, defs, d.uid, d.rot);
       // The screen is not drawn again until the piece is dropped: replacing the element under the
       // finger would cut the drag off. The marks of a drag are added to what is already there.
       root.classList.add('dragging');
       root.querySelectorAll(`[data-uid="${d.uid}"]`).forEach((el) => el.classList.add('dragged'));
       const at = boardOnScreen();
-      const svg = root.querySelector('.board-panel:not(.peek) .board-svg');
-      const handle = handleOf(b, defs, d.uid);
-      for (const spot of d.legal) {
-        if (!svg || (handle && handle.x === spot.x && handle.y === spot.y)) continue;
-        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        dot.setAttribute('class', 'spot drag-spot');
-        dot.setAttribute('cx', String(spot.x * CELL + CELL / 2));
-        dot.setAttribute('cy', String(spot.y * CELL + CELL / 2));
-        dot.setAttribute('r', '8');
-        dot.setAttribute('fill', '#7df2a8');
-        dot.setAttribute('stroke', '#14142b');
-        dot.setAttribute('stroke-width', '2');
-        dot.setAttribute('pointer-events', 'none');
-        svg.append(dot);
-      }
       d.cellPx = at ? CELL * at.unit : 40;
-      d.ghost = h('div', { class: 'drag-ghost', html: pieceSvg(defOf(b, defs, d.uid), d.rot, b.pieces[d.uid].owner, d.cellPx) });
-      document.body.append(d.ghost);
+      const picture = pieceSvg(defOf(b, defs, d.uid), d.rot, b.pieces[d.uid].owner, d.cellPx);
+      d.landing = h('div', { class: 'drag-landing', html: picture, hidden: true });
+      d.ghost = h('div', { class: 'drag-ghost', html: picture });
+      document.body.append(d.landing, d.ghost);
       d.frame = requestAnimationFrame(scrollWhileDragging);
     }
     placeGhost();
@@ -743,15 +744,11 @@ export function startApp(root: HTMLElement): void {
   function boardView(b: Board, intent: ResolvedIntent, steps: ChainStep[]): HTMLElement {
     const sel = state.selected;
     const locked = lockedNow();
-    const legal = sel && canAct(b.pieces[sel].owner) && !locked.includes(sel) ? legalSpots(b, defs, sel, state.rot) : [];
-    const handle = sel ? handleOf(b, defs, sel) : null;
-    const here = sel ? locate(b, sel) : null;
-    const spots = legal.filter((s) => !(handle && here && here.rot === state.rot && s.x === handle.x && s.y === handle.y));
     const wrap = h('div', {
       class: 'board-wrap',
       // The board's shape, so that a wide screen can size it to fit the height of the window.
       style: `--ratio:${((b.width * CELL + MARGIN.left + MARGIN.right) / (b.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3)}`,
-      html: boardSvg(b, defs, { intent, steps, links: linksOf(b, defs), selected: sel, legal: spots, chargeBonus: (c) => chargeBonus(c, rules()), locked }),
+      html: boardSvg(b, defs, { intent, steps, links: linksOf(b, defs), selected: sel, legal: [], chargeBonus: (c) => chargeBonus(c, rules()), locked }),
       onpointerdown: (e: Event) => {
         const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
         if (uid) watchForDrag(e as PointerEvent, uid);
@@ -875,7 +872,7 @@ export function startApp(root: HTMLElement): void {
         : 'Fixed: it was on the board when the round began, so it stays where it is.'
       : !able
       ? `Player ${owner + 1} has no adjustments left this round.`
-      : `Drag it to a green dot, or tap one. The white dot on the piece lands on that cell.${inFight ? ' Moving or turning it costs 1 adjustment.' : ''}`;
+      : `Drag it to where it should go, or tap a cell. The white dot on the piece lands on that cell.${inFight ? ' Moving or turning it costs 1 adjustment.' : ''}`;
 
     return h(
       'section',
@@ -1145,34 +1142,37 @@ export function startApp(root: HTMLElement): void {
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: startRun }, saved ? 'Start a new run' : 'Start a run')),
         saved ? h('p', { class: 'fine' }, 'Starting a new run replaces the one that is waiting.') : null,
       ),
-      h(
-        'details',
-        { class: 'panel practice' },
-        h('summary', {}, 'Practice: one fight with a full set of pieces'),
-        h(
-          'div',
-          { class: 'enemy-pick' },
-          enemyList.map((e) =>
-            h(
-              'button',
-              {
-                type: 'button',
-                class: e.id === state.enemyId ? 'on' : '',
-                'aria-pressed': String(e.id === state.enemyId),
-                onclick: () => {
-                  state.enemyId = e.id;
-                  saveSetup();
-                  render();
+      // The practice fight is not on the menu. It is kept for testing: add ?practice to the address.
+      practiceShown
+        ? h(
+          'details',
+          { class: 'panel practice' },
+          h('summary', {}, 'Practice: one fight with a full set of pieces'),
+          h(
+            'div',
+            { class: 'enemy-pick' },
+            enemyList.map((e) =>
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: e.id === state.enemyId ? 'on' : '',
+                  'aria-pressed': String(e.id === state.enemyId),
+                  onclick: () => {
+                    state.enemyId = e.id;
+                    saveSetup();
+                    render();
+                  },
                 },
-              },
-              h('strong', {}, e.name),
-              h('span', {}, e.blurb),
+                h('strong', {}, e.name),
+                h('span', {}, e.blurb),
+              ),
             ),
           ),
-        ),
-        choice('Adjustments each per round', numbers, state.adjustments, (v) => (state.adjustments = v)),
-        h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => deal() }, 'Deal pieces')),
-      ),
+          choice('Adjustments each per round', numbers, state.adjustments, (v) => (state.adjustments = v)),
+          h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => deal() }, 'Deal pieces')),
+        )
+        : null,
       h(
         'details',
         { class: 'panel how' },
@@ -1188,7 +1188,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'A rare piece is marked with a star: a big odd shape made up on the spot. The more awkward its shape and connectors, the harder it hits.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
-          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. You can also tap a piece and then tap a green dot.'),
+          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
           h('li', {}, 'In a run, each player wins a new piece after a fight, and the party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
         ),
       ),
@@ -1198,6 +1198,9 @@ export function startApp(root: HTMLElement): void {
   function render(): void {
     const scroll = window.scrollY;
     const run = state.screen === 'run' ? state.run : null;
+    // On the map the party can arrange its board, so the map screen gets the real board, not a picture of it.
+    const onMap = run?.phase === 'map';
+    const mapSteps = onMap ? resolveChain(run.board, defs, rules(), NOTHING) : [];
     const screen =
       state.screen === 'setup'
         ? columns(setupScreen(), ['practice', 'how'])
@@ -1216,8 +1219,15 @@ export function startApp(root: HTMLElement): void {
                 },
                 home: toSetup,
                 newRun: startRun,
+                workbench: onMap
+                  ? {
+                      board: [boardView(run.board, NOTHING, mapSteps), benchesView(run.board)],
+                      detail: detailView(run.board, mapSteps),
+                      undo: h('button', { type: 'button', disabled: state.undo.length === 0, onclick: undo }, 'Undo'),
+                    }
+                  : undefined,
               }),
-              run.phase === 'won' || run.phase === 'lost' ? ['map-panel'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
+              run.phase === 'won' || run.phase === 'lost' ? ['map-panel'] : onMap ? ['legend', 'board-panel', 'benches'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
             )
           : columns(playScreen(), ['result', 'enemy', 'forecast', 'ticker'], true);
     root.replaceChildren(...screen);

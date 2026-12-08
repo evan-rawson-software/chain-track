@@ -259,10 +259,37 @@ describe('fights in a run', () => {
     expect([onFloor3('fixed').healthPerPlayer, onFloor3('fixed').intents[0].attack]).toEqual([105, 10]);
   });
 
-  it('lets the party arrange freely before the fight, and not at other times', () => {
+  it('lets the party arrange freely on the map, and keeps what it arranged', () => {
+    let run = createRun(content, 1, 3, 'free');
+    const uid = run.board.benches[0][0];
+    run = must(arrange(run, content, { kind: 'place', uid, x: 0, y: 1, rot: 0 }));
+    run = must(arrange(run, content, { kind: 'place', uid, x: 2, y: 2, rot: 1 }));
+    expect([run.phase, locate(run.board, uid)]).toEqual(['map', { uid, x: 2, y: 2, rot: 1 }]);
+    expect(locate(must(travel(run, content, 0)).board, uid)).toMatchObject({ x: 2, y: 2, rot: 1 });
+    expect(locate(must(arrange(run, content, { kind: 'bench', uid })).board, uid)).toBeNull();
+  });
+
+  it('does not let the party arrange at an event, in a shop or while choosing a reward', () => {
+    const op = (run: Run) => arrange(run, content, { kind: 'place', uid: run.board.benches[0][0], x: 0, y: 1, rot: 0 });
+    expect(op(must(travel(runOn(['event']), content, 0))).ok).toBe(false);
+    expect(op(must(travel(runOn(['shop']), content, 0))).ok).toBe(false);
+    expect(op(winFight(must(travel(runOn(['fight']), content, 0)))).ok).toBe(false);
+  });
+
+  it('holds fixed pieces on the map as well', () => {
+    let run = must(pickReward(winFight(must(travel(runOn(['fight', 'fight'], content, 1, 'fixed'), content, 0))), content, 0, null));
+    const [fixed] = run.locked;
+    expect(run.phase).toBe('map');
+    expect(arrange(run, content, { kind: 'bench', uid: fixed }).ok).toBe(false);
+    // A spare piece put down on the map is not fixed until a fight begins with it on the board.
+    const spare = run.board.benches[0][0];
+    run = must(arrange(run, content, { kind: 'place', uid: spare, x: 5, y: 3, rot: 0 }));
+    expect(arrange(run, content, { kind: 'bench', uid: spare }).ok).toBe(true);
+  });
+
+  it('lets the party arrange freely before the fight', () => {
     const run = createRun(content, 1, 3, 'free');
     const uid = run.board.benches[0][0];
-    expect(arrange(run, content, { kind: 'place', uid, x: 0, y: 1, rot: 0 }).ok).toBe(false);
     let there = must(travel(run, content, 0));
     there = must(arrange(there, content, { kind: 'place', uid, x: 0, y: 1, rot: 0 }));
     there = must(arrange(there, content, { kind: 'place', uid, x: 3, y: 2, rot: 1 }));

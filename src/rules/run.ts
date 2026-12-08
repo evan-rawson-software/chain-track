@@ -327,9 +327,9 @@ export function encounterEnemy(run: Run, content: Content): EnemyDef | null {
   );
 }
 
-/** Before a fight: put down, move or take off a piece, as often as the party likes. */
+/** On the map and before a fight: put down, move or take off a piece, as often as the party likes. */
 export function arrange(run: Run, content: Content, op: Adjustment): OpResult<Run> {
-  if (run.phase !== 'arrange') return fail('The party is not arranging the board now.');
+  if (run.phase !== 'arrange' && run.phase !== 'map') return fail('The party is not arranging the board now.');
   if (!run.board.pieces[op.uid]) return fail('There is no such piece.');
   if (run.locked.includes(op.uid)) {
     return fail('That piece has been through a fight on the board, so in this mode it stays where it is. A shop can free it.');

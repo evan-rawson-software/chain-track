@@ -38,6 +38,11 @@ export interface RunCtx {
   setBuyer(player: number): void;
   home(): void;
   newRun(): void;
+  /**
+   * On the map the party can arrange its board. The app supplies the board and
+   * spare pieces that can be worked on, and the detail card and Undo for the dock.
+   */
+  workbench?: { board: HTMLElement[]; detail: HTMLElement | null; undo: HTMLElement };
 }
 
 export const KIND_NAME: Record<NodeKind, string> = { fight: 'Fight', elite: 'Hard fight', event: 'Event', shop: 'Shop', rest: 'Rest', boss: 'Boss' };
@@ -53,7 +58,8 @@ const KIND_COLOR: Record<NodeKind, string> = { fight: '#ff8a3d', elite: '#f03e5a
 const INK = '#14142b';
 const KIND_ICON: Record<NodeKind, 'damage' | 'thorns' | 'shop' | 'rest' | 'boss' | null> = { fight: 'damage', elite: 'thorns', event: null, shop: 'shop', rest: 'rest', boss: 'boss' };
 
-const NOTHING: ResolvedIntent = { name: '', attack: 0, guard: 0, jammed: [], jamColumns: [], jamRows: [], cuts: [], thorns: 0, exposed: false };
+/** No enemy move: what the board does when nothing is jammed or cut. */
+export const NOTHING: ResolvedIntent = { name: '', attack: 0, guard: 0, jammed: [], jamColumns: [], jamRows: [], cuts: [], thorns: 0, exposed: false };
 
 const icon = (name: keyof typeof ICONS, cls = '') => h('span', { class: `icon ${cls}`, html: ICONS[name] });
 
@@ -196,9 +202,14 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
       h('summary', {}, 'What the places are'),
       h('ul', {}, kinds.map((kind) => h('li', {}, h('span', { class: 'legend-dot', style: `background:${KIND_COLOR[kind]}` }), h('span', {}, h('strong', {}, KIND_NAME[kind]), ` ${KIND_ABOUT[kind]}`)))),
     ),
-    boardPeek(ctx),
-    piecesPanel(ctx),
-    h('div', { class: 'dock' }, ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, 'Leave for now'))),
+    ...(ctx.workbench ? ctx.workbench.board : [boardPeek(ctx), piecesPanel(ctx)]),
+    h(
+      'div',
+      { class: 'dock' },
+      ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
+      ctx.workbench?.detail ?? null,
+      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, 'Leave for now'), ctx.workbench?.undo ?? null),
+    ),
   ];
 }
 

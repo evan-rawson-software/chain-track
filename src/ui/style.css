@@ -1285,26 +1285,36 @@ button:disabled {
   user-select: none;
 }
 
-.drag-ghost {
+.drag-ghost,
+.drag-landing {
   position: fixed;
-  z-index: 50;
+  left: 0;
+  top: 0;
   pointer-events: none;
-  opacity: 0.8;
-  filter: drop-shadow(0 6px 0 rgba(20, 20, 43, 0.35));
+  will-change: transform;
 }
 
-/* Over a cell it may go to, the piece snaps in and turns solid. */
-.drag-ghost.fits {
-  opacity: 1;
-  filter: none;
+/* The piece in hand: solid, lifted off the page, and exactly under the pointer. */
+.drag-ghost {
+  z-index: 51;
+  filter: drop-shadow(0 7px 0 rgba(20, 20, 43, 0.3));
+}
+
+/* Where it will land: a faint copy sitting on the grid. */
+.drag-landing {
+  z-index: 50;
+  opacity: 0.45;
+}
+
+.drag-landing[hidden] {
+  display: none;
 }
 
 .dragging .dragged {
   opacity: 0.35;
 }
 
-/* While a piece is carried, only its own green dots show, and the detail card is out of the way. */
-.dragging .spot:not(.drag-spot),
+/* While a piece is carried, the detail card is out of the way. */
 .dragging .detail {
   display: none;
 }

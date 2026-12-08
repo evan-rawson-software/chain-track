@@ -20,7 +20,7 @@ These two come first when other choices conflict with them.
 - A branching map of encounters, in the style of Slay the Spire.
 - Randomized rewards.
 - **The map is climbed from the bottom to the top** (2026-12-07): the start is the bottom row and the boss is at the top.
-- **Players can see the board while on the map, at a rest, in a shop and at an event** (2026-12-07). The prototype shows it under "Look at the board" on each of those screens. It can be looked at there but not rearranged; whether it should be is open.
+- **Players can see the board while on the map, at a rest, in a shop and at an event** (2026-12-07). The prototype shows it under "Look at the board" on each of those screens. On the map it can be rearranged as well (see "The board"); at a rest, in a shop and at an event it can only be looked at.
 - **A map, encounters, events and a shop, taking the three earlier games as inspiration** (asked for 2026-12-06). What was built is under "The run in the prototype"; its details are proposed.
 - **Two game modes** (2026-12-06): one where the pieces on the board cannot be moved, and one where they can. How "cannot be moved" works in detail is proposed; see "The two modes".
 
@@ -37,7 +37,10 @@ These two come first when other choices conflict with them.
 - **By the end of a run, board space should be a constraint** (2026-12-06): a party should hold more than it can place.
 - **The shapes are like jigsaw puzzle pieces** (asked for 2026-12-06, after the first 2D build looked like plain blocks with markers).
 - Pieces are arranged between fights and fire automatically.
-- **Placing pieces on the board is drag and drop** (2026-12-07). In the prototype a piece is dragged from the spare pieces to a cell, from cell to cell, or back to its owner's spare pieces. Under a finger it rides just above the fingertip and snaps onto any cell it may go to. Turning is still a button: tap the piece, then Turn. Tapping a piece and then a green dot still works as well.
+- **Placing pieces on the board is drag and drop** (2026-12-07). In the prototype a piece is dragged from the spare pieces to a cell, from cell to cell, or back to its owner's spare pieces. Turning is still a button: tap the piece, then Turn. Tapping a piece and then a cell still works as well.
+- **The piece in hand moves smoothly and a ghost of it sits on the grid** (2026-12-07, after the first version snapped the piece itself to cells and felt sticky). The ghost shows the cell the piece would land on.
+- **Nothing marks where a piece may go; the player works that out** (2026-12-07). The green circles on legal cells are gone. In the prototype the ghost appears on any cell, whether or not the piece fits there, and a drop the rules refuse says why. Whether the ghost should also stay silent about fit is Claude's reading of this, not something the designer said.
+- **Players can place pieces while on the map** (2026-12-07), not only just before a fight. In the mode where pieces stay put, a piece put down on the map can still be moved until a fight begins with it on the board.
 
 ### Combat
 - **Fights run in rounds.**
@@ -67,7 +70,7 @@ These were decided for the track on 2026-12-05. The prototype keeps them in 2D f
 
 Play it: https://evan-rawson-software.github.io/chain-track/
 
-A short run for 1 to 4 players, all played on one screen: a map of 8 floors and a boss, with fights, events, shops and rests, in either of the two modes. There is also a practice fight against any enemy with a full set of pieces. No online play yet. The first question it was built to answer still stands: is arranging the board, then repairing it round by round, fun? The run adds a second: does a collection that outgrows the board make for good choices?
+A short run for 1 to 4 players, all played on one screen: a map of 8 floors and a boss, with fights, events, shops and rests, in either of the two modes. A practice fight against any enemy with a full set of pieces still exists for testing, but the designer had it taken off the menu (2026-12-07); `?practice` in the address shows it. No online play yet. The first question it was built to answer still stands: is arranging the board, then repairing it round by round, fun? The run adds a second: does a collection that outgrows the board make for good choices?
 
 Everything below was chosen by Claude to make the prototype playable. **All of it is proposed, none of it decided.** The numbers live in `content/*.json`.
 

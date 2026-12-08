@@ -20,7 +20,8 @@ collection that outgrows the board make for good choices over a run?
 It has a short run: a map of 8 floors and a boss, with fights, events, shops and rests. Health,
 coins, pieces and the board carry on from place to place. All players are played on one screen
 (1 to 4), so sharing a board can be tried without networking. There is no online play yet. There
-is also a practice fight against any one enemy with a full set of pieces.
+is also a practice fight against any one enemy with a full set of pieces. It is not on the menu:
+add `?practice` to the address to see it. It is kept for testing.
 
 There are two modes. In one, pieces can be moved: rearrange before every fight and spend
 adjustments during it. In the other, a piece stays where it is once a fight has begun with it on
@@ -102,7 +103,8 @@ that never adjusts and one that does. The automated party is poor at arranging a
 connects about half its pieces and never builds a loop on purpose), so treat all of these as a
 rough guide.
 
-To replay or share a practice deal, add its number to the address: `?deal=17`.
+To replay a practice deal, add its number to the address: `?deal=17`. That also shows the
+practice fight on the menu.
 
 ## Development
 
