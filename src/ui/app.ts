@@ -33,7 +33,8 @@ import { KIND_NAME, runScreen, statusStrip } from './runscreens';
 import { effectText, list } from './text';
 
 /** 'run' covers the screens of a run that are not a fight: map, reward, event, shop and the end. */
-type Screen = 'setup' | 'lobby' | 'arrange' | 'fight' | 'run';
+/** 'setup' is the main menu; 'solo' and 'lobby' are the single player and multiplayer lobbies. */
+type Screen = 'setup' | 'solo' | 'lobby' | 'settings' | 'bye' | 'arrange' | 'fight' | 'run';
 
 interface State {
   screen: Screen;
@@ -235,30 +236,80 @@ export function startApp(root: HTMLElement): void {
     else setRun(run);
   }
 
+  /**
+   * Open a game or join one, from the multiplayer lobby. Whatever game this
+   * device was in before is left first: a device is in one game at a time.
+   */
   async function connect(open: () => Promise<Session>): Promise<void> {
     if (state.connecting) return;
+    if (session) {
+      session.leave();
+      session = null;
+      votes = {};
+    }
     state.connecting = true;
     state.message = null;
     saveName(state.name.trim());
     render();
+    let opened: Session | null = null;
     try {
-      session = await open();
-      votes = {};
-      // A game already under way puts the right screen up: the host has the run, and a guest is sent it. Otherwise wait in the lobby.
-      const run = session.run();
-      if (run) receive(run, []);
-      else if (!state.run) state.screen = 'lobby';
+      opened = await open();
     } catch (err) {
-      session = null;
       state.message = (err as Error).message;
     }
     state.connecting = false;
-    render();
+    if (opened && state.screen !== 'lobby') {
+      // The player went back to the menu while the game was being opened.
+      opened.leave();
+      return;
+    }
+    session = opened;
+    votes = {};
+    // A game already under way puts the right screen up: the host has the run, and a guest is sent it.
+    const run = opened?.run();
+    if (run) receive(run, []);
+    else render();
   }
 
   const createGame = () => connect(() => hostSession(content, state.name.trim(), state.mode, netEvents));
   const resumeGame = () => connect(() => hostSession(content, state.name.trim(), state.mode, netEvents, savedHost() ?? undefined));
-  const joinGame = () => connect(() => joinSession(tidyCode(state.code), state.name.trim(), netEvents));
+  /** Join the lobby with the typed code. If that fails, this device gets a lobby of its own again, and keeps the reason on screen. */
+  const joinGame = async (): Promise<void> => {
+    await connect(() => joinSession(tidyCode(state.code), state.name.trim(), netEvents));
+    if (session || state.screen !== 'lobby' || savedHost()?.run) return;
+    const why = state.message;
+    await createGame();
+    state.message = why;
+    render();
+  };
+
+  function openSolo(): void {
+    state.screen = 'solo';
+    state.message = null;
+    render();
+  }
+
+  /**
+   * Multiplayer opens a lobby straight away, with an invite code of its own.
+   * A game this device was hosting is not thrown away for that: the lobby
+   * offers to carry it on first.
+   */
+  function openMultiplayer(): void {
+    state.screen = 'lobby';
+    state.message = null;
+    render();
+    if (!savedHost()?.run) void createGame();
+  }
+
+  /** A page cannot close its own tab in most browsers. Try, and say goodbye if it is still here. */
+  function exitGame(): void {
+    window.close();
+    window.setTimeout(() => {
+      state.screen = 'bye';
+      state.message = null;
+      render();
+    }, 150);
+  }
 
   // ---- a run -------------------------------------------------------------
 
@@ -1304,51 +1355,51 @@ export function startApp(root: HTMLElement): void {
     );
   }
 
-  function lobbyScreen(): HTMLElement[] {
-    const lobby = session!.lobby();
-    const host = session!.role === 'host';
-    return [
-      h('header', { class: 'top' }, h('h1', {}, 'Play together'), h('span', { class: 'fine' }, host ? 'You are the host' : 'Waiting for the host')),
-      h(
-        'section',
-        { class: 'panel invite' },
-        h('h2', {}, 'Invite code'),
-        h('div', { class: 'code', 'aria-label': `Invite code ${lobby.code.split('').join(' ')}` }, lobby.code),
-        h('p', { class: 'fine' }, host ? `Give this code to the other players. They choose Play together on their own device and type it in. Up to ${content.run.starters.length} can play. Keep this page open: the game runs on your device.` : 'You are in. The host starts the run when everyone has joined.'),
-      ),
-      h(
-        'section',
-        { class: 'panel' },
-        h('h2', {}, `Players (${lobby.seats.length} of ${content.run.starters.length})`),
-        h(
-          'ul',
-          { class: 'seats' },
-          lobby.seats.map((s, i) =>
-            h('li', {}, h('span', { class: 'swatch', style: `background:${OWNER_COLOR[i]}` }), h('strong', {}, s.name), h('span', { class: 'fine' }, [i === 0 ? 'host' : '', i === session!.seat() ? 'you' : ''].filter(Boolean).join(', '))),
-          ),
-        ),
-      ),
-      h('section', { class: 'panel' }, h('h2', {}, 'Game'), modePick(lobby.mode, host ? (mode) => session!.setMode(mode) : null), host ? null : h('p', { class: 'fine' }, 'The host chooses.')),
-      h(
-        'div',
-        { class: 'dock' },
-        state.message ? h('div', { class: 'message', role: 'status' }, state.message) : null,
-        h(
-          'div',
-          { class: 'actions' },
-          h('button', { type: 'button', onclick: toSetup }, host ? 'Close the game' : 'Leave'),
-          host ? h('button', { type: 'button', class: 'primary', onclick: () => session!.start() }, lobby.seats.length > 1 ? `Start the run with ${lobby.seats.length} players` : 'Start the run alone') : null,
-        ),
-      ),
-    ];
+  const message = (): HTMLElement | null => (state.message ? h('div', { class: 'message', role: 'status' }, state.message) : null);
+
+  /** Choosing the mode is the same in both lobbies. `set` is null for a player who is not the host. */
+  function runSettings(current: Mode, set: ((mode: Mode) => void) | null): HTMLElement {
+    return h('section', { class: 'panel settings' }, h('h2', {}, 'Run settings'), modePick(current, set), set ? null : h('p', { class: 'fine' }, 'The host chooses.'));
   }
 
+  const pickMode = (mode: Mode): void => {
+    state.mode = mode;
+    saveSetup();
+    session?.setMode(mode);
+    render();
+  };
+
+  /** The main menu: four options and nothing else. */
   function setupScreen(): HTMLElement[] {
-    const hosted = savedHost();
-    const code = tidyCode(state.code);
     return [
-      h('header', { class: 'top' }, h('h1', {}, 'Chain game'), h('span', { class: 'fine' }, 'Prototype')),
-      state.message ? h('div', { class: 'message', role: 'status' }, state.message) : null,
+      h('header', { class: 'top title' }, h('h1', {}, 'Chain game'), h('span', { class: 'fine' }, 'Prototype')),
+      message(),
+      h(
+        'nav',
+        { class: 'menu', 'aria-label': 'Main menu' },
+        h('button', { type: 'button', class: 'primary', onclick: openSolo }, 'Single player'),
+        h('button', { type: 'button', onclick: openMultiplayer }, 'Multiplayer'),
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              state.screen = 'settings';
+              state.message = null;
+              render();
+            },
+          },
+          'Settings',
+        ),
+        h('button', { type: 'button', onclick: exitGame }, 'Exit'),
+      ),
+    ].filter((x): x is HTMLElement => x !== null);
+  }
+
+  /** The single player lobby: choose the run's settings, then start. */
+  function soloScreen(): HTMLElement[] {
+    return [
+      h('header', { class: 'top' }, h('h1', {}, 'Single player'), h('span', { class: 'fine' }, 'Lobby')),
       saved
         ? h(
             'section',
@@ -1362,116 +1413,204 @@ export function startApp(root: HTMLElement): void {
             h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: resumeRun }, 'Carry on')),
           )
         : null,
+      runSettings(state.mode, pickMode),
+      state.players > 1 ? h('p', { class: 'fine' }, `Testing: ${state.players} seats are played on this screen.`) : null,
+      saved ? h('p', { class: 'fine' }, 'Starting a new run replaces the one that is waiting.') : null,
       h(
-        'section',
-        { class: 'panel solo' },
-        h('h2', {}, 'Single player'),
+        'div',
+        { class: 'dock' },
+        message(),
         h(
-          'p',
-          { class: 'fine' },
-          `Travel a map of fights, events, shops and rests to a boss, ${content.run.map.floors + 1} floors away. Every enemy has a board of its own. Health, coins, pieces and your board carry on from place to place.`,
+          'div',
+          { class: 'actions' },
+          h('button', { type: 'button', onclick: toSetup }, 'Back'),
+          h('button', { type: 'button', class: 'primary', onclick: startRun }, saved ? 'Start a new run' : 'Start the run'),
         ),
-        modePick(state.mode, (mode) => {
-          state.mode = mode;
-          saveSetup();
-          render();
-        }),
-        state.players > 1 ? h('p', { class: 'fine' }, `Testing: ${state.players} seats are played on this screen.`) : null,
-        h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: startRun }, saved ? 'Start a new run' : 'Start a run')),
-        saved ? h('p', { class: 'fine' }, 'Starting a new run replaces the one that is waiting.') : null,
       ),
+    ].filter((x): x is HTMLElement => x !== null);
+  }
+
+  /** The multiplayer lobby: four slots, the invite code, the run's settings, and a way into someone else's lobby. */
+  function lobbyScreen(): HTMLElement[] {
+    const lobby = session?.lobby() ?? null;
+    const host = !session || session.role === 'host';
+    const slots = content.run.starters.length;
+    const hosted = savedHost();
+    const waiting = !lobby && hosted?.run ? hosted : null;
+    const code = tidyCode(state.code);
+
+    const invite = lobby
+      ? h(
+          'section',
+          { class: 'panel invite' },
+          h('h2', {}, 'Invite code'),
+          h('div', { class: 'code', 'aria-label': `Invite code ${lobby.code.split('').join(' ')}` }, lobby.code),
+          h(
+            'p',
+            { class: 'fine' },
+            host
+              ? 'Give this code to the other players. They choose Multiplayer on their own device and type it in under "Join a game". Keep this page open: the game runs on your device.'
+              : 'You are in. The host starts the run when everyone has joined.',
+          ),
+        )
+      : state.connecting
+        ? h('section', { class: 'panel invite' }, h('h2', {}, 'Invite code'), h('p', { class: 'fine', role: 'status' }, 'Connecting…'))
+        : waiting
+          ? h(
+              'section',
+              { class: 'panel resume' },
+              h('h2', {}, `Game ${waiting.lobby.code} is waiting`),
+              h('p', { class: 'fine' }, `You were hosting it: ${waiting.lobby.seats.length} player${waiting.lobby.seats.length > 1 ? 's' : ''}, ${floorOf(waiting.run!) === 0 ? 'not yet set out' : `floor ${floorOf(waiting.run!)}`}. The others join again with the same code. Opening a new lobby replaces it.`),
+              h(
+                'div',
+                { class: 'row' },
+                h('button', { type: 'button', class: 'primary', onclick: () => void resumeGame() }, 'Carry it on'),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    onclick: () => {
+                      forgetHost();
+                      void createGame();
+                    },
+                  },
+                  'New lobby',
+                ),
+              ),
+            )
+          : h(
+              'section',
+              { class: 'panel invite' },
+              h('h2', {}, 'Invite code'),
+              h('p', { class: 'fine' }, 'This lobby has no code, so nobody can join it yet.'),
+              h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => void createGame() }, 'Try again')),
+            );
+
+    const seats = lobby?.seats ?? [{ id: '', name: state.name.trim() || 'Player 1', here: true }];
+    const me = session ? session.seat() : 0;
+    return [
+      h('header', { class: 'top' }, h('h1', {}, 'Multiplayer'), h('span', { class: 'fine' }, !lobby ? 'Lobby' : host ? 'You are the host' : 'Waiting for the host')),
+      invite,
       h(
         'section',
-        { class: 'panel together' },
-        h('h2', {}, 'Play together'),
-        h('p', { class: 'fine' }, `Up to ${content.run.starters.length} players, each on their own phone or computer, on one shared board. One player creates a game and gives the others its invite code.`),
+        { class: 'panel' },
+        h('h2', {}, `Players (${seats.length} of ${slots})`),
+        h(
+          'ul',
+          { class: 'seats' },
+          Array.from({ length: slots }, (_, i) => {
+            const s = seats[i];
+            if (!s) return h('li', { class: 'open' }, h('span', { class: 'swatch' }), h('span', {}, 'Open'));
+            const tags = [i === 0 ? 'host' : '', i === me ? 'you' : '', s.here ? '' : 'not connected'].filter(Boolean).join(', ');
+            return h('li', {}, h('span', { class: 'swatch', style: `background:${OWNER_COLOR[i]}` }), h('strong', {}, s.name), h('span', { class: 'fine' }, tags));
+          }),
+        ),
         h(
           'label',
           { class: 'field' },
           h('span', {}, 'Your name'),
           h('input', {
             type: 'text',
+            class: 'name-input',
             maxlength: 16,
             autocomplete: 'nickname',
-            placeholder: 'Player',
+            placeholder: `Player ${me + 1}`,
             value: state.name,
             oninput: (e: Event) => (state.name = (e.target as HTMLInputElement).value),
+            // Told to the others when the field is left, not on every letter.
+            onchange: () => {
+              saveName(state.name.trim());
+              session?.rename(state.name);
+            },
           }),
         ),
-        hosted && hosted.run
-          ? h(
+      ),
+      runSettings(lobby?.mode ?? state.mode, host ? pickMode : null),
+      host
+        ? h(
+            'section',
+            { class: 'panel together' },
+            h('h2', {}, 'Join a game'),
+            h('p', { class: 'fine' }, 'To join someone else\'s lobby instead, type their invite code. That closes this one.'),
+            h(
               'div',
-              { class: 'row' },
-              h('button', { type: 'button', class: 'primary', disabled: state.connecting, onclick: () => void resumeGame() }, `Carry on game ${hosted.lobby.code}`),
+              { class: 'join' },
               h(
-                'button',
-                {
-                  type: 'button',
-                  onclick: () => {
-                    forgetHost();
-                    render();
+                'label',
+                { class: 'field' },
+                h('span', {}, 'Invite code'),
+                h('input', {
+                  type: 'text',
+                  class: 'code-input',
+                  maxlength: CODE_LENGTH,
+                  autocomplete: 'off',
+                  autocapitalize: 'characters',
+                  spellcheck: 'false',
+                  placeholder: 'ABCD',
+                  value: state.code,
+                  oninput: (e: Event) => {
+                    const input = e.target as HTMLInputElement;
+                    state.code = input.value = tidyCode(input.value);
+                    const join = root.querySelector<HTMLButtonElement>('#join');
+                    if (join) join.disabled = state.code.length < CODE_LENGTH || state.connecting;
                   },
-                },
-                'Forget it',
+                  onkeydown: (e: Event) => {
+                    if ((e as KeyboardEvent).key === 'Enter' && tidyCode(state.code).length === CODE_LENGTH) void joinGame();
+                  },
+                }),
               ),
-            )
-          : null,
-        h('div', { class: 'row' }, h('button', { type: 'button', class: hosted?.run ? '' : 'primary', disabled: state.connecting, onclick: () => void createGame() }, 'Create a game')),
+              h('button', { type: 'button', id: 'join', disabled: code.length < CODE_LENGTH || state.connecting, onclick: () => void joinGame() }, 'Join'),
+            ),
+          )
+        : null,
+      h(
+        'div',
+        { class: 'dock' },
+        message(),
         h(
           'div',
-          { class: 'join' },
-          h(
-            'label',
-            { class: 'field' },
-            h('span', {}, 'Invite code'),
-            h('input', {
-              type: 'text',
-              class: 'code-input',
-              maxlength: CODE_LENGTH,
-              autocomplete: 'off',
-              autocapitalize: 'characters',
-              spellcheck: 'false',
-              placeholder: 'ABCD',
-              value: state.code,
-              oninput: (e: Event) => {
-                const input = e.target as HTMLInputElement;
-                state.code = input.value = tidyCode(input.value);
-                const join = root.querySelector<HTMLButtonElement>('#join');
-                if (join) join.disabled = state.code.length < CODE_LENGTH || state.connecting;
-              },
-              onkeydown: (e: Event) => {
-                if ((e as KeyboardEvent).key === 'Enter' && tidyCode(state.code).length === CODE_LENGTH) void joinGame();
-              },
-            }),
-          ),
-          h('button', { type: 'button', id: 'join', disabled: code.length < CODE_LENGTH || state.connecting, onclick: () => void joinGame() }, 'Join'),
-        ),
-        state.connecting ? h('p', { class: 'fine', role: 'status' }, 'Connecting…') : null,
-      ),
-      h(
-        'details',
-        { class: 'panel how' },
-        h('summary', {}, 'How it works'),
-        h(
-          'ol',
-          {},
-          h('li', {}, 'The party shares one board. Every player has their own shaped pieces and can put them anywhere on it.'),
-          h('li', {}, 'Pieces fit like jigsaw pieces. A tab fits a socket of the same shape: pointed, round or square. A tab cannot press against a flat edge, another tab or the edge of the board.'),
-          h('li', {}, 'A spark enters at the gold arrow, into a piece\'s socket, and travels out of its tabs into the pieces they fit. Each piece fires when the spark reaches it. A piece the spark never reaches does nothing.'),
-          h('li', {}, 'Many pieces have two or three tabs, which split the spark into branches. Some have no tabs: they end a branch and hit harder for it. Some big pieces have two sockets and fire once for each one the spark enters: feed both from two branches, or bring the spark back round in a loop. Each socket takes the spark once a round, so nothing fires without end.'),
-          h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger: 20% a point at first, then less for each extra point. So a long path through everyone\'s pieces is worth more than several short ones.'),
-          h('li', {}, 'A rare piece is marked with a star: a big odd shape made up on the spot. The more awkward its shape and connectors, the harder it hits.'),
-          h('li', {}, 'The enemy has a board too, built from its own set of pieces, and a spark runs through it the same way. You can see its board before every round. It adds or moves a piece each round.'),
-          h('li', {}, 'In a round both sparks run at once: your first piece fires, then the enemy\'s first, then your second, and so on. Everything a piece does happens the moment it fires. So block only stops the hits that come after it: block that fires late in your path does nothing about the hits that have already landed.'),
-          h('li', {}, 'Every enemy has at least one piece that only it has. These jam or cut the other side\'s board, or raise thorns. A jam or a cut lands in the columns or rows where the piece stands on its own board, and lasts for the rest of the round. A jammed piece does not fire and passes the spark on with no Charge; a link that crosses a cut carries no Charge.'),
-          h('li', {}, 'Win a fight and each player may take one piece from the set that enemy builds from, including the pieces only it has. On your board they do the same to the enemy.'),
-          h('li', {}, 'Before the sparks run, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
-          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. With a mouse, rest the pointer on a piece to see what it does, right-click while dragging to turn the piece, and right-click a piece on the board to take it off. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
-          h('li', {}, 'The party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
-          h('li', {}, 'Playing together, each player moves only their own pieces. The steps that move the whole party on, such as where to go, starting a fight and playing a round, happen once every player has asked for the same one.'),
+          { class: 'actions' },
+          h('button', { type: 'button', onclick: toSetup }, host ? 'Back' : 'Leave'),
+          host
+            ? h('button', { type: 'button', class: 'primary', disabled: !lobby, onclick: () => session?.start() }, seats.length > 1 ? `Start the run with ${seats.length} players` : 'Start the run')
+            : null,
         ),
       ),
     ].filter((x): x is HTMLElement => x !== null);
+  }
+
+  /** Settings, in the three sections the owner asked for. Only the first has anything in it yet. */
+  function settingsScreen(): HTMLElement[] {
+    const speed = (value: 1 | 2, name: string) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: state.speed === value ? 'on' : '',
+          'aria-pressed': String(state.speed === value),
+          onclick: () => {
+            state.speed = value;
+            saveSetup();
+            render();
+          },
+        },
+        name,
+      );
+    return [
+      h('header', { class: 'top' }, h('h1', {}, 'Settings'), h('span', { class: 'fine' }, 'Prototype')),
+      h('section', { class: 'panel settings' }, h('h2', {}, 'Gameplay'), h('p', { class: 'fine' }, 'How fast a round plays back.'), h('div', { class: 'row pick' }, speed(1, 'Normal'), speed(2, 'Fast'))),
+      h('section', { class: 'panel settings' }, h('h2', {}, 'Audio'), h('p', { class: 'fine' }, 'The game has no sound yet. Volume settings will go here.')),
+      h('section', { class: 'panel settings' }, h('h2', {}, 'Video'), h('p', { class: 'fine' }, 'Nothing to set yet. Display settings will go here.')),
+      h('div', { class: 'dock' }, h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', onclick: toSetup }, 'Back'))),
+    ];
+  }
+
+  function byeScreen(): HTMLElement[] {
+    return [
+      h('header', { class: 'top title' }, h('h1', {}, 'Thanks for playing'), h('span', { class: 'fine' }, 'Prototype')),
+      h('section', { class: 'panel' }, h('p', {}, 'You can close this tab now. A single player run is kept for next time.')),
+      h('nav', { class: 'menu' }, h('button', { type: 'button', onclick: toSetup }, 'Back to the menu')),
+    ];
   }
 
   function render(): void {
@@ -1487,9 +1626,15 @@ export function startApp(root: HTMLElement): void {
     const focus = active ? { selector: active.className ? `input.${active.className}` : 'input[type="text"]', at: active.selectionStart } : null;
     const screen =
       state.screen === 'setup'
-        ? columns(setupScreen(), ['how'])
-        : state.screen === 'lobby' && session
-          ? lobbyScreen()
+        ? setupScreen()
+        : state.screen === 'solo'
+          ? soloScreen()
+          : state.screen === 'lobby'
+            ? lobbyScreen()
+            : state.screen === 'settings'
+              ? settingsScreen()
+              : state.screen === 'bye'
+                ? byeScreen()
           : run
             ? columns(
                 [

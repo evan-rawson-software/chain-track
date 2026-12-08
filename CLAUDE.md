@@ -48,6 +48,9 @@ look at the changed screens at phone width, before pushing.
 - **No numbers on pieces, except the firing order.** The owner found them too small to read. A
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
   the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `app.ts`).
+- **The main menu is four options and nothing else:** Single player, Multiplayer, Settings, Exit.
+  Run settings are chosen in the lobby each of the first two opens. The owner had the "How it
+  works" text removed as a wall of text: do not add long explanations to the menu.
 - **Phone first, and wide screens too.** The owner plays on a phone: check screens at about 390px
   wide. From 900px the screens have two columns (`columns()` in `src/ui/dom.ts` sorts a screen's
   parts into them, and the last section of `style.css` lays them out), so check about 1280px too.

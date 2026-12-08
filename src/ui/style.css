@@ -949,6 +949,67 @@ button:disabled {
   color: #b9f0e6;
 }
 
+/* ---- the main menu ---- */
+
+.top.title {
+  margin-top: 8vh;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.top.title h1 {
+  font-size: 44px;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 340px;
+  margin: 24px auto 0;
+}
+
+.menu button {
+  min-height: 64px;
+  background: var(--card);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 34px;
+  box-shadow: 0 5px 0 var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.menu button.primary {
+  background: var(--mint);
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* A choice between two: the one in force is yellow. */
+.row.pick button.on {
+  background: var(--yellow);
+}
+
+.seats li.open {
+  color: var(--dim);
+}
+
+.seats li.open .swatch {
+  background: transparent;
+  border-style: dashed;
+}
+
+.seats + .field {
+  margin-top: 12px;
+}
+
 /* ---- playing together ---- */
 
 .seat-strip {

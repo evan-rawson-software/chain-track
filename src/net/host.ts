@@ -78,6 +78,13 @@ export class HostCore {
     } else this.lobby.seats.splice(seat, 1);
   }
 
+  /** A player changes what they are called. An empty name is ignored. */
+  rename(id: string, name: string): void {
+    const seat = this.seatOf(id);
+    const tidy = name.trim().slice(0, 16);
+    if (seat >= 0 && tidy) this.lobby.seats[seat] = { ...this.lobby.seats[seat], name: tidy };
+  }
+
   setMode(mode: Mode): void {
     if (!this.lobby.started) this.lobby.mode = mode;
   }

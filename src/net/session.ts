@@ -30,6 +30,8 @@ export interface Session {
   /** The run, when the host has carried on a game that was under way. A guest is sent the run instead. */
   run(): Run | null;
   act(action: Action): void;
+  /** Change what this device's player is called. */
+  rename(name: string): void;
   /** Host only. */
   setMode(mode: Mode): void;
   start(): void;
@@ -154,6 +156,10 @@ export async function hostSession(content: Content, name: string, mode: Mode, ev
     lobby: () => made.lobby,
     run: () => made.run,
     act: (action) => outcome(0, action, null),
+    rename: (next) => {
+      made.rename(made.lobby.seats[0].id, next);
+      tellLobby();
+    },
     setMode: (next) => {
       made.setMode(next);
       tellLobby();
@@ -198,10 +204,14 @@ export async function joinSession(code: string, name: string, events: SessionEve
         else if (msg.t === 'refused') events.refused(msg.reason);
         else if (msg.t === 'bye') {
           left = true;
-          // Turned away at the door: nothing to come back to. Closed by the host later: keep the seat, in case the host carries on.
-          if (!lobby) forgetGuest();
           link?.close();
-          reject(new Error(msg.reason));
+          if (!lobby) {
+            // Turned away at the door: there is nothing to come back to, and the game was never joined, so it has not ended.
+            forgetGuest();
+            reject(new Error(msg.reason));
+            return;
+          }
+          // Closed by the host later: keep the seat, in case the host carries the game on.
           events.ended(msg.reason);
         }
       },
@@ -222,6 +232,8 @@ export async function joinSession(code: string, name: string, events: SessionEve
     lobby: () => lobby!,
     run: () => null,
     act: (action) => link!.send({ t: 'act', action }),
+    // Saying hello again under the same number keeps the seat and takes the new name.
+    rename: (next) => link!.send({ t: 'hello', id, name: next.slice(0, 16) }),
     setMode: () => undefined,
     start: () => undefined,
     leave: () => {

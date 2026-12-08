@@ -94,10 +94,14 @@ number to the address: `?run=77`.
 
 ## Playing together
 
-One player chooses Create a game and gets a four-letter invite code. The others choose Play
-together on their own device and type it in. Each player moves only their own pieces. Steps that
-move the whole party on (where to go, starting a fight, playing a round, an event choice, leaving)
-happen once every connected player has asked for the same one.
+The main menu has four options: Single player, Multiplayer, Settings and Exit. Single player and
+Multiplayer each open a lobby where the run's settings are chosen.
+
+A multiplayer lobby has four slots and a four-letter invite code. To play in someone else's lobby,
+a player chooses Multiplayer on their own device and types that lobby's code under "Join a game".
+Each player moves only their own pieces. Steps that move the whole party on (where to go, starting
+a fight, playing a round, an event choice, leaving) happen once every connected player has asked
+for the same one.
 
 The host's device runs the rules and sends the result to the others. There is no server: devices
 connect to each other directly (WebRTC) and find each other through

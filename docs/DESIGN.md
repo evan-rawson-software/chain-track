@@ -80,6 +80,11 @@ These were decided for the track on 2026-12-05. The prototype keeps them in 2D f
 - **A TypeScript web app on GitHub Pages**, with the rules kept separate from the screens. It can be played on a phone, and the rules can carry over if the game moves to Godot.
 - **Repository**: https://github.com/evan-rawson-software/chain-track
 - **Prototype changes go straight to `main` and deploy**, without asking first.
+- **The main menu has four options: Single player, Multiplayer, Settings, Exit** (2026-12-08).
+- **No "How it works" section** (2026-12-08): the designer had it removed as a wall of text nobody will read. Nothing replaces it; what a piece does is on the piece, when it is tapped or pointed at.
+- **Single player and Multiplayer each open a lobby where the run's settings are chosen**, such as whether pieces can move or stay put (2026-12-08).
+- **Multiplayer lobbies have 4 slots** (2026-12-08).
+- **Settings has three sections: gameplay, audio and video** (2026-12-08). They can be placeholders for now.
 - **There is a single player version** (asked for 2026-12-07).
 - **Multiplayer has a lobby that players join with an invite code** (asked for 2026-12-07). How the prototype does both is under "Playing alone and together in the prototype"; all of that detail is proposed.
 
@@ -158,13 +163,15 @@ The designer asked for more pieces and more variety of mechanics. These 32 piece
 
 The designer asked for a single player version and for a multiplayer lobby joined by invite code. How they work is **proposed**.
 
-- **Single player** is the first thing on the home screen: one player, one seat, a board of 8 by 5. The run is saved in the browser after every step.
-- **Play together:** one player creates a game and is shown a four-letter invite code. Up to three others choose Play together on their own device, type the code and join. The host sees who has joined, chooses the mode and starts the run.
+- **Single player** opens a lobby with the run's settings and a Start button: one player, one seat, a board of 8 by 5. The run is saved in the browser after every step, and a run that is waiting is offered there to carry on.
+- **Multiplayer** opens a lobby straight away, with a four-letter invite code of its own, four slots, a field for the player's name and the run's settings. To play in someone else's lobby instead, a player types that lobby's code under "Join a game", which closes their own. The host sees who has joined, chooses the settings and starts the run; the others see the settings but cannot change them. Opening a lobby for everyone who chooses Multiplayer, with joining inside it, is Claude's reading of "Multiplayer opens a lobby"; a screen that asks "create or join" first would be the other way to do it.
 - **One device each.** A player moves, turns, sells and frees only their own pieces, chooses only their own reward and buys only for themselves. The purse and the health bar are shared, so any player can spend the party's coins on their own piece or on healing.
 - **Steps that move the whole party on wait for everyone:** choosing where to go, starting a fight, playing a round, an event choice, and leaving a shop or an event. A player asks by pressing the button, and it happens once every connected player has asked for the same thing. Everyone sees who has asked and who is still to agree. Pressing again takes the request back. Any other change to the run clears the requests, so nobody starts a round on a board that has just changed.
 - **The host's device runs the rules.** Everything a player does is sent to the host as a small piece of data (an action); the host applies it with the same rules as a single player run and sends the new run to everyone. Pass the Spark worked this way too.
 - **No server of our own.** The page is static, so devices connect to each other directly (WebRTC). They find each other through PeerJS's free public service, using the invite code. No account is needed. If that service is down, new players cannot join; players already connected are not affected. This is the part most likely to need replacing: it has been tested with two browsers on one machine and a local copy of that service, not yet across the internet or on mobile data.
-- **Dropping out and coming back.** If a player's connection drops, their seat is kept and the others are not held up waiting for them. They rejoin with the same code and get their seat back. The host can leave and carry the game on later from the home screen under the same code; the others then join again. Nobody new can join once a run has started.
+- **Dropping out and coming back.** If a player's connection drops, their seat is kept and the others are not held up waiting for them. They rejoin with the same code and get their seat back. The host can leave and carry the game on later under the same code, from the multiplayer lobby, which offers it before opening a new one; the others then join again. Nobody new can join once a run has started.
+- **Settings:** Gameplay holds the one setting the prototype has, how fast a round plays back. Audio and Video say that there is nothing to set yet.
+- **Exit:** a web page cannot close its own tab in most browsers. Exit tries, and if the page is still there it says goodbye and that the tab can be closed. Installed as an app, it would close.
 - **Not done:** passing the host's role to another player, a way to see where another player is pointing, chat, and anything to stop a player spending the shared purse against the others' wishes.
 - **For testing**, `?seats=3` in the address plays that many seats on one screen, as the whole prototype did until now, and `?net=local` connects pages in one browser without the network.
 

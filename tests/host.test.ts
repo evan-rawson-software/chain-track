@@ -84,6 +84,17 @@ describe('the lobby', () => {
     expect(again.join('g1', 'Guest 1')).toEqual({ ok: true, seat: 1 });
   });
 
+  it('lets a player change their name, and ignores an empty one', () => {
+    const core = game(1);
+    core.rename('g1', '  Bobbie  ');
+    core.rename('host', '');
+    core.rename('nobody', 'Ghost');
+    expect(core.lobby.seats.map((seat) => seat.name)).toEqual(['Ann', 'Bobbie']);
+    // Joining again under the same number keeps the seat and takes the new name.
+    expect(core.join('g1', 'Bo')).toEqual({ ok: true, seat: 1 });
+    expect(core.lobby.seats[1].name).toBe('Bo');
+  });
+
   it('tidies a typed code', () => {
     expect(tidyCode(' kx-rp ')).toBe('KXRP');
     expect(tidyCode('k0xi1rpzz')).toBe('KXRP');
