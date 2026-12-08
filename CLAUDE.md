@@ -121,8 +121,9 @@ connectors and shape.
 on the spark's path. `contentProblems()` checks that every enemy can lay out a board and keep
 changing it for every party size, so a change to a pool can fail the content test. The enemy's
 pieces are a percent as strong as written (`Fight.foePercent`), set by tier, floor, mode and party
-size in `run.ts`. Fight rewards (`fightOffers`) are one of the beaten enemy's own pieces, one of
-the player's class, and a generic piece from the enemy's set.
+size in `run.ts`. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
+beaten enemy's pool (its own pieces and the ones it builds from; its rare piece when it had one),
+one from the pool of the player's class, and one generic piece.
 
 ## Playing together
 

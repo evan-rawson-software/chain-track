@@ -1436,7 +1436,7 @@ export function startApp(root: HTMLElement): void {
           },
         },
         h('summary', {}, `${chosen.pool.length} pieces only a ${chosen.name} is offered`),
-        h('p', { class: 'fine' }, 'After a fight you are offered one of these, as well as the enemy\'s pieces and the pieces everyone is offered.'),
+        h('p', { class: 'fine' }, 'After a fight you are offered one of these, one piece from the enemy\'s pool and one piece everyone is offered.'),
         h('div', { class: 'kit' }, chosen.pool.map((id) => kitPiece(id, own))),
         kitDetail(chosen.pool.filter((id) => !chosen.starters.includes(id))),
       ),

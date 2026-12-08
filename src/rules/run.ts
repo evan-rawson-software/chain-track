@@ -310,33 +310,32 @@ function makeOffers(d: Run, content: Content, weights: Record<string, number>): 
 }
 
 /**
- * What each player may choose from after beating an enemy: first one of the
- * pieces only that enemy has, then a piece of the player's own class, then
- * generic pieces from the set the enemy builds from. If the enemy had a rare
- * piece, it takes the last place. No player is offered another class's pieces.
+ * What each player may choose from after beating an enemy (the owner's rule):
+ * one piece from the enemy's pool, one from the pool of the player's class,
+ * and one generic piece, in that order. The enemy's pool is the pieces only it
+ * has and the ordinary ones it builds from. A rare piece made for the fight
+ * is part of that pool too, and when there is one it is the piece offered
+ * from it. No player is offered another class's piece, even from the enemy's
+ * pool. If the run asks for more offers than three, the rest are generic.
  */
 function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | null, weights: Record<string, number>): (string[] | null)[] {
   const generic = genericPieces(content);
-  const fromEnemy = generic.filter((p) => enemy.pool.includes(p.id));
   const offers: (string[] | null)[] = [];
   for (let player = 0; player < d.players; player++) {
     const rng = rngOf(d);
-    const limit = content.run.rewards.offers - (rare ? 1 : 0);
     const list: string[] = [];
     // The sizes that suit the floor come first; if there is none of those, any size will do.
     const one = (from: PieceDef[]) => randomPiece(rng, from, weights, list) ?? randomPiece(rng, from, ANY_SIZE, list);
-    if (enemy.unique.length > 0 && list.length < limit) list.push(enemy.unique[rng.int(enemy.unique.length)].id);
-    if (list.length < limit) {
-      const own = one(ownPieces(d, content, player));
-      if (own) list.push(own);
-    }
-    while (list.length < limit) {
-      // An enemy with too few generic pieces in its set is made up from the rest of them.
-      const pick = one(fromEnemy) ?? one(generic);
+    const theirs = [...enemy.unique, ...content.pieces.filter((p) => enemy.pool.includes(p.id) && mayTake(d, content, p.id, player))];
+    const fromEnemy = rare ?? one(theirs);
+    if (fromEnemy) list.push(fromEnemy);
+    const own = one(ownPieces(d, content, player));
+    if (own) list.push(own);
+    do {
+      const pick = one(generic);
       if (!pick) break;
       list.push(pick);
-    }
-    if (rare) list.push(rare);
+    } while (list.length < content.run.rewards.offers);
     offers.push(list.length > 0 ? list : null);
   }
   return offers;

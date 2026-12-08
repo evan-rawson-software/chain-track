@@ -346,31 +346,45 @@ describe('fights in a run', () => {
     for (const list of run.offers!) expect(new Set(list).size).toBe(3);
   });
 
-  it('offers each player one of the beaten enemy\'s own pieces, then one of their class, then a generic piece the enemy builds from', () => {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+  it('offers each player one piece from the beaten enemy\'s pool, then one from their class\'s pool, then one generic piece', () => {
+    const fromEnemy = new Set<string>();
+    const generic = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
       let run: Run = { ...createRun(content, 2, seed, 'free'), map: line('fight') };
       run = winFight(must(travel(run, content, 0)));
       run.offers!.forEach((list, player) => {
         expect(list!.length).toBe(3);
-        expect(list![0]).toBe('own-weak');
+        expect(new Set(list).size).toBe(3);
+        // The enemy's pool: the piece only it has, and the ordinary ones it builds from.
+        expect(['own-weak', 'ee', 'blk', 'bar', 'bend']).toContain(list![0]);
         expect(classes[player].pool).toContain(list![1]);
-        expect(['ee', 'blk', 'bar', 'bend']).toContain(list![2]);
+        expect(classes.some((c) => c.pool.includes(list![2]))).toBe(false);
+        expect(content.pieces.map((p) => p.id)).toContain(list![2]);
+        fromEnemy.add(list![0]);
+        generic.add(list![2]);
       });
     }
+    // Over many fights the enemy's own piece and its ordinary ones both turn up, and the generic piece need not be one of the enemy's.
+    expect(fromEnemy.has('own-weak')).toBe(true);
+    expect(fromEnemy.size).toBeGreaterThan(1);
+    expect([...generic].some((def) => !['ee', 'blk', 'bar', 'bend'].includes(def))).toBe(true);
   });
 
-  it('offers the same class\'s pieces to two players of one class, and never another class\'s', () => {
-    // The enemy builds from pieces of both classes as well: those are not offered as its own.
-    const c = contentWith([], [{ ...foe('weak', 'normal', 1, 1), pool: ['ee', 'fork', 'ell', 'heal', 'weak'] }, foe('boss', 'boss', 1, 1)]);
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+  it('never offers a player another class\'s piece, even when the enemy builds from it', () => {
+    // The enemy builds from pieces of both classes. A player may be offered their own class's from its pool, never the other's.
+    const c = contentWith([], [{ ...foe('weak', 'normal', 1, 1), pool: ['fork', 'ell', 'heal', 'weak'] }, foe('boss', 'boss', 1, 1)]);
+    const first = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
       let run: Run = { ...createRun(c, 2, seed, 'free', ['a', 'a']), map: line('fight') };
       run = winFight(must(travel(run, c, 0)), c);
       for (const list of run.offers!) {
+        expect(['own-weak', 'fork', 'ell']).toContain(list![0]);
         expect(['fork', 'ell']).toContain(list![1]);
-        expect(list![2]).toBe('ee');
         for (const def of list!) expect(['heal', 'weak']).not.toContain(def);
+        first.add(list![0]);
       }
     }
+    expect([...first].sort()).toEqual(['ell', 'fork', 'own-weak']);
   });
 
   it('still fills the offers when the enemy has no piece of the sizes that suit the floor', () => {
@@ -398,9 +412,12 @@ describe('fights in a run', () => {
     expect(runDefs(run, content)[run.encounter!.rare!].rare).toBe(true);
     expect(must(beginFight(run, content)).fight!.foePool).toContain(run.encounter!.rare);
     run = winFight(run);
-    const rare = run.offers![0]![2];
+    // The rare piece is in the enemy's pool for this fight, so it is the piece offered from that pool.
+    const [rare, own, generic] = run.offers![0]!;
     expect(runDefs(run, content)[rare].rare).toBe(true);
-    expect(runDefs(must(pickReward(run, content, 0, 2)), content)[rare].rare).toBe(true);
+    expect(classes[0].pool).toContain(own);
+    expect(classes.some((c) => c.pool.includes(generic))).toBe(false);
+    expect(runDefs(must(pickReward(run, content, 0, 0)), content)[rare].rare).toBe(true);
     expect(must(pickReward(run, content, 0, null)).generated).toEqual({});
   });
 

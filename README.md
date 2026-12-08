@@ -64,8 +64,9 @@ the board, and the party can only add spare pieces.
   staggering its next piece so it does not fire; clearing jams and cuts from your own board;
   big hits with a backlash on your own side; damage equal to your block; pieces that grow each
   round, or with each piece touching them; and anchored pieces that cannot be jammed or staggered.
-- **Rewards.** After a win each player may take one of three pieces from the beaten enemy's set,
-  one of them a piece only it has. On the party's board such a piece does the same to the enemy.
+- **Rewards.** After a win each player may take one of three pieces: one from the beaten enemy's
+  pool, which may be a piece only it has, one of their class, and one generic piece. An enemy's
+  own piece does the same to the enemy from the party's board.
 - **Adjustments.** Before the spark runs, each player may make 2 changes: put a spare piece
   down, move and turn one of their own pieces, or take one off the board.
 - **Health** is one shared pool. Block lasts for the round.
@@ -79,8 +80,8 @@ the board, and the party can only add spare pieces.
   pool of pieces only its players are offered. The other pieces are generic: everyone is offered
   them. The party starts with 15 coins a player.
 - **Fights.** Enemies are scaled by floor: more health, stronger and bigger pieces. A win pays
-  coins and a choice of three pieces each: one of the enemy's own, one of your class, and a
-  generic one from the enemy's set. A hard enemy always has a rare piece to win.
+  coins and a choice of three pieces each: one from the enemy's pool, one of your class, and a
+  generic one. A hard enemy always has a rare piece to win; it is the piece from its pool.
 - **Events.** Ten, each with two or three choices, written as data in `content/events.json`. The
   description of each choice is made from its effects. A rest is an event: heal, or train.
 - **Shops.** Five pieces (generic, or of a class in the party and sold only to that class) and a
@@ -139,9 +140,9 @@ offered), `run.json` (the map, enemy scaling, rewards, shop prices, the two mode
 | 3 players | 60% | not measured |
 | 4 players | 72% | 50% |
 
-That table is from before classes. With classes, one player with pieces free to move wins 30% as
-a Stoker, 44% as a Keeper, 29% as a Skirmisher and 56% as a Weaver, and a party of one of each
-wins 80%. The classes are not balanced against each other yet.
+That table is from before classes. With classes, one player with pieces free to move wins 31% as
+a Stoker, 49% as a Keeper, 29% as a Skirmisher and 61% as a Weaver, and a party of one of each
+wins 63% of 40 runs. The classes are not balanced against each other yet.
 
 Ordinary fights last 3 to 5 rounds, hard fights 6 to 8, the boss 4 to 8. Nothing was retuned
 after the boards grew a row and 32 pieces were added. These numbers were set
