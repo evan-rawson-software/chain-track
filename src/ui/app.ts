@@ -58,7 +58,6 @@ interface State {
   selected: string | null;
   /** How the selected piece is turned, before it is put down. */
   rot: Rot;
-  undo: (Board | Fight | Run)[];
   message: string | null;
   playing: boolean;
   skip: boolean;
@@ -123,7 +122,6 @@ export function startApp(root: HTMLElement): void {
     fight: null,
     selected: null,
     rot: 0,
-    undo: [],
     message: null,
     playing: false,
     skip: false,
@@ -175,7 +173,6 @@ export function startApp(root: HTMLElement): void {
     saved = null;
     const moved = before !== `${run.phase}:${run.path.length}`;
     if (moved) {
-      state.undo = [];
       state.lastRound = [];
     }
     render();
@@ -243,7 +240,6 @@ export function startApp(root: HTMLElement): void {
     state.fight = null;
     state.screen = 'arrange';
     state.selected = null;
-    state.undo = [];
     state.lastRound = [];
     state.message = null;
     saveSetup();
@@ -261,7 +257,6 @@ export function startApp(root: HTMLElement): void {
         render();
         return;
       }
-      state.undo.push(run);
       state.message = null;
       setRun(done.value);
       return;
@@ -276,27 +271,10 @@ export function startApp(root: HTMLElement): void {
       return;
     }
     if (state.screen === 'fight') {
-      state.undo.push(state.fight!);
       state.fight = result.value as Fight;
     } else {
-      state.undo.push(state.board!);
       state.board = result.value as Board;
     }
-    state.message = null;
-    state.selected = null;
-    render();
-  }
-
-  function undo(): void {
-    const previous = state.undo.pop();
-    if (!previous || state.playing) return;
-    if (state.run) {
-      state.message = null;
-      setRun(previous as Run);
-      return;
-    }
-    if (state.screen === 'fight') state.fight = previous as Fight;
-    else state.board = previous as Board;
     state.message = null;
     state.selected = null;
     render();
@@ -662,7 +640,6 @@ export function startApp(root: HTMLElement): void {
     state.fight = startFight(state.board!, enemy(), rules(), { fixed: state.mode === 'fixed' });
     state.screen = 'fight';
     state.selected = null;
-    state.undo = [];
     state.lastRound = [];
     state.message = null;
     window.scrollTo(0, 0);
@@ -786,7 +763,6 @@ export function startApp(root: HTMLElement): void {
     state.lastRound = events.map((ev) => describe(ev, fight.board));
     state.fight = next;
     state.playing = false;
-    state.undo = [];
     if (after) setRun(after.run);
     else render();
   }
@@ -1104,7 +1080,6 @@ export function startApp(root: HTMLElement): void {
               state.board = f.board;
               state.fight = null;
               state.screen = 'arrange';
-              state.undo = [];
               state.lastRound = [];
               render();
             },
@@ -1135,7 +1110,6 @@ export function startApp(root: HTMLElement): void {
         ? over
           ? []
           : [
-              h('button', { type: 'button', disabled: state.undo.length === 0, onclick: undo }, 'Undo'),
               h(
                 'button',
                 {
@@ -1154,12 +1128,10 @@ export function startApp(root: HTMLElement): void {
         : run
           ? [
               h('button', { type: 'button', onclick: toSetup }, 'Leave for now'),
-              h('button', { type: 'button', disabled: state.undo.length === 0, onclick: undo }, 'Undo'),
               h('button', { type: 'button', class: 'primary', disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
             ]
           : [
               h('button', { type: 'button', onclick: toSetup }, 'Back'),
-              h('button', { type: 'button', disabled: state.undo.length === 0, onclick: undo }, 'Undo'),
               h('button', { type: 'button', onclick: () => deal() }, 'New deal'),
               h('button', { type: 'button', class: 'primary', disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
             ];
@@ -1362,7 +1334,6 @@ export function startApp(root: HTMLElement): void {
                   ? {
                       board: [boardView(run.board, NOTHING, mapSteps), benchesView(run.board)],
                       detail: detailView(run.board, mapSteps),
-                      undo: h('button', { type: 'button', disabled: state.undo.length === 0, onclick: undo }, 'Undo'),
                     }
                   : undefined,
               }),

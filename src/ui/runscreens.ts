@@ -40,9 +40,9 @@ export interface RunCtx {
   newRun(): void;
   /**
    * On the map the party can arrange its board. The app supplies the board and
-   * spare pieces that can be worked on, and the detail card and Undo for the dock.
+   * spare pieces that can be worked on, and the detail card for the dock.
    */
-  workbench?: { board: HTMLElement[]; detail: HTMLElement | null; undo: HTMLElement };
+  workbench?: { board: HTMLElement[]; detail: HTMLElement | null };
 }
 
 export const KIND_NAME: Record<NodeKind, string> = { fight: 'Fight', elite: 'Hard fight', event: 'Event', shop: 'Shop', rest: 'Rest', boss: 'Boss' };
@@ -208,7 +208,7 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
       { class: 'dock' },
       ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
       ctx.workbench?.detail ?? null,
-      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, 'Leave for now'), ctx.workbench?.undo ?? null),
+      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, 'Leave for now')),
     ),
   ];
 }
