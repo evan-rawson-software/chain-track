@@ -198,8 +198,16 @@ export function startApp(root: HTMLElement): void {
   let askedRun = Number(new URLSearchParams(window.location.search).get('run'));
 
   function startRun(): void {
-    const seed = Number.isInteger(askedRun) && askedRun > 0 ? askedRun : newSeed();
+    const asked = Number.isInteger(askedRun) && askedRun > 0;
+    const seed = asked ? askedRun : newSeed();
     askedRun = 0;
+    if (asked) {
+      // Use the number once and take it out of the address. Left there, every later "new run" after
+      // a reload would be this same run again, which looks as if the old run had been loaded.
+      const url = new URL(window.location.href);
+      url.searchParams.delete('run');
+      window.history.replaceState(null, '', url);
+    }
     state.run = null;
     state.message = null;
     saveSetup();
@@ -871,7 +879,7 @@ export function startApp(root: HTMLElement): void {
         ? h(
             'section',
             { class: 'panel resume' },
-            h('h2', {}, 'A run is waiting'),
+            h('div', { class: 'chain-head' }, h('h2', {}, 'A run is waiting'), h('span', { class: 'fine' }, `Run ${saved.seed}`)),
             h(
               'p',
               { class: 'fine' },
