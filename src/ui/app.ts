@@ -521,6 +521,11 @@ export function startApp(root: HTMLElement): void {
     if (was) render();
   }
 
+  // Right-clicking a piece takes it off the board, but only with a mouse: on a phone a long press
+  // also asks for the browser's menu, and that must not remove a piece.
+  let lastPointer = 'mouse';
+  window.addEventListener('pointerdown', (e) => (lastPointer = e.pointerType), true);
+
   // The right button turns a piece in hand, so it must not also open the browser's menu.
   window.addEventListener(
     'contextmenu',
@@ -787,6 +792,14 @@ export function startApp(root: HTMLElement): void {
       onpointerdown: (e: Event) => {
         const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
         if (uid) watchForDrag(e as PointerEvent, uid);
+      },
+      oncontextmenu: (e: Event) => {
+        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
+        if (!uid) return;
+        e.preventDefault();
+        // While a piece is in hand the right button turns it instead.
+        if (drag || Date.now() - dragEndedAt < 400 || lastPointer !== 'mouse' || state.playing) return;
+        change({ kind: 'bench', uid });
       },
       onclick: (e: Event) => {
         const svg = wrap.querySelector('svg')!;
@@ -1223,7 +1236,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'A rare piece is marked with a star: a big odd shape made up on the spot. The more awkward its shape and connectors, the harder it hits.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
-          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. With a mouse, right-click while dragging turns the piece. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
+          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. With a mouse, right-click while dragging turns the piece, and right-click a piece on the board takes it off. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
           h('li', {}, 'In a run, each player wins a new piece after a fight, and the party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
         ),
       ),
