@@ -1,6 +1,6 @@
 {
   "boardWidth": 8,
-  "rowsBase": 2,
+  "rowsBase": 3,
   "rowsPerPlayer": 2,
   "adjustmentsPerRound": 2,
   "chargeSteps": [

@@ -45,6 +45,7 @@ These two come first when other choices conflict with them.
 - **Right clicking a piece that is on the board removes it** (2026-12-07): it goes back to its owner's spare pieces. In a fight that costs an adjustment, like any other way of taking a piece off. With a finger, drag the piece back to the spare pieces or use Take off.
 - **The piece in hand moves smoothly and a ghost of it sits on the grid** (2026-12-07, after the first version snapped the piece itself to cells and felt sticky). The ghost shows the cell the piece would land on.
 - **Nothing marks where a piece may go; the player works that out** (2026-12-07). The green circles on legal cells are gone. In the prototype the ghost appears on any cell, whether or not the piece fits there, and a drop the rules refuse says why. Whether the ghost should also stay silent about fit is Claude's reading of this, not something the designer said.
+- **The boards are one row bigger** (2026-12-08): the party's board and the enemy's each gained a row. In the prototype that is 5 rows for one player, up from 4.
 - **Players can place pieces while on the map** (2026-12-07), not only just before a fight. In the mode where pieces stay put, a piece put down on the map can still be moved until a fight begins with it on the board.
 
 ### Combat
@@ -88,7 +89,7 @@ A short run for one player, or for up to four on a device each with an invite co
 
 Everything below was chosen by Claude to make the prototype playable. **All of it is proposed, none of it decided.** The numbers live in `content/*.json`.
 
-- **Board:** 8 cells wide. 4 rows for one player, plus 2 rows for each further player (8 by 6 for two).
+- **Board:** 8 cells wide. 5 rows for one player, plus 2 rows for each further player (8 by 7 for two, 8 by 11 for four). The enemy's board is the same size. The spark enters at the middle row.
 - **Spark:** enters from the left edge at a marked row. Three or four players get two entry points.
 - **Pieces:** 49 written shapes of 1 to 4 cells, plus generated rare pieces of 5 to 8 cells. Bigger shapes have the bigger numbers. Each piece can be turned in quarter turns.
 - **Tabs and sockets:** each piece has a socket (a notch) and usually one or more tabs (knobs that stick out). A socket is an input and a tab is an output. Of the 49 written pieces, 13 have two or three tabs, 9 have two sockets (none smaller than three cells), 8 have no tab at all, and 22 are plain with one of each. They come in three shapes: Ember is pointed, Tide is round, Gale is square. Each also has its own colour.
@@ -135,7 +136,7 @@ The designer decided the six points under "Combat" above: a board for each enemy
 
 The designer asked for a single player version and for a multiplayer lobby joined by invite code. How they work is **proposed**.
 
-- **Single player** is the first thing on the home screen: one player, one seat, a board of 8 by 4. The run is saved in the browser after every step.
+- **Single player** is the first thing on the home screen: one player, one seat, a board of 8 by 5. The run is saved in the browser after every step.
 - **Play together:** one player creates a game and is shown a four-letter invite code. Up to three others choose Play together on their own device, type the code and join. The host sees who has joined, chooses the mode and starts the run.
 - **One device each.** A player moves, turns, sells and frees only their own pieces, chooses only their own reward and buys only for themselves. The purse and the health bar are shared, so any player can spend the party's coins on their own piece or on healing.
 - **Steps that move the whole party on wait for everyone:** choosing where to go, starting a fight, playing a round, an event choice, and leaving a shop or an event. A player asks by pressing the button, and it happens once every connected player has asked for the same thing. Everyone sees who has asked and who is still to agree. Pressing again takes the request back. Any other change to the run clears the requests, so nobody starts a round on a board that has just changed.
@@ -163,7 +164,7 @@ All of this is proposed. The numbers are in `content/run.json`, the events in `c
 - **Rests** are an event with two choices, as in Slay the Spire: heal 30% of full health, or train for 4 more full health a player.
 - **Shops** (stock of five and prices by rarity are from Pass the Spark and Chainwright): five pieces and one rare piece, priced 12, 20, 32 and 45 coins for 1 to 4 cells and 80 for a rare one. One heal a visit: 25% of full health for 10 coins a player. Any player's piece can be sold for half its price.
 - **No paid removal, on purpose.** The earlier games sold card removal because a bad card in a deck gets drawn. Here a spare piece costs nothing to keep, so there is nothing to remove. Selling for coins takes its place, and in fixed mode so does paying to free a piece.
-- **Board space.** The board does not grow during a run, and collections do: a player ends with about 10 or 11 pieces. For two players that is about 56 cells of pieces for a board of 48; for four, about 116 for a board of 80. So by the boss the party owns more than it can place, as decided.
+- **Board space.** The board does not grow during a run, and collections do: a player ends with about 10 pieces. Measured on 2026-12-08 with the bigger boards: one player ends with about 26 cells of pieces for a board of 40, two with about 55 for a board of 56, and four with about 113 for a board of 88. So only a party of four still owns clearly more than it can place by the boss. The designer decided that board space should be a constraint by the end of a run; with the extra row that is no longer true for one or two players, and was already not true for one. Longer runs, more rewards or bigger pieces would restore it.
 - **Saving.** The run is plain data and is saved in the browser after every step, so it can be left and picked up again. `?run=1234` in the address starts a particular map.
 
 ### The two modes
@@ -182,12 +183,14 @@ An automated party played whole runs, taking a random path but resting when hurt
 
 | Players | Pieces can move | Pieces stay put |
 | --- | --- | --- |
-| 1 | 34% of 100 runs | 20% of 60 |
-| 2 | 40% of 100 | 42% of 60 |
-| 3 | 62% of 60 | not measured |
+| 1 | 33% of 100 runs | 37% of 60 |
+| 2 | 43% of 100 | 40% of 60 |
+| 3 | 58% of 60 | not measured |
 | 4 | 63% of 60 | 70% of 40 |
 
-With pieces free to move, ordinary fights were won 93% to 98% of the time in 4 or 5 rounds, hard fights 69% to 94% in 6 or 7, and the boss 57% to 78% in 7 to 9. An ordinary fight costs a lone player about 7 of 40 health.
+These are with the boards one row bigger. The extra row changed little when pieces can move (34%, 40%, 62% and 63% before it). With pieces staying put, one player rose from 20% to 37%: there is more room to build round pieces that cannot be moved.
+
+With pieces free to move, ordinary fights were won 94% to 98% of the time in 3 to 5 rounds, hard fights 70% to 91% in 6 to 8, and the boss 48% to 76% in 6 to 9. An ordinary fight costs a lone player about 7 of 40 health.
 
 - **These numbers were tuned in one sitting and are first guesses.** The aim was the old shape: cheap early fights, a boss that decides the run, and fights long enough (4 or more rounds) for the enemy's changing board to matter.
 - **Small parties find it harder than before** (one player won 47% and two won 57% under the old rules) **and four players no longer walk through it** (93% before).
@@ -226,7 +229,7 @@ A search stood in for a four-player party late in a run: an 8 by 10 board, and a
 9. **Choosing together online:** as built, the steps that move the party on need every connected player to ask for the same thing, and any player can spend the shared purse on their own piece. Still open: whether that should be a majority or a leader instead, and whether buying needs agreement.
 9. **Connecting players:** the prototype uses a free public service to introduce devices to each other. Whether to keep that, or run a small server of our own, depends on how it holds up in real play.
 9. **The mode where pieces stay put:** whether a piece is fixed for the whole run (as built) or only during a fight, and how much weaker enemies should be.
-10. **Solo play:** decided on 2026-12-07: there is a single player version. It uses the 8 by 4 board.
+10. **Solo play:** decided on 2026-12-07: there is a single player version. It uses the 8 by 5 board.
 11. **Hidden or shown forecast:** decided on 2026-12-07: hidden. Nothing sums up the round before it is played.
 12. **Health:** one shared pool, or health per player?
 

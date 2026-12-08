@@ -125,7 +125,7 @@ export interface PieceChange {
 }
 
 export interface Run {
-  version: 2;
+  version: 3;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
@@ -287,7 +287,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
   return {
-    version: 2,
+    version: 3,
     seed,
     draws: 0,
     mode,

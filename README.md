@@ -77,8 +77,9 @@ the board, and the party can only add spare pieces.
   description of each choice is made from its effects. A rest is an event: heal, or train.
 - **Shops.** Five pieces and a rare one, one heal a visit, and any piece can be sold for half its
   price. Spare pieces cost nothing to keep.
-- **Space.** The board does not grow, and collections do, so by the boss the party owns more than
-  it can place.
+- **Space.** The board is 8 wide and 5 rows for one player, with 2 more rows for each further
+  player. It does not grow, and collections do. By the boss a party of four owns more than it can
+  place; one or two players do not quite.
 - **Pieces stay put.** In that mode a piece that has been through a fight on the board is drawn
   with a pin and cannot be moved, turned or taken off. A shop will free one for a rising fee.
   Enemies have 45% of their health and their pieces 65% of their strength.
@@ -116,12 +117,12 @@ the two modes) and `events.json` (10 events and the rest).
 
 | Party | Pieces can move | Pieces stay put |
 |---|---|---|
-| 1 player | 34% of runs won | 20% |
-| 2 players | 40% | 42% |
-| 3 players | 62% | not measured |
+| 1 player | 33% of runs won | 37% |
+| 2 players | 43% | 40% |
+| 3 players | 58% | not measured |
 | 4 players | 63% | 70% |
 
-Ordinary fights last 4 or 5 rounds, hard fights 6 or 7, the boss 7 to 9. These numbers were set
+Ordinary fights last 3 to 5 rounds, hard fights 6 to 8, the boss 6 to 9. These numbers were set
 in one sitting after enemies got boards and are first guesses.
 
 `npm run sim` plays single fights against every enemy with two automated parties, one that never

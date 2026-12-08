@@ -66,7 +66,7 @@ export const saveName = (name: string): void => write(localStorage, NAME_KEY, na
 /** A game this device was hosting, which can be opened again under the same code. */
 export const savedHost = (): HostSave | null => {
   const save = read<HostSave>(localStorage, HOST_KEY);
-  return save && save.lobby && (!save.run || (save.run.version === 2 && save.run.phase !== 'won' && save.run.phase !== 'lost')) ? save : null;
+  return save && save.lobby && (!save.run || (save.run.version === 3 && save.run.phase !== 'won' && save.run.phase !== 'lost')) ? save : null;
 };
 export const forgetHost = (): void => write(localStorage, HOST_KEY, null);
 

@@ -98,7 +98,7 @@ describe('loops in the real pieces', () => {
       let b = makeBoard(rules, hands);
       const width = Math.max(...defs[big].cells.map(([x]) => x)) + 1;
       for (const [uid, x] of [['big', 0], ['hook', width]] as const) {
-        const r = placePiece(b, defs, uid, x, 1, 0);
+        const r = placePiece(b, defs, uid, x, b.sources[0].y, 0);
         if (!r.ok) throw new Error(`${big}: ${r.reason}`);
         b = r.value;
       }
@@ -177,7 +177,7 @@ describe('rare pieces', () => {
       if (!r.ok) expect(r.reason).toMatch(/edge of the board/);
       else expect(resolveChain(r.value, { [p.id]: p }, rules)).toHaveLength(1);
     }
-    const fits = many.filter((p) => placePiece(makeBoard(rules, [[{ uid: 'r', def: p.id, owner: 0 }]]), { [p.id]: p }, 'r', 0, 1, 0).ok).length;
+    const fits = many.filter((p) => placePiece(makeBoard(rules, [[{ uid: 'r', def: p.id, owner: 0 }]]), { [p.id]: p }, 'r', 0, Math.floor((rules.rowsBase + rules.rowsPerPlayer - 1) / 2), 0).ok).length;
     // Most fit there outright; the rest have a tab that needs more room above or below.
     expect(fits * 10).toBeGreaterThan(many.length * 6);
   });
