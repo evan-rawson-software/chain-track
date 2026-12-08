@@ -7,7 +7,7 @@ const content: Content = {
   rules: testRules,
   run: {
     startingCoinsPerPlayer: 20,
-    starters: [['ee', 'blk'], ['tt', 'et']],
+    maxPlayers: 4,
     map: { floors: 2, nodesMin: 1, nodesMax: 1, fixed: { '1': ['fight'], '2': ['shop'] }, weights: { fight: 1 }, minFloor: {}, noRepeat: [] },
     tiers: {
       normal: { healthPercent: 100, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerFloor: 0, coinsPerPlayer: 10, rarePercent: 0 },
@@ -19,6 +19,7 @@ const content: Content = {
     shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 } },
     restEvent: 'rest',
   },
+  classes: [{ id: 'a', name: 'A', blurb: '', starters: ['ee', 'blk'], pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', starters: ['tt', 'et'], pool: ['heal'] }],
   pieces: Object.values(testDefs).filter((p) => !p.enemy),
   defs: testDefs,
   enemies: [testEnemy(15, 1, 'dummy', 'normal'), testEnemy(15, 1, 'dummy', 'elite'), testEnemy(15, 1, 'dummy', 'boss')],

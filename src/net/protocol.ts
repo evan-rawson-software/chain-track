@@ -8,6 +8,8 @@ export interface Seat {
   /** A number the player's device made up, so it can take its seat back after a dropped connection. */
   id: string;
   name: string;
+  /** The class this player has chosen. */
+  classId: string;
   /** False while that player's device is not connected. */
   here: boolean;
 }
@@ -24,7 +26,7 @@ export interface Lobby {
 /** Who has asked for each step that needs everyone, by the action's key. */
 export type Votes = Record<string, number[]>;
 
-export type ToHost = { t: 'hello'; id: string; name: string } | { t: 'act'; action: Action };
+export type ToHost = { t: 'hello'; id: string; name: string; classId?: string } | { t: 'class'; classId: string } | { t: 'act'; action: Action };
 
 export type ToGuest =
   | { t: 'lobby'; lobby: Lobby; you: number }

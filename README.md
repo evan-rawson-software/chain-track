@@ -74,13 +74,17 @@ the board, and the party can only add spare pieces.
 
 - **Map.** 8 floors of 2 or 3 places, then a boss. Start anywhere on floor 1 and follow the paths.
   A place is a fight, a hard fight, an event, a shop or a rest.
-- **Start.** Each seat has its own five starting pieces, one of them with two tabs and one with
-  none, and the party has 15 coins a player.
+- **Classes.** Each player chooses a class in the lobby: Stoker, Keeper, Skirmisher or Weaver. The
+  class sets the five starting pieces, one of them with two tabs and one with none, and has a
+  pool of pieces only its players are offered. The other pieces are generic: everyone is offered
+  them. The party starts with 15 coins a player.
 - **Fights.** Enemies are scaled by floor: more health, stronger and bigger pieces. A win pays
-  coins and a piece each from the enemy's set. A hard enemy always has a rare piece to win.
+  coins and a choice of three pieces each: one of the enemy's own, one of your class, and a
+  generic one from the enemy's set. A hard enemy always has a rare piece to win.
 - **Events.** Ten, each with two or three choices, written as data in `content/events.json`. The
   description of each choice is made from its effects. A rest is an event: heal, or train.
-- **Shops.** Five pieces and a rare one, one heal a visit, and any piece can be sold for half its
+- **Shops.** Five pieces (generic, or of a class in the party and sold only to that class) and a
+  rare one, one heal a visit, and any piece can be sold for half its
   price. Spare pieces cost nothing to keep.
 - **Space.** The board is 8 wide and 5 rows for one player, with 2 more rows for each further
   player. It does not grow, and collections do. By the boss a party of four owns more than it can
@@ -95,7 +99,7 @@ number to the address: `?run=77`.
 ## Playing together
 
 The main menu has four options: Single player, Multiplayer, Settings and Exit. Single player and
-Multiplayer each open a lobby where the run's settings are chosen.
+Multiplayer each open a lobby where the player chooses a class and the run's settings are chosen.
 
 A multiplayer lobby has four slots and a four-letter invite code. To play in someone else's lobby,
 a player chooses Multiplayer on their own device and types that lobby's code under "Join a game".
@@ -122,8 +126,9 @@ or tap it, to see the numbers.
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
 party health, how an enemy builds and changes its board), `pieces.json` (81 written pieces; rare
 ones are generated), `enemies.json` (8 enemies in three tiers, each with its own pieces and the
-set it builds from), `run.json` (the map, starting pieces, enemy scaling, rewards, shop prices,
-the two modes) and `events.json` (10 events and the rest).
+set it builds from), `classes.json` (four classes: their starting pieces and the pieces only they are
+offered), `run.json` (the map, enemy scaling, rewards, shop prices, the two modes) and
+`events.json` (10 events and the rest).
 
 `npm run sim:run` plays whole runs with an automated party. With the current numbers:
 
@@ -133,6 +138,10 @@ the two modes) and `events.json` (10 events and the rest).
 | 2 players | 60% | 36% |
 | 3 players | 60% | not measured |
 | 4 players | 72% | 50% |
+
+That table is from before classes. With classes, one player with pieces free to move wins 30% as
+a Stoker, 44% as a Keeper, 29% as a Skirmisher and 56% as a Weaver, and a party of one of each
+wins 80%. The classes are not balanced against each other yet.
 
 Ordinary fights last 3 to 5 rounds, hard fights 6 to 8, the boss 4 to 8. Nothing was retuned
 after the boards grew a row and 32 pieces were added. These numbers were set
@@ -151,7 +160,7 @@ npm test           # rules tests (Vitest)
 npm run typecheck
 npm run build      # static site in dist/
 npm run sim        # single fights: npm run sim -- <deals> <players> <enemy strength %>
-npm run sim:run    # whole runs:    npm run sim:run -- <runs> <players> [fixed]
+npm run sim:run    # whole runs:    npm run sim:run -- <runs> <players> [fixed] [class,class]
 ```
 
 Pushing to `main` runs the tests and deploys to GitHub Pages (Settings > Pages > Source must be

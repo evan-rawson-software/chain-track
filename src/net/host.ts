@@ -30,12 +30,18 @@ export class HostCore {
     hostId: string,
     hostName: string,
     mode: Mode,
+    classId?: string,
   ) {
-    this.lobby = { code, mode, seats: [{ id: hostId, name: hostName, here: true }], started: false };
+    this.lobby = { code, mode, seats: [{ id: hostId, name: hostName, classId: this.classOr(classId), here: true }], started: false };
+  }
+
+  /** The class asked for if there is such a class, and the first class if not. */
+  private classOr(classId: string | undefined): string {
+    return this.content.classes.find((c) => c.id === classId)?.id ?? this.content.classes[0].id;
   }
 
   static restore(content: Content, save: HostSave): HostCore {
-    const core = new HostCore(content, save.lobby.code, save.lobby.seats[0].id, save.lobby.seats[0].name, save.lobby.mode);
+    const core = new HostCore(content, save.lobby.code, save.lobby.seats[0].id, save.lobby.seats[0].name, save.lobby.mode, save.lobby.seats[0].classId);
     // Nobody but the host is connected yet: they take their seats back as they rejoin.
     core.lobby = { ...save.lobby, seats: save.lobby.seats.map((s, i) => ({ ...s, here: i === 0 })) };
     core.run = save.run;
@@ -51,15 +57,15 @@ export class HostCore {
   }
 
   /** A player arrives, or comes back. Before the game starts anyone may join while there is room; after, only those already in it. */
-  join(id: string, name: string): { ok: true; seat: number } | { ok: false; reason: string } {
+  join(id: string, name: string, classId?: string): { ok: true; seat: number } | { ok: false; reason: string } {
     const seat = this.seatOf(id);
     if (seat >= 0) {
       this.lobby.seats[seat] = { ...this.lobby.seats[seat], here: true, name: name || this.lobby.seats[seat].name };
       return { ok: true, seat };
     }
     if (this.lobby.started) return { ok: false, reason: 'That game has already started.' };
-    if (this.lobby.seats.length >= this.content.run.starters.length) return { ok: false, reason: 'That game is full.' };
-    this.lobby.seats.push({ id, name: name || `Player ${this.lobby.seats.length + 1}`, here: true });
+    if (this.lobby.seats.length >= this.content.run.maxPlayers) return { ok: false, reason: 'That game is full.' };
+    this.lobby.seats.push({ id, name: name || `Player ${this.lobby.seats.length + 1}`, classId: this.classOr(classId), here: true });
     return { ok: true, seat: this.lobby.seats.length - 1 };
   }
 
@@ -85,6 +91,13 @@ export class HostCore {
     if (seat >= 0 && tidy) this.lobby.seats[seat] = { ...this.lobby.seats[seat], name: tidy };
   }
 
+  /** A player chooses their class. It is settled once the run starts. Two players may choose the same one. */
+  setClass(id: string, classId: string): void {
+    const seat = this.seatOf(id);
+    if (seat < 0 || this.lobby.started || !this.content.classes.some((c) => c.id === classId)) return;
+    this.lobby.seats[seat] = { ...this.lobby.seats[seat], classId };
+  }
+
   setMode(mode: Mode): void {
     if (!this.lobby.started) this.lobby.mode = mode;
   }
@@ -93,7 +106,7 @@ export class HostCore {
   start(seed: number): Run {
     if (!this.run) {
       this.lobby.started = true;
-      this.run = createRun(this.content, this.lobby.seats.length, seed, this.lobby.mode);
+      this.run = createRun(this.content, this.lobby.seats.length, seed, this.lobby.mode, this.lobby.seats.map((s) => s.classId));
     }
     return this.run;
   }

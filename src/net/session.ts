@@ -32,6 +32,8 @@ export interface Session {
   act(action: Action): void;
   /** Change what this device's player is called. */
   rename(name: string): void;
+  /** Choose this device's player's class, while the lobby is open. */
+  setClass(classId: string): void;
   /** Host only. */
   setMode(mode: Mode): void;
   start(): void;
@@ -68,7 +70,7 @@ export const saveName = (name: string): void => write(localStorage, NAME_KEY, na
 /** A game this device was hosting, which can be opened again under the same code. */
 export const savedHost = (): HostSave | null => {
   const save = read<HostSave>(localStorage, HOST_KEY);
-  return save && save.lobby && (!save.run || (save.run.version === 3 && save.run.phase !== 'won' && save.run.phase !== 'lost')) ? save : null;
+  return save && save.lobby && (!save.run || (save.run.version === 4 && save.run.phase !== 'won' && save.run.phase !== 'lost')) ? save : null;
 };
 export const forgetHost = (): void => write(localStorage, HOST_KEY, null);
 
@@ -77,7 +79,7 @@ export const savedGuest = (): { code: string; id: string } | null => read(localS
 export const forgetGuest = (): void => write(localStorage, GUEST_KEY, null);
 
 /** Host a game. With `resume`, carry on one that was saved, under its old code. */
-export async function hostSession(content: Content, name: string, mode: Mode, events: SessionEvents, resume?: HostSave): Promise<Session> {
+export async function hostSession(content: Content, name: string, mode: Mode, classId: string, events: SessionEvents, resume?: HostSave): Promise<Session> {
   /** Which player each connection belongs to. */
   const players = new Map<string, string>();
   let core: HostCore | null = null;
@@ -109,7 +111,7 @@ export async function hostSession(content: Content, name: string, mode: Mode, ev
     message(conn: string, msg: ToHost) {
       if (!core || !link) return;
       if (msg.t === 'hello') {
-        const joined = core.join(msg.id, msg.name.slice(0, 16));
+        const joined = core.join(msg.id, msg.name.slice(0, 16), msg.classId);
         if (!joined.ok) {
           link.send(conn, { t: 'bye', reason: joined.reason });
           return;
@@ -121,7 +123,10 @@ export async function hostSession(content: Content, name: string, mode: Mode, ev
       }
       const id = players.get(conn);
       const seat = id ? core.seatOf(id) : -1;
-      if (seat >= 0 && msg.t === 'act') outcome(seat, msg.action, conn);
+      if (id && seat >= 0 && msg.t === 'class') {
+        core.setClass(id, msg.classId);
+        tellLobby();
+      } else if (seat >= 0 && msg.t === 'act') outcome(seat, msg.action, conn);
     },
     gone(conn: string) {
       const id = players.get(conn);
@@ -139,7 +144,7 @@ export async function hostSession(content: Content, name: string, mode: Mode, ev
     const code = resume ? resume.lobby.code : randomCode();
     try {
       link = await openHost(code, handlers);
-      core = resume ? HostCore.restore(content, resume) : new HostCore(content, code, randomId(), name || 'Player 1', mode);
+      core = resume ? HostCore.restore(content, resume) : new HostCore(content, code, randomId(), name || 'Player 1', mode, classId);
       break;
     } catch (err) {
       if (attempt >= 4 || (err as Error).message !== CODE_TAKEN) throw err;
@@ -158,6 +163,10 @@ export async function hostSession(content: Content, name: string, mode: Mode, ev
     act: (action) => outcome(0, action, null),
     rename: (next) => {
       made.rename(made.lobby.seats[0].id, next);
+      tellLobby();
+    },
+    setClass: (next) => {
+      made.setClass(made.lobby.seats[0].id, next);
       tellLobby();
     },
     setMode: (next) => {
@@ -181,7 +190,7 @@ export async function hostSession(content: Content, name: string, mode: Mode, ev
 }
 
 /** Join the game hosted under a code. */
-export async function joinSession(code: string, name: string, events: SessionEvents): Promise<Session> {
+export async function joinSession(code: string, name: string, classId: string, events: SessionEvents): Promise<Session> {
   const before = savedGuest();
   // The same number as last time takes the same seat back.
   const id = before && before.code === code ? before.id : randomId();
@@ -221,7 +230,7 @@ export async function joinSession(code: string, name: string, events: SessionEve
     };
     openGuest(code, handlers).then((opened) => {
       link = opened;
-      opened.send({ t: 'hello', id, name: name.slice(0, 16) });
+      opened.send({ t: 'hello', id, name: name.slice(0, 16), classId });
     }, reject);
   });
   await first;
@@ -234,6 +243,7 @@ export async function joinSession(code: string, name: string, events: SessionEve
     act: (action) => link!.send({ t: 'act', action }),
     // Saying hello again under the same number keeps the seat and takes the new name.
     rename: (next) => link!.send({ t: 'hello', id, name: next.slice(0, 16) }),
+    setClass: (next) => link!.send({ t: 'class', classId: next }),
     setMode: () => undefined,
     start: () => undefined,
     leave: () => {

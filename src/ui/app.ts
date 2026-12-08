@@ -42,6 +42,11 @@ interface State {
   run: Run | null;
   /** Whether pieces on the board can be moved once a fight has begun with them there. */
   mode: Mode;
+  /** The class chosen in the lobby. */
+  classId: string;
+  /** The piece whose facts are shown in the class picker, and whether the class's own pieces are open. */
+  kitShown: string | null;
+  poolOpen: boolean;
   /** The player a shop is selling to. */
   buyer: number;
   /** How many seats are played on this one screen. One, unless the address asks for more (?seats=3), which is for testing. */
@@ -72,7 +77,7 @@ function loadRun(): Run | null {
   try {
     const raw = localStorage.getItem(RUN_KEY);
     const saved = raw ? (JSON.parse(raw) as Run) : null;
-    return saved && saved.version === 3 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
+    return saved && saved.version === 4 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
   } catch {
     return null;
   }
@@ -95,6 +100,7 @@ function loadSetup(): Partial<State> {
     const out: Partial<State> = {};
     if (saved.speed === 1 || saved.speed === 2) out.speed = saved.speed;
     if (saved.mode === 'free' || saved.mode === 'fixed') out.mode = saved.mode;
+    if (typeof saved.classId === 'string' && content.classes.some((c) => c.id === saved.classId)) out.classId = saved.classId;
     return out;
   } catch {
     return {};
@@ -108,6 +114,9 @@ export function startApp(root: HTMLElement): void {
     screen: 'setup',
     run: null,
     mode: 'free',
+    classId: content.classes[0].id,
+    kitShown: null,
+    poolOpen: false,
     buyer: 0,
     players: 1,
     board: null,
@@ -147,8 +156,8 @@ export function startApp(root: HTMLElement): void {
 
   function saveSetup(): void {
     try {
-      const { speed, mode } = state;
-      localStorage.setItem(SETUP_KEY, JSON.stringify({ speed, mode }));
+      const { speed, mode, classId } = state;
+      localStorage.setItem(SETUP_KEY, JSON.stringify({ speed, mode, classId }));
     } catch {
       // Storage can be unavailable; the choices just won't be remembered.
     }
@@ -271,11 +280,11 @@ export function startApp(root: HTMLElement): void {
     else render();
   }
 
-  const createGame = () => connect(() => hostSession(content, state.name.trim(), state.mode, netEvents));
-  const resumeGame = () => connect(() => hostSession(content, state.name.trim(), state.mode, netEvents, savedHost() ?? undefined));
+  const createGame = () => connect(() => hostSession(content, state.name.trim(), state.mode, state.classId, netEvents));
+  const resumeGame = () => connect(() => hostSession(content, state.name.trim(), state.mode, state.classId, netEvents, savedHost() ?? undefined));
   /** Join the lobby with the typed code. If that fails, this device gets a lobby of its own again, and keeps the reason on screen. */
   const joinGame = async (): Promise<void> => {
-    await connect(() => joinSession(tidyCode(state.code), state.name.trim(), netEvents));
+    await connect(() => joinSession(tidyCode(state.code), state.name.trim(), state.classId, netEvents));
     if (session || state.screen !== 'lobby' || savedHost()?.run) return;
     const why = state.message;
     await createGame();
@@ -379,7 +388,10 @@ export function startApp(root: HTMLElement): void {
     state.run = null;
     state.message = null;
     saveSetup();
-    setRun(createRun(content, state.players, seed, state.mode));
+    // With several seats on one screen, for testing, the seats after the first take the classes that follow the chosen one.
+    const first = Math.max(0, content.classes.findIndex((c) => c.id === state.classId));
+    const classes = Array.from({ length: state.players }, (_, i) => content.classes[(first + i) % content.classes.length].id);
+    setRun(createRun(content, state.players, seed, state.mode, classes));
   }
 
   function resumeRun(): void {
@@ -1350,7 +1362,7 @@ export function startApp(root: HTMLElement): void {
       'div',
       { class: 'seat-strip' },
       h('span', { class: 'swatch', style: `background:${OWNER_COLOR[session.seat()]}` }),
-      h('span', {}, `Game ${lobby.code}. You are ${nameOf(session.seat())}.`),
+      h('span', {}, `Game ${lobby.code}. You are ${nameOf(session.seat())}, ${content.classes.find((c) => c.id === lobby.seats[session!.seat()]?.classId)?.name ?? 'a player'}.`),
       away.length > 0 ? h('span', { class: 'away' }, `Not connected: ${list2(away)}.`) : null,
     );
   }
@@ -1361,6 +1373,86 @@ export function startApp(root: HTMLElement): void {
   function runSettings(current: Mode, set: ((mode: Mode) => void) | null): HTMLElement {
     return h('section', { class: 'panel settings' }, h('h2', {}, 'Run settings'), modePick(current, set), set ? null : h('p', { class: 'fine' }, 'The host chooses.'));
   }
+
+  /** A small picture of a piece in the class picker. Resting the pointer on it, or tapping it, shows what it does. */
+  function kitPiece(id: string, owner: number): HTMLElement {
+    const on = state.kitShown === id;
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: `bench-piece kit-piece${on ? ' selected' : ''}`,
+        'data-def': id,
+        'aria-pressed': String(on),
+        style: `--pc:${OWNER_COLOR[owner]}`,
+        onclick: () => {
+          state.kitShown = on ? null : id;
+          render();
+        },
+      },
+      h('span', { html: pieceSvg(writtenDefs[id], 0, owner, 18) }),
+      h('span', { class: 'bench-name' }, writtenDefs[id].name),
+    );
+  }
+
+  /** What the piece tapped in the class picker does. */
+  function kitDetail(ids: string[]): HTMLElement | null {
+    const def = state.kitShown && ids.includes(state.kitShown) ? writtenDefs[state.kitShown] : null;
+    if (!def) return null;
+    return h(
+      'div',
+      { class: 'kit-detail' },
+      h('div', { class: 'detail-head' }, h('h3', {}, def.name), h('span', { class: 'fine' }, `${def.cells.length} cell${def.cells.length > 1 ? 's' : ''}`)),
+      connChips(def),
+      h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), pieceNotes(def).map((n) => h('li', {}, n))),
+    );
+  }
+
+  /** Choose a class: its name, what it is like, the pieces it starts with and the pieces only it is offered. */
+  function classPick(current: string, set: (classId: string) => void): HTMLElement {
+    const chosen = content.classes.find((c) => c.id === current) ?? content.classes[0];
+    const own = me();
+    return h(
+      'section',
+      { class: 'panel settings classes' },
+      h('h2', {}, 'Class'),
+      h(
+        'div',
+        { class: 'enemy-pick class-pick' },
+        content.classes.map((c) =>
+          h('button', { type: 'button', class: c.id === chosen.id ? 'on' : '', 'aria-pressed': String(c.id === chosen.id), 'data-class': c.id, onclick: () => set(c.id) }, h('strong', {}, c.name), h('span', {}, c.blurb)),
+        ),
+      ),
+      h('h3', {}, `A ${chosen.name} starts with`),
+      h('div', { class: 'kit' }, chosen.starters.map((id) => kitPiece(id, own))),
+      kitDetail(chosen.starters),
+      h(
+        'details',
+        {
+          class: 'own-pieces',
+          open: state.poolOpen ? '' : null,
+          ontoggle: (e: Event) => {
+            state.poolOpen = (e.currentTarget as HTMLDetailsElement).open;
+          },
+        },
+        h('summary', {}, `${chosen.pool.length} pieces only a ${chosen.name} is offered`),
+        h('p', { class: 'fine' }, 'After a fight you are offered one of these, as well as the enemy\'s pieces and the pieces everyone is offered.'),
+        h('div', { class: 'kit' }, chosen.pool.map((id) => kitPiece(id, own))),
+        kitDetail(chosen.pool.filter((id) => !chosen.starters.includes(id))),
+      ),
+    );
+  }
+
+  /** The seat this device plays, for colouring its pieces before a run has started. */
+  const me = (): number => (session ? Math.max(0, session.seat()) : 0);
+
+  const pickClass = (classId: string): void => {
+    state.classId = classId;
+    state.kitShown = null;
+    saveSetup();
+    session?.setClass(classId);
+    render();
+  };
 
   const pickMode = (mode: Mode): void => {
     state.mode = mode;
@@ -1413,6 +1505,7 @@ export function startApp(root: HTMLElement): void {
             h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: resumeRun }, 'Carry on')),
           )
         : null,
+      classPick(state.classId, pickClass),
       runSettings(state.mode, pickMode),
       state.players > 1 ? h('p', { class: 'fine' }, `Testing: ${state.players} seats are played on this screen.`) : null,
       saved ? h('p', { class: 'fine' }, 'Starting a new run replaces the one that is waiting.') : null,
@@ -1434,7 +1527,7 @@ export function startApp(root: HTMLElement): void {
   function lobbyScreen(): HTMLElement[] {
     const lobby = session?.lobby() ?? null;
     const host = !session || session.role === 'host';
-    const slots = content.run.starters.length;
+    const slots = content.run.maxPlayers;
     const hosted = savedHost();
     const waiting = !lobby && hosted?.run ? hosted : null;
     const code = tidyCode(state.code);
@@ -1486,8 +1579,9 @@ export function startApp(root: HTMLElement): void {
               h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => void createGame() }, 'Try again')),
             );
 
-    const seats = lobby?.seats ?? [{ id: '', name: state.name.trim() || 'Player 1', here: true }];
-    const me = session ? session.seat() : 0;
+    const seats = lobby?.seats ?? [{ id: '', name: state.name.trim() || 'Player 1', classId: state.classId, here: true }];
+    const mine = me();
+    const className = (id: string) => content.classes.find((c) => c.id === id)?.name ?? '';
     return [
       h('header', { class: 'top' }, h('h1', {}, 'Multiplayer'), h('span', { class: 'fine' }, !lobby ? 'Lobby' : host ? 'You are the host' : 'Waiting for the host')),
       invite,
@@ -1501,7 +1595,7 @@ export function startApp(root: HTMLElement): void {
           Array.from({ length: slots }, (_, i) => {
             const s = seats[i];
             if (!s) return h('li', { class: 'open' }, h('span', { class: 'swatch' }), h('span', {}, 'Open'));
-            const tags = [i === 0 ? 'host' : '', i === me ? 'you' : '', s.here ? '' : 'not connected'].filter(Boolean).join(', ');
+            const tags = [className(s.classId), i === 0 ? 'host' : '', i === mine ? 'you' : '', s.here ? '' : 'not connected'].filter(Boolean).join(', ');
             return h('li', {}, h('span', { class: 'swatch', style: `background:${OWNER_COLOR[i]}` }), h('strong', {}, s.name), h('span', { class: 'fine' }, tags));
           }),
         ),
@@ -1514,7 +1608,7 @@ export function startApp(root: HTMLElement): void {
             class: 'name-input',
             maxlength: 16,
             autocomplete: 'nickname',
-            placeholder: `Player ${me + 1}`,
+            placeholder: `Player ${mine + 1}`,
             value: state.name,
             oninput: (e: Event) => (state.name = (e.target as HTMLInputElement).value),
             // Told to the others when the field is left, not on every letter.
@@ -1525,6 +1619,7 @@ export function startApp(root: HTMLElement): void {
           }),
         ),
       ),
+      classPick(lobby?.seats[mine]?.classId ?? state.classId, pickClass),
       runSettings(lobby?.mode ?? state.mode, host ? pickMode : null),
       host
         ? h(

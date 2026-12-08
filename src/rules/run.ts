@@ -69,10 +69,26 @@ export interface TierRules {
   rarePercent: number;
 }
 
+/**
+ * A class: what a player chooses to be in the lobby. It sets the pieces they
+ * start with, and it has a set of pieces of its own that only its players are
+ * offered. Every ordinary piece that is in no class's set is generic, and is
+ * offered to everyone.
+ */
+export interface ClassDef {
+  id: string;
+  name: string;
+  blurb: string;
+  /** The pieces a player of this class starts with: its own or generic ones. */
+  starters: string[];
+  /** The pieces only this class is offered. */
+  pool: string[];
+}
+
 export interface RunRules {
   startingCoinsPerPlayer: number;
-  /** The pieces each player starts with, by seat. */
-  starters: string[][];
+  /** The most players in one run. */
+  maxPlayers: number;
   map: MapRules;
   tiers: Record<Tier, TierRules>;
   /**
@@ -109,6 +125,8 @@ export interface RunRules {
 export interface Content {
   rules: Rules;
   run: RunRules;
+  classes: ClassDef[];
+  /** Every ordinary written piece: the classes' own and the generic ones. Not the enemies' own. */
   pieces: PieceDef[];
   defs: Defs;
   enemies: EnemyDef[];
@@ -125,12 +143,14 @@ export interface PieceChange {
 }
 
 export interface Run {
-  version: 3;
+  version: 4;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
   mode: Mode;
   players: number;
+  /** Each player's class, by seat. */
+  classes: string[];
   map: RunMap;
   /** The place visited on each floor so far. */
   path: number[];
@@ -239,14 +259,49 @@ function randomPiece(rng: Rng, from: PieceDef[], weights: Record<string, number>
   return pool[rng.int(pool.length)].id;
 }
 
-/** Offers from the general set of pieces, for an event. */
+/** The class that a piece belongs to, or undefined for a generic piece. */
+export function classOfPiece(content: Content, def: string): ClassDef | undefined {
+  return content.classes.find((c) => c.pool.includes(def));
+}
+
+/** The pieces everyone is offered: those in no class's set. */
+export function genericPieces(content: Content): PieceDef[] {
+  return content.pieces.filter((p) => !classOfPiece(content, p.id));
+}
+
+/** A player's class. */
+export function classOf(run: Run, content: Content, player: number): ClassDef | undefined {
+  return content.classes.find((c) => c.id === run.classes[player]);
+}
+
+/** May this player be given this piece? Another class's piece is the only kind they may not. */
+export function mayTake(run: Run, content: Content, def: string, player: number): boolean {
+  const cls = classOfPiece(content, def);
+  return !cls || cls.id === run.classes[player];
+}
+
+/** The pieces of a player's own class. */
+function ownPieces(run: Run, content: Content, player: number): PieceDef[] {
+  const own = classOf(run, content, player)?.pool ?? [];
+  return content.pieces.filter((p) => own.includes(p.id));
+}
+
+/** Everything one player can be offered outside a fight: the generic pieces and their own class's. */
+function piecesFor(run: Run, content: Content, player: number): PieceDef[] {
+  return [...genericPieces(content), ...ownPieces(run, content, player)];
+}
+
+const ANY_SIZE = { '1': 1, '2': 1, '3': 1, '4': 1 };
+
+/** Offers for an event: each player chooses from the generic pieces and their own class's. */
 function makeOffers(d: Run, content: Content, weights: Record<string, number>): (string[] | null)[] {
   const offers: (string[] | null)[] = [];
   for (let player = 0; player < d.players; player++) {
     const rng = rngOf(d);
+    const from = piecesFor(d, content, player);
     const list: string[] = [];
     for (let i = 0; i < content.run.rewards.offers; i++) {
-      const pick = randomPiece(rng, content.pieces, weights, list);
+      const pick = randomPiece(rng, from, weights, list);
       if (pick) list.push(pick);
     }
     offers.push(list.length > 0 ? list : null);
@@ -255,20 +310,29 @@ function makeOffers(d: Run, content: Content, weights: Record<string, number>): 
 }
 
 /**
- * What each player may choose from after beating an enemy. Every piece comes
- * from that enemy's own set: first one of the pieces only it has, then ordinary
- * ones it builds from, and last its rare piece if it had one.
+ * What each player may choose from after beating an enemy: first one of the
+ * pieces only that enemy has, then a piece of the player's own class, then
+ * generic pieces from the set the enemy builds from. If the enemy had a rare
+ * piece, it takes the last place. No player is offered another class's pieces.
  */
 function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | null, weights: Record<string, number>): (string[] | null)[] {
-  const ordinary = enemy.pool.map((id) => content.defs[id]).filter((p): p is PieceDef => p !== undefined);
+  const generic = genericPieces(content);
+  const fromEnemy = generic.filter((p) => enemy.pool.includes(p.id));
   const offers: (string[] | null)[] = [];
   for (let player = 0; player < d.players; player++) {
     const rng = rngOf(d);
+    const limit = content.run.rewards.offers - (rare ? 1 : 0);
     const list: string[] = [];
-    if (enemy.unique.length > 0) list.push(enemy.unique[rng.int(enemy.unique.length)].id);
-    while (list.length < content.run.rewards.offers - (rare ? 1 : 0)) {
-      // The sizes that suit the floor come first; if the enemy has none of those left, anything it has will do.
-      const pick = randomPiece(rng, ordinary, weights, list) ?? randomPiece(rng, ordinary, { '1': 1, '2': 1, '3': 1, '4': 1 }, list);
+    // The sizes that suit the floor come first; if there is none of those, any size will do.
+    const one = (from: PieceDef[]) => randomPiece(rng, from, weights, list) ?? randomPiece(rng, from, ANY_SIZE, list);
+    if (enemy.unique.length > 0 && list.length < limit) list.push(enemy.unique[rng.int(enemy.unique.length)].id);
+    if (list.length < limit) {
+      const own = one(ownPieces(d, content, player));
+      if (own) list.push(own);
+    }
+    while (list.length < limit) {
+      // An enemy with too few generic pieces in its set is made up from the rest of them.
+      const pick = one(fromEnemy) ?? one(generic);
       if (!pick) break;
       list.push(pick);
     }
@@ -278,20 +342,27 @@ function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | n
   return offers;
 }
 
-export function createRun(content: Content, players: number, seed: number, mode: Mode): Run {
+/**
+ * Start a run. `classes` is each player's class by seat; a seat with none, or
+ * with one that does not exist, is given the classes in turn.
+ */
+export function createRun(content: Content, players: number, seed: number, mode: Mode, classes: string[] = []): Run {
   const hands: PieceInstance[][] = [];
+  const chosen: string[] = [];
   let pieceCount = 0;
   for (let owner = 0; owner < players; owner++) {
-    const kit = content.run.starters[owner % content.run.starters.length];
-    hands.push(kit.map((def) => ({ uid: `p${owner + 1}-${++pieceCount}`, def, owner })));
+    const cls = content.classes.find((c) => c.id === classes[owner]) ?? content.classes[owner % content.classes.length];
+    chosen.push(cls.id);
+    hands.push(cls.starters.map((def) => ({ uid: `p${owner + 1}-${++pieceCount}`, def, owner })));
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
   return {
-    version: 3,
+    version: 4,
     seed,
     draws: 0,
     mode,
     players,
+    classes: chosen,
     map: generateMap(content.run.map, makeRng(seed)),
     path: [],
     health: maxHealth,
@@ -458,9 +529,14 @@ function enterShop(d: Run, content: Content): void {
   const rng = rngOf(d);
   const shop = content.run.shop;
   const weights = sizeWeights(content, floorOf(d));
+  // A shop stocks generic pieces and pieces of the classes in the party. A class's piece is sold only to that class.
+  const inParty = content.pieces.filter((p) => {
+    const cls = classOfPiece(content, p.id);
+    return !cls || d.classes.includes(cls.id);
+  });
   const stock: { def: string; price: number }[] = [];
   for (let i = 0; i < shop.stock; i++) {
-    const pick = randomPiece(rng, content.pieces, weights, stock.map((s) => s.def));
+    const pick = randomPiece(rng, inParty, weights, stock.map((s) => s.def));
     if (pick) stock.push({ def: pick, price: shop.prices[String(content.defs[pick].cells.length)] });
   }
   for (let i = 0; i < shop.rareStock; i++) stock.push({ def: makeRare(d, content), price: shop.rarePrice });
@@ -535,7 +611,7 @@ export function chooseEvent(run: Run, content: Content, index: number): OpResult
         break;
       case 'gainPiece':
         for (let player = 0; player < n; player++) {
-          const pick = randomPiece(rngOf(d), content.pieces, { [String(effect.size)]: 1 }, []);
+          const pick = randomPiece(rngOf(d), piecesFor(d, content, player), { [String(effect.size)]: 1 }, []);
           if (!pick) continue;
           addPiece(d, player, pick);
           changes.push({ player, def: pick, change: 'gained' });
@@ -606,10 +682,14 @@ export function freeCost(run: Run, content: Content): number {
 }
 
 /** Buy the piece at `index` in the stock, for `player`. */
-export function buy(run: Run, _content: Content, index: number, player: number): OpResult<Run> {
+export function buy(run: Run, content: Content, index: number, player: number): OpResult<Run> {
   const item = run.phase === 'shop' ? run.shop?.stock[index] : null;
   if (!item) return fail('That is not for sale.');
   if (player < 0 || player >= run.players) return fail('There is no such player.');
+  if (!mayTake(run, content, item.def, player)) {
+    const cls = classOfPiece(content, item.def)!;
+    return fail(`That is a ${cls.name} piece. Only a ${cls.name} can take it.`);
+  }
   if (item.price > run.coins) return fail(`That costs ${item.price} coins and the party has ${run.coins}.`);
   const d = draft(run);
   d.coins -= item.price;

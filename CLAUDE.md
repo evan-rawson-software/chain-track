@@ -17,7 +17,7 @@ npm test           # Vitest
 npm run typecheck  # tsc --noEmit
 npm run build      # typecheck + production build to dist/
 npm run sim        # single fights against every enemy, with two automated parties: -- <deals> <players> <enemy strength %>
-npm run sim:run    # whole runs with an automated party: -- <runs> <players> [fixed]
+npm run sim:run    # whole runs with an automated party: -- <runs> <players> [fixed] [class,class]
 ```
 
 Pushing to `main` deploys to GitHub Pages after the tests and build pass.
@@ -121,7 +121,8 @@ connectors and shape.
 on the spark's path. `contentProblems()` checks that every enemy can lay out a board and keep
 changing it for every party size, so a change to a pool can fail the content test. The enemy's
 pieces are a percent as strong as written (`Fight.foePercent`), set by tier, floor, mode and party
-size in `run.ts`. Fight rewards come from the beaten enemy's set (`fightOffers`).
+size in `run.ts`. Fight rewards (`fightOffers`) are one of the beaten enemy's own pieces, one of
+the player's class, and a generic piece from the enemy's set.
 
 ## Playing together
 
@@ -147,10 +148,21 @@ one. Randomness comes from the run's seed and its `draws` counter (`rngOf`), nev
 
 The map (`map.ts`) is floors of places with `next` links to the next floor, then one boss. The
 owner wants it drawn from the bottom up: floor 1 is the bottom row and the boss is at the top.
-Numbers for the map, starting pieces, enemy scaling by floor, rewards, the shop and the two modes
-are in `content/run.json`. Events are data in `content/events.json`: choices made of small effects
+Numbers for the map, enemy scaling by floor, rewards, the shop and the two modes are in
+`content/run.json`. Events are data in `content/events.json`: choices made of small effects
 (`EventEffect`). Event amounts are per player. The text describing a choice is built from its
 effects in `src/ui/parts.ts`, so add a line there when adding an effect.
+
+Classes are data in `content/classes.json` (`ClassDef`: `starters` and `pool`). Each player
+chooses one in the lobby and `Run.classes` holds them by seat. The owner decided that the class
+sets the starting pieces and that each class has its own pool, offered in rewards beside the
+generic pieces everyone is offered; which classes, which pieces and the rest are proposals (see
+docs/DESIGN.md). A piece in a class's `pool` is that class's; a piece in no pool is generic
+(`classOfPiece`, `genericPieces`). No player is ever given another class's piece: use `mayTake`
+and `piecesFor` in `run.ts` when adding a way to gain pieces. `runProblems()` checks that no piece
+is in two pools, that each starting set has exactly one piece with two tabs and one with none (the
+owner's rule), and that a player alone can link all of it on the smallest board, so changing a
+starting set can fail the content test.
 
 Two modes, chosen when a run starts (`Run.mode`): `free`, and `fixed`, where a piece that has been
 through a fight on the board cannot be moved (`Run.locked`, `Fight.locked`). The owner asked for

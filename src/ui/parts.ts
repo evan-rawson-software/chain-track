@@ -1,6 +1,8 @@
 // Small pieces of screen shared by the fight screens and the run screens.
 
+import { classOfPiece } from '../rules';
 import type { Defs, EventEffect, PieceDef, Run } from '../rules';
+import { content } from '../rules/content';
 import { h } from './dom';
 import { OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE } from './icons';
@@ -32,6 +34,8 @@ export function pieceNotes(def: PieceDef): string[] {
   if (tabs > 1) notes.push('Several tabs: the spark splits.');
   if (def.anchor) notes.push('Anchored: it cannot be jammed or staggered.');
   if (def.enemy) notes.push('An enemy\'s own piece: it is won, never bought or found.');
+  const cls = classOfPiece(content, def.id);
+  if (cls) notes.push(`A ${cls.name} piece: only a ${cls.name} is offered it.`);
   return notes;
 }
 

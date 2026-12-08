@@ -9,7 +9,7 @@ const content: Content = {
   rules: testRules,
   run: {
     startingCoinsPerPlayer: 20,
-    starters: [['ee', 'blk'], ['tt', 'et'], ['ee'], ['ee']],
+    maxPlayers: 4,
     map: { floors: 2, nodesMin: 2, nodesMax: 2, fixed: { '1': ['fight'], '2': ['shop'] }, weights: { fight: 1 }, minFloor: {}, noRepeat: [] },
     tiers: { normal: tier, elite: tier, boss: tier },
     modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
@@ -17,6 +17,7 @@ const content: Content = {
     shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 } },
     restEvent: 'rest',
   },
+  classes: [{ id: 'a', name: 'A', blurb: '', starters: ['ee', 'blk'], pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', starters: ['tt', 'et'], pool: ['heal'] }],
   pieces: Object.values(testDefs).filter((p) => !p.enemy),
   defs: testDefs,
   enemies: [testEnemy(1000, 1, 'dummy', 'normal'), testEnemy(1000, 1, 'dummy', 'elite'), testEnemy(1000, 1, 'dummy', 'boss')],
@@ -41,7 +42,7 @@ describe('the lobby', () => {
     expect(core.lobby.seats.map((s) => s.name)).toEqual(['Ann', 'Bo', 'Player 3']);
   });
 
-  it('is full at one player for each starting set', () => {
+  it('lets nobody in once every seat is taken', () => {
     const core = game(3);
     expect(core.join('g4', 'Late')).toEqual({ ok: false, reason: 'That game is full.' });
   });
@@ -93,6 +94,29 @@ describe('the lobby', () => {
     // Joining again under the same number keeps the seat and takes the new name.
     expect(core.join('g1', 'Bo')).toEqual({ ok: true, seat: 1 });
     expect(core.lobby.seats[1].name).toBe('Bo');
+  });
+
+  it('is full at four players', () => {
+    expect(game(3).lobby.seats.length).toBe(content.run.maxPlayers);
+  });
+
+  it('lets each player choose a class, two the same if they like, and starts the run with those', () => {
+    const core = new HostCore(content, 'ABCD', 'host', 'Ann', 'free', 'b');
+    core.join('g1', 'Bo', 'a');
+    core.join('g2', 'Cy');
+    core.join('g3', 'Di', 'nobody');
+    // A player who names no class, or one that does not exist, has the first until they choose.
+    expect(core.lobby.seats.map((s) => s.classId)).toEqual(['b', 'a', 'a', 'a']);
+    core.setClass('g1', 'b');
+    core.setClass('g2', 'nobody');
+    core.setClass('stranger', 'b');
+    expect(core.lobby.seats.map((s) => s.classId)).toEqual(['b', 'b', 'a', 'a']);
+    const run = core.start(5);
+    expect(run.classes).toEqual(['b', 'b', 'a', 'a']);
+    expect(run.board.benches.map((bench) => bench.map((uid) => run.board.pieces[uid].def))).toEqual([['tt', 'et'], ['tt', 'et'], ['ee', 'blk'], ['ee', 'blk']]);
+    // Once the game has started, the class is settled.
+    core.setClass('g2', 'b');
+    expect(core.lobby.seats[2].classId).toBe('a');
   });
 
   it('tidies a typed code', () => {

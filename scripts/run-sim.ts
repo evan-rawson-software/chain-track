@@ -5,9 +5,13 @@
 //
 //   npm run sim:run                 (30 runs, 2 players, pieces can move)
 //   npm run sim:run -- 60 4 fixed   (60 runs, 4 players, pieces stay put)
+//   npm run sim:run -- 60 1 keeper  (60 runs alone as a Keeper; "keeper,weaver" names the first two seats)
+//
+// Seats with no class named take the classes in turn.
 
 import {
   beginFight,
+  classOfPiece,
   buy,
   buyHeal,
   chooseEvent,
@@ -35,7 +39,10 @@ import { makeBot } from './bot';
 
 const runs = Number(process.argv[2] ?? 30);
 const players = Number(process.argv[3] ?? 2);
-const mode: Mode = process.argv[4] === 'fixed' ? 'fixed' : 'free';
+const extra = process.argv.slice(4);
+const mode: Mode = extra.includes('fixed') ? 'fixed' : 'free';
+const classes = (extra.find((arg) => arg !== 'fixed') ?? '').split(',').filter(Boolean);
+for (const id of classes) if (!content.classes.some((c) => c.id === id)) throw new Error(`No class called "${id}". The classes are: ${content.classes.map((c) => c.id).join(', ')}.`);
 
 /**
  * How much the party wants a piece. When pieces stay put, a piece that fits a
@@ -78,7 +85,7 @@ interface FightNote {
 
 function playRun(seed: number) {
   const rng = makeRng(seed * 31 + 7);
-  let run = createRun(content, players, seed, mode);
+  let run = createRun(content, players, seed, mode, classes);
   const fights: FightNote[] = [];
   let fill = 0;
   for (let guard = 0; guard < 400 && run.phase !== 'won' && run.phase !== 'lost'; guard++) {
@@ -132,8 +139,12 @@ function playRun(seed: number) {
         const stock = run.shop!.stock.map((item, i) => ({ item, i })).filter(({ item }) => item && item.price <= run.coins);
         if (stock.length === 0) break;
         stock.sort((a, b) => want(run, defs[b.item!.def]) - want(run, defs[a.item!.def]));
-        const counts = run.board.benches.map((_, owner) => Object.values(run.board.pieces).filter((p) => p.owner === owner).length);
-        run = must(buy(run, content, stock[0].i, counts.indexOf(Math.min(...counts))));
+        // The piece goes to the player with the fewest who may take it: a class's piece goes only to that class.
+        const cls = classOfPiece(content, stock[0].item!.def);
+        const buyers = run.board.benches.map((_, owner) => owner).filter((owner) => !cls || run.classes[owner] === cls.id);
+        const count = (owner: number) => Object.values(run.board.pieces).filter((p) => p.owner === owner).length;
+        buyers.sort((a, b) => count(a) - count(b));
+        run = must(buy(run, content, stock[0].i, buyers[0]));
       }
       run = must(leave(run, content));
     }
@@ -142,6 +153,7 @@ function playRun(seed: number) {
   const owned = Object.values(run.board.pieces);
   return {
     won: run.phase === 'won',
+    classes: run.classes.map((id) => content.classes.find((c) => c.id === id)!.name),
     floor: floorOf(run),
     fights,
     fill,
@@ -159,7 +171,7 @@ const results = Array.from({ length: runs }, (_, i) => playRun(2000 + i));
 const won = results.filter((r) => r.won);
 const boss = content.run.map.floors + 1;
 
-console.log(`${runs} runs, ${players} player(s), pieces ${mode === 'fixed' ? 'stay put' : 'can move'}\n`);
+console.log(`${runs} runs, ${players} player(s): ${results[0].classes.join(', ')}; pieces ${mode === 'fixed' ? 'stay put' : 'can move'}\n`);
 console.log(`Runs won: ${won.length} of ${runs} (${Math.round((won.length * 100) / runs)}%)`);
 console.log(`Runs that reached the boss: ${results.filter((r) => r.floor === boss).length}`);
 console.log(`Health left after a win: ${avg(won.map((r) => r.health))} of ${avg(won.map((r) => r.maxHealth))}`);

@@ -1,7 +1,7 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import { choiceCost, floorOf, freeCost, healCost, linksOf, NO_MARKS, reachable, resolveChain, sellPrice } from '../rules';
+import { choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, resolveChain, sellPrice } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, OWNER_COLOR, pieceSvg } from './draw';
@@ -146,7 +146,7 @@ function mapSvg(run: Run): string {
 }
 
 function piecesPanel(ctx: RunCtx): HTMLElement {
-  const { run, defs } = ctx;
+  const { run, defs, content } = ctx;
   return h(
     'details',
     { class: 'panel owned' },
@@ -157,7 +157,7 @@ function piecesPanel(ctx: RunCtx): HTMLElement {
       return h(
         'div',
         { class: 'owned-block', style: `--pc:${OWNER_COLOR[owner]}` },
-        h('div', { class: 'fine' }, `${run.players > 1 ? `Player ${owner + 1}: ` : ''}${mine.length} piece${mine.length === 1 ? '' : 's'}, ${used} on the board`),
+        h('div', { class: 'fine' }, `${run.players > 1 ? `${ctx.names[owner]}, ` : ''}${classOf(run, content, owner)?.name ?? ''}: ${mine.length} piece${mine.length === 1 ? '' : 's'}, ${used} on the board`),
         h(
           'div',
           { class: 'owned-row' },
@@ -224,7 +224,7 @@ function boardPeek(ctx: RunCtx): HTMLElement {
 }
 
 function rewardScreen(ctx: RunCtx): HTMLElement[] {
-  const { run, defs } = ctx;
+  const { run, defs, content } = ctx;
   return [
     h('header', { class: 'top' }, h('h1', {}, run.players > 1 ? 'A piece each' : 'Choose a piece')),
     statusStrip(run),
@@ -232,7 +232,7 @@ function rewardScreen(ctx: RunCtx): HTMLElement[] {
       h(
         'section',
         { class: 'panel reward', style: `--pc:${OWNER_COLOR[player]}` },
-        h('h2', {}, run.players > 1 ? ctx.names[player] : 'Take one, or none'),
+        h('h2', {}, run.players > 1 ? `${ctx.names[player]}, ${classOf(run, content, player)?.name ?? ''}` : 'Take one, or none'),
         list === null
           ? h('p', { class: 'fine' }, 'Has chosen.')
           : ctx.seat !== null && ctx.seat !== player
@@ -353,10 +353,12 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
               buyer,
               h(
                 'button',
-                { type: 'button', class: 'primary price', disabled: item.price > run.coins, onclick: () => ctx.act({ kind: 'buy', index: i, player: buyer }) },
+                { type: 'button', class: 'primary price', disabled: item.price > run.coins || !mayTake(run, content, item.def, buyer), onclick: () => ctx.act({ kind: 'buy', index: i, player: buyer }) },
                 icon('coin'),
                 String(item.price),
               ),
+              // Another class's piece: say who it is for.
+              mayTake(run, content, item.def, buyer) ? null : h('span', { class: 'fine for-class' }, `For a ${classOfPiece(content, item.def)!.name}`),
             ),
       ),
     ),

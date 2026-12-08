@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dealAll, dealHands, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, rareStrength, resolveChain } from '../src/rules';
-import { contentProblems, defs, enemyList, pieceList, pieceProblems, pieceStrength, rules, shapeComplexity, uniqueList } from '../src/rules/content';
+import { content, contentProblems, defs, enemyList, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
+import type { ClassDef } from '../src/rules';
 
 describe('content', () => {
   it('has no problems', () => {
@@ -11,6 +12,35 @@ describe('content', () => {
     for (const p of pieceList) {
       expect(p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
     }
+  });
+});
+
+describe('the classes', () => {
+  const [first, second] = content.classes;
+  /** The problems found when the first class is changed. */
+  const withFirst = (change: Partial<ClassDef>) => runProblems({ ...content, classes: [{ ...first, ...change }, ...content.classes.slice(1)] });
+
+  it('each have pieces of their own that no other class has, and the rest are generic', () => {
+    const owned = content.classes.flatMap((c) => c.pool);
+    expect(new Set(owned).size).toBe(owned.length);
+    expect(pieceList.some((p) => !owned.includes(p.id))).toBe(true);
+    expect(withFirst({ pool: [...first.pool, second.pool[0]] }).join(' ')).toContain(`${second.pool[0]} is in the sets of both`);
+    expect(withFirst({ pool: [] }).join(' ')).toContain('no pieces of its own');
+  });
+
+  it('start with generic pieces and their own, one of them with two tabs and one with none', () => {
+    const own = second.pool.find((id) => !second.starters.includes(id))!;
+    expect(withFirst({ starters: [...first.starters, own] }).join(' ')).toContain(`it starts with ${own}, which belongs to ${second.id}`);
+    const tabs = (id: string) => defs[id].ports.filter((port) => port.kind === 'tab').length;
+    expect(withFirst({ starters: first.starters.filter((id) => tabs(id) !== 2) }).join(' ')).toContain('exactly one with two tabs');
+    expect(withFirst({ starters: first.starters.filter((id) => tabs(id) !== 0) }).join(' ')).toContain('exactly one with no tabs');
+  });
+
+  it('can link up everything they start with, alone on the smallest board', () => {
+    // Delta's second tab points up, and Ram standing on it would poke its own tab past the edge of the board.
+    const keeper = content.classes.find((c) => c.id === 'keeper')!;
+    const problems = runProblems({ ...content, classes: content.classes.map((c) => (c === keeper ? { ...c, starters: ['ripple', 'barnacle', 'delta', 'ram', 'lull'] } : c)) });
+    expect(problems).toEqual(['keeper: its starting pieces cannot all be linked on a board for one player.']);
   });
 });
 

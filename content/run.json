@@ -1,35 +1,6 @@
 {
   "startingCoinsPerPlayer": 15,
-  "starters": [
-    [
-      "spark",
-      "twinflame",
-      "breakwater",
-      "inferno",
-      "cinderfall"
-    ],
-    [
-      "eddy",
-      "galeblade",
-      "delta",
-      "tidalwall",
-      "lull"
-    ],
-    [
-      "gust",
-      "crosswind",
-      "updraft",
-      "tempest",
-      "cinderfall"
-    ],
-    [
-      "prism",
-      "mend",
-      "whirl",
-      "whirlpool",
-      "stillwater"
-    ]
-  ],
+  "maxPlayers": 4,
   "map": {
     "floors": 8,
     "nodesMin": 2,

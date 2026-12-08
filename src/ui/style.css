@@ -992,6 +992,50 @@ button:disabled {
   gap: 10px;
 }
 
+/* Choosing a class: four options, then the pieces it starts with and the pieces only it is offered. */
+.class-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.classes h3 {
+  margin: 2px 0 0;
+  font-size: 15px;
+}
+
+.kit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  background: var(--well);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+}
+
+.kit-detail {
+  padding: 8px 10px;
+  background: var(--well);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+}
+
+.own-pieces summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+.own-pieces[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.own-pieces .fine {
+  margin: 0;
+}
+
 /* A choice between two: the one in force is yellow. */
 .row.pick button.on {
   background: var(--yellow);
@@ -1276,6 +1320,18 @@ button:disabled {
 
 .card-actions {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Under the price of a piece another class is offered: who it is for. */
+.card-actions .for-class {
+  max-width: 76px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.2;
 }
 
 .card-actions button,

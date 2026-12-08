@@ -1,24 +1,26 @@
 // Loads the content files and checks them, so a typo in the data fails loudly
 // in tests instead of quietly in a fight.
 
+import classesJson from '../../content/classes.json';
 import enemiesJson from '../../content/enemies.json';
 import eventsJson from '../../content/events.json';
 import piecesJson from '../../content/pieces.json';
 import rulesJson from '../../content/rules.json';
 import runJson from '../../content/run.json';
-import { findProblem, STEP } from './board';
+import { findProblem, legalSpots, makeBoard, pathOf, placePiece, STEP } from './board';
 import { changeFoe, foePool, makeFoe } from './foe';
 import { cornersOf } from './generate';
 import type { NodeKind } from './map';
-import type { Content, EventDef, RunRules } from './run';
+import type { ClassDef, Content, EventDef, RunRules } from './run';
 import { CONNECTORS, SIDES } from './types';
-import type { Defs, EnemyDef, PieceDef, Rules, Tier } from './types';
+import type { Board, Defs, EnemyDef, PieceDef, Rot, Rules, Tier } from './types';
 
 export const rules: Rules = rulesJson as Rules;
 export const pieceList: PieceDef[] = piecesJson as PieceDef[];
 export const enemyList: EnemyDef[] = enemiesJson as EnemyDef[];
 export const runRules: RunRules = runJson as RunRules;
 export const eventList: EventDef[] = eventsJson as EventDef[];
+export const classList: ClassDef[] = classesJson as ClassDef[];
 
 /** The pieces only one enemy has, each marked with that enemy. They are won from it and never dealt or sold. */
 export const uniqueList: PieceDef[] = enemyList.flatMap((e) => e.unique.map((p) => ({ ...p, enemy: e.id })));
@@ -29,7 +31,7 @@ export const defs: Defs = Object.fromEntries([...pieceList, ...uniqueList].map((
 export const enemies: Record<string, EnemyDef> = Object.fromEntries(enemyList.map((e) => [e.id, e]));
 
 /** Everything a run reads. */
-export const content: Content = { rules, run: runRules, pieces: pieceList, defs, enemies: enemyList, events: eventList };
+export const content: Content = { rules, run: runRules, classes: classList, pieces: pieceList, defs, enemies: enemyList, events: eventList };
 
 /**
  * A rough measure of how hard a piece hits, for checking that strength follows
@@ -156,6 +158,25 @@ const KINDS: NodeKind[] = ['fight', 'elite', 'event', 'shop', 'rest', 'boss'];
 const TIERS: Tier[] = ['normal', 'elite', 'boss'];
 const OPS = ['gainCoins', 'loseCoins', 'heal', 'healPercent', 'loseHealth', 'gainMaxHealth', 'gainPiece', 'gainRare', 'losePiece', 'copyPiece', 'pick', 'fight'];
 
+/** How many pieces the spark reaches. */
+const reached = (board: Board, defs: Defs): number => new Set(pathOf(board, defs).map((visit) => visit.uid)).size;
+
+/** Can all of these spare pieces be put on the spark's path at once? Tries every way of adding them one at a time. */
+function canLinkAll(board: Board, defs: Defs, left: string[]): boolean {
+  if (left.length === 0) return true;
+  const before = reached(board, defs);
+  for (const uid of left) {
+    for (const rot of [0, 1, 2, 3] as Rot[]) {
+      for (const spot of legalSpots(board, defs, uid, rot)) {
+        const placed = placePiece(board, defs, uid, spot.x, spot.y, rot);
+        if (!placed.ok || reached(placed.value, defs) !== before + 1) continue;
+        if (canLinkAll(placed.value, defs, left.filter((other) => other !== uid))) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** Every problem with the content a run reads. Empty when it is sound. */
 export function runProblems(c: Content): string[] {
   const out: string[] = [];
@@ -163,15 +184,43 @@ export function runProblems(c: Content): string[] {
   const sizes = new Set(c.pieces.filter((p) => !p.rare).map((p) => p.cells.length));
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
 
-  if (run.starters.length === 0) out.push('The run has no starting pieces.');
-  run.starters.forEach((kit, i) => {
-    if (kit.length === 0) out.push(`Starting set ${i + 1} is empty.`);
-    for (const id of kit) if (!c.defs[id]) out.push(`Starting set ${i + 1} names an unknown piece, ${id}.`);
+  if (!whole(run.maxPlayers)) out.push('A run needs a most number of players.');
+  if (c.classes.length === 0) out.push('There are no classes to choose from.');
+  const owned = new Map<string, string>();
+  for (const cls of c.classes) {
+    if (c.classes.filter((x) => x.id === cls.id).length > 1) out.push(`Class id ${cls.id} is used twice.`);
+    if (cls.starters.length === 0) out.push(`${cls.id}: it has no starting pieces.`);
+    if (cls.pool.length === 0) out.push(`${cls.id}: it has no pieces of its own.`);
+    for (const id of cls.pool) {
+      if (!c.pieces.some((p) => p.id === id)) out.push(`${cls.id}: its set names ${id}, which is not an ordinary piece.`);
+      if (owned.has(id)) out.push(`${id} is in the sets of both ${owned.get(id)} and ${cls.id}.`);
+      owned.set(id, cls.id);
+    }
+    // Its players must be able to be offered a piece of their own of every size.
+    for (const size of sizes) {
+      if (!cls.pool.some((id) => c.defs[id]?.cells.length === size)) out.push(`${cls.id}: it has no piece of its own of ${size} cell${size > 1 ? 's' : ''}.`);
+    }
+  }
+  for (const cls of c.classes) {
+    const kit = cls.starters;
+    for (const id of kit) {
+      if (!c.pieces.some((p) => p.id === id)) out.push(`${cls.id}: it starts with ${id}, which is not an ordinary piece.`);
+      else if (owned.has(id) && owned.get(id) !== cls.id) out.push(`${cls.id}: it starts with ${id}, which belongs to ${owned.get(id)}.`);
+    }
     // The owner's rule: a starting set has one piece with two tabs and one with none.
     const tabs = kit.filter((id) => c.defs[id]).map((id) => c.defs[id].ports.filter((port) => port.kind === 'tab').length);
-    if (tabs.filter((n) => n === 2).length !== 1) out.push(`Starting set ${i + 1} must have exactly one piece with two tabs.`);
-    if (tabs.filter((n) => n === 0).length !== 1) out.push(`Starting set ${i + 1} must have exactly one piece with no tabs.`);
-  });
+    if (tabs.filter((n) => n === 2).length !== 1) out.push(`${cls.id}: its starting pieces must include exactly one with two tabs.`);
+    if (tabs.filter((n) => n === 0).length !== 1) out.push(`${cls.id}: its starting pieces must include exactly one with no tabs.`);
+    // A player alone has the smallest board, and must be able to link up everything they start with.
+    if (kit.every((id) => c.defs[id])) {
+      const board = makeBoard(c.rules, [kit.map((def, i) => ({ uid: `k${i}`, def, owner: 0 }))]);
+      if (!canLinkAll(board, c.defs, board.benches[0])) out.push(`${cls.id}: its starting pieces cannot all be linked on a board for one player.`);
+    }
+  }
+  // Something generic of every size, for shops, events and the last place in a reward.
+  for (const size of sizes) {
+    if (!c.pieces.some((p) => !owned.has(p.id) && p.cells.length === size)) out.push(`No generic piece has ${size} cell${size > 1 ? 's' : ''}.`);
+  }
 
   for (const tier of TIERS) {
     if (!c.enemies.some((e) => (e.tier ?? 'normal') === tier)) out.push(`There is no ${tier} enemy.`);
@@ -189,7 +238,7 @@ export function runProblems(c: Content): string[] {
     if (e.pool.length < c.run.rewards.offers) out.push(`${e.id}: its set is too small to choose a reward from.`);
     if (!whole(e.pieces)) out.push(`${e.id}: it needs at least one piece on its board.`);
     // Every enemy must be able to lay out a full board with one of its own pieces on it, for any party.
-    for (let players = 1; players <= c.run.starters.length; players++) {
+    for (let players = 1; players <= c.run.maxPlayers; players++) {
       const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
       for (let seed = 1; seed <= 10; seed++) {
         const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919);

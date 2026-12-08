@@ -24,7 +24,7 @@ import {
   startFight,
   travel,
 } from '../src/rules';
-import type { Content, EnemyDef, EventDef, EventEffect, MapRules, Mode, NodeKind, OpResult, Run, RunMap, RunRules } from '../src/rules';
+import type { ClassDef, Content, EnemyDef, EventDef, EventEffect, MapRules, Mode, NodeKind, OpResult, Run, RunMap, RunRules } from '../src/rules';
 import { board, testDefs, testRules } from './helpers';
 
 const mapRules: MapRules = {
@@ -40,7 +40,7 @@ const mapRules: MapRules = {
 const flat = { healthPercent: 100, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerFloor: 0, rarePercent: 0 };
 const runRules: RunRules = {
   startingCoinsPerPlayer: 20,
-  starters: [['ee', 'blk', 'bar'], ['tt', 'et']],
+  maxPlayers: 4,
   map: mapRules,
   tiers: { normal: { ...flat, coinsPerPlayer: 10 }, elite: { ...flat, coinsPerPlayer: 20, rarePercent: 100 }, boss: { ...flat, coinsPerPlayer: 0 } },
   modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
@@ -69,11 +69,15 @@ const event = (id: string, ...choices: EventEffect[][]): EventDef => ({
 });
 
 /** Weak enemies that fall to one hit from "ee", unless a test swaps them. */
+/** Two classes. Seats take them in turn. Everything in neither set is generic. */
+const classes: ClassDef[] = [{ id: 'a', name: 'A', blurb: '', starters: ['ee', 'blk', 'bar'], pool: ['fork', 'ell'] }, { id: 'b', name: 'B', blurb: '', starters: ['tt', 'et'], pool: ['heal', 'weak'] }];
+
 function contentWith(events: EventDef[], enemies?: EnemyDef[]): Content {
   const all = enemies ?? [foe('weak', 'normal', 1, 1), foe('tough', 'elite', 1, 1), foe('boss', 'boss', 1, 1)];
   return {
     rules: testRules,
     run: runRules,
+    classes,
     // The pieces that are dealt, sold and found. The enemies' own are not among them.
     pieces: Object.values(testDefs).filter((p) => !p.enemy),
     defs: { ...testDefs, ...Object.fromEntries(all.flatMap((e) => e.unique).map((p) => [p.id, p])) },
@@ -197,6 +201,16 @@ describe('a run', () => {
     const names = (owner: number) => run.board.benches[owner].map((uid) => run.board.pieces[uid].def);
     expect([names(0), names(1), names(2)]).toEqual([['ee', 'blk', 'bar'], ['tt', 'et'], ['ee', 'blk', 'bar']]);
     expect(run.board.placed).toEqual([]);
+  });
+
+  it('gives a seat the starting pieces of the class chosen for it, and the classes in turn to seats with none', () => {
+    const names = (run: Run, owner: number) => run.board.benches[owner].map((uid) => run.board.pieces[uid].def);
+    const chosen = createRun(content, 3, 1, 'free', ['b', 'b', 'a']);
+    expect(chosen.classes).toEqual(['b', 'b', 'a']);
+    expect([names(chosen, 0), names(chosen, 1), names(chosen, 2)]).toEqual([['tt', 'et'], ['tt', 'et'], ['ee', 'blk', 'bar']]);
+    // No class, or one that does not exist: the seat takes the class that falls to it in turn.
+    expect(createRun(content, 3, 1, 'free').classes).toEqual(['a', 'b', 'a']);
+    expect(createRun(content, 2, 1, 'free', ['b', 'nobody']).classes).toEqual(['b', 'b']);
   });
 
   it('is the same for the same seed and choices, and does not change the run it was given', () => {
@@ -332,13 +346,29 @@ describe('fights in a run', () => {
     for (const list of run.offers!) expect(new Set(list).size).toBe(3);
   });
 
-  it('offers only pieces from the beaten enemy\'s own set, starting with one that only it has', () => {
+  it('offers each player one of the beaten enemy\'s own pieces, then one of their class, then a generic piece the enemy builds from', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       let run: Run = { ...createRun(content, 2, seed, 'free'), map: line('fight') };
       run = winFight(must(travel(run, content, 0)));
-      for (const list of run.offers!) {
+      run.offers!.forEach((list, player) => {
+        expect(list!.length).toBe(3);
         expect(list![0]).toBe('own-weak');
-        for (const def of list!.slice(1)) expect(['ee', 'blk', 'bar', 'bend']).toContain(def);
+        expect(classes[player].pool).toContain(list![1]);
+        expect(['ee', 'blk', 'bar', 'bend']).toContain(list![2]);
+      });
+    }
+  });
+
+  it('offers the same class\'s pieces to two players of one class, and never another class\'s', () => {
+    // The enemy builds from pieces of both classes as well: those are not offered as its own.
+    const c = contentWith([], [{ ...foe('weak', 'normal', 1, 1), pool: ['ee', 'fork', 'ell', 'heal', 'weak'] }, foe('boss', 'boss', 1, 1)]);
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      let run: Run = { ...createRun(c, 2, seed, 'free', ['a', 'a']), map: line('fight') };
+      run = winFight(must(travel(run, c, 0)), c);
+      for (const list of run.offers!) {
+        expect(['fork', 'ell']).toContain(list![1]);
+        expect(list![2]).toBe('ee');
+        for (const def of list!) expect(['heal', 'weak']).not.toContain(def);
       }
     }
   });
@@ -502,7 +532,25 @@ describe('events', () => {
   it('gives each player a piece of the size named, and says which', () => {
     const run = choose(event('e', [{ op: 'gainPiece', size: 3 }]), 2);
     expect(run.event!.changes.map((x) => [x.player, x.change, testDefs[x.def].cells.length])).toEqual([[0, 'gained', 3], [1, 'gained', 3]]);
-    for (const owner of [0, 1]) expect(run.board.benches[owner].length).toBe(runRules.starters[owner].length + 1);
+    for (const owner of [0, 1]) expect(run.board.benches[owner].length).toBe(classes[owner].starters.length + 1);
+  });
+
+  it('gives and offers a player generic pieces and pieces of their own class, and no other class\'s', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      for (const e of [event('e', [{ op: 'gainPiece', size: 1 }]), event('e', [{ op: 'pick', sizes: [1, 3] }])]) {
+        const c = contentWith([e]);
+        let run: Run = { ...createRun(c, 2, seed, 'free'), map: line('event', 'fight') };
+        run = must(chooseEvent(must(travel(run, c, 0)), c, 0));
+        const got: [number, string][] = run.event!.changes.map((x) => [x.player, x.def]);
+        if (e.choices[0].effects[0].op === 'pick') must(leave(run, c)).offers!.forEach((list, player) => list!.forEach((def) => got.push([player, def])));
+        for (const [player, def] of got) {
+          expect(classes[1 - player].pool).not.toContain(def);
+          seen.add(classes[player].pool.includes(def) ? `class ${player}` : 'generic');
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(['class 0', 'class 1', 'generic']);
   });
 
   it('gives each player a rare piece made for the run', () => {
@@ -527,7 +575,7 @@ describe('events', () => {
   it('copies one of each player\'s own pieces', () => {
     const run = choose(event('e', [{ op: 'copyPiece' }]), 2);
     expect(run.event!.changes.length).toBe(2);
-    for (const x of run.event!.changes) expect(runRules.starters[x.player]).toContain(x.def);
+    for (const x of run.event!.changes) expect(classes[x.player].starters).toContain(x.def);
   });
 
   it('offers a choice of pieces of the sizes named, then returns to the map', () => {
@@ -590,6 +638,33 @@ describe('the shop', () => {
     expect(buy(after, content, 0, 1).ok).toBe(false);
     expect(buy({ ...run, coins: item.price - 1 }, content, 0, 1).ok).toBe(false);
     expect(buy(run, content, 0, 5).ok).toBe(false);
+  });
+
+  it('stocks generic pieces and pieces of the classes in the party, and sells a class\'s piece only to that class', () => {
+    const stockOf = (players: number, seed: number, picked?: string[]) => must(travel({ ...createRun(content, players, seed, 'free', picked), map: line('shop', 'fight'), coins: 500 }, content, 0));
+    // Alone as class "a", no shop has a piece of class "b".
+    const alone = Array.from({ length: 40 }, (_, seed) => stockOf(1, seed + 1)).flatMap((run) => run.shop!.stock.map((item) => item!.def));
+    expect(alone.some((def) => classes[0].pool.includes(def))).toBe(true);
+    expect(alone.some((def) => classes[1].pool.includes(def))).toBe(false);
+    // With both classes in the party, either may be stocked; a piece goes to its own class and nobody else.
+    let sold = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const run = stockOf(2, seed);
+      run.shop!.stock.forEach((item, index) => {
+        const owner = classes.findIndex((c) => c.pool.includes(item!.def));
+        if (owner < 0) return;
+        sold++;
+        const refused = buy(run, content, index, 1 - owner);
+        expect(refused.ok).toBe(false);
+        if (!refused.ok) expect(refused.reason).toContain(classes[owner].name);
+        expect(buy(run, content, index, owner).ok).toBe(true);
+      });
+    }
+    expect(sold).toBeGreaterThan(0);
+    // Two players of one class can each buy it.
+    const pair = Array.from({ length: 40 }, (_, seed) => stockOf(2, seed + 1, ['a', 'a'])).find((run) => run.shop!.stock.some((item) => classes[0].pool.includes(item!.def)))!;
+    const index = pair.shop!.stock.findIndex((item) => classes[0].pool.includes(item!.def));
+    for (const player of [0, 1]) expect(buy(pair, content, index, player).ok).toBe(true);
   });
 
   it('buys a piece back for half its price, on the board or spare', () => {
