@@ -38,6 +38,7 @@ These two come first when other choices conflict with them.
 - **The shapes are like jigsaw puzzle pieces** (asked for 2026-12-06, after the first 2D build looked like plain blocks with markers).
 - Pieces are arranged between fights and fire automatically.
 - **Placing pieces on the board is drag and drop** (2026-12-07). In the prototype a piece is dragged from the spare pieces to a cell, from cell to cell, or back to its owner's spare pieces. Turning is still a button: tap the piece, then Turn. Tapping a piece and then a cell still works as well.
+- **Right click while dragging rotates the piece** (2026-12-07): a quarter turn clockwise each click. This is for a mouse; with a finger, turning is still the Turn button.
 - **The piece in hand moves smoothly and a ghost of it sits on the grid** (2026-12-07, after the first version snapped the piece itself to cells and felt sticky). The ghost shows the cell the piece would land on.
 - **Nothing marks where a piece may go; the player works that out** (2026-12-07). The green circles on legal cells are gone. In the prototype the ghost appears on any cell, whether or not the piece fits there, and a drop the rules refuse says why. Whether the ghost should also stay silent about fit is Claude's reading of this, not something the designer said.
 - **Players can place pieces while on the map** (2026-12-07), not only just before a fight. In the mode where pieces stay put, a piece put down on the map can still be moved until a fight begins with it on the board.

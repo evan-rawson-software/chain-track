@@ -364,6 +364,7 @@ export function startApp(root: HTMLElement): void {
     window.addEventListener('pointerup', onDragEnd);
     window.addEventListener('pointercancel', onDragCancel);
     window.addEventListener('touchmove', holdThePage, { passive: false });
+    window.addEventListener('mousedown', onDragOtherButton, true);
   }
 
   /** While a piece is held, a moving finger moves the piece and not the page. */
@@ -376,6 +377,7 @@ export function startApp(root: HTMLElement): void {
     window.removeEventListener('pointerup', onDragEnd);
     window.removeEventListener('pointercancel', onDragCancel);
     window.removeEventListener('touchmove', holdThePage);
+    window.removeEventListener('mousedown', onDragOtherButton, true);
     if (drag) {
       cancelAnimationFrame(drag.frame);
       drag.ghost?.remove();
@@ -437,6 +439,42 @@ export function startApp(root: HTMLElement): void {
     d.frame = requestAnimationFrame(scrollWhileDragging);
   }
 
+  /** Pick the piece up: mark it on the screen and make the copy in hand and the copy on the grid. */
+  function beginDrag(d: Drag): void {
+    const b = board();
+    d.active = true;
+    // The screen is not drawn again until the piece is dropped: replacing the element under the
+    // finger would cut the drag off. The marks of a drag are added to what is already there.
+    root.classList.add('dragging');
+    root.querySelectorAll(`[data-uid="${d.uid}"]`).forEach((el) => el.classList.add('dragged'));
+    const at = boardOnScreen();
+    d.cellPx = at ? CELL * at.unit : 40;
+    const picture = pieceSvg(defOf(b, defs, d.uid), d.rot, b.pieces[d.uid].owner, d.cellPx);
+    d.landing = h('div', { class: 'drag-landing', html: picture, hidden: true });
+    d.ghost = h('div', { class: 'drag-ghost', html: picture });
+    document.body.append(d.landing, d.ghost);
+    d.frame = requestAnimationFrame(scrollWhileDragging);
+  }
+
+  /** The pictures of the piece, in hand and on the grid, at the way it is turned now. */
+  function drawDragged(d: Drag): void {
+    const b = board();
+    const picture = pieceSvg(defOf(b, defs, d.uid), d.rot, b.pieces[d.uid].owner, d.cellPx);
+    if (d.landing) d.landing.innerHTML = picture;
+    if (d.ghost) d.ghost.innerHTML = picture;
+  }
+
+  /** With a mouse, the right button turns the piece in hand a quarter turn clockwise. */
+  function onDragOtherButton(e: MouseEvent): void {
+    const d = drag;
+    if (!d || e.button !== 2) return;
+    e.preventDefault();
+    if (!d.active) beginDrag(d);
+    d.rot = ((d.rot + 1) % 4) as Rot;
+    drawDragged(d);
+    placeGhost();
+  }
+
   function onDragMove(e: PointerEvent): void {
     const d = drag;
     if (!d || e.pointerId !== d.pointerId) return;
@@ -444,19 +482,7 @@ export function startApp(root: HTMLElement): void {
     d.y = e.clientY;
     if (!d.active) {
       if (Math.hypot(d.x - d.startX, d.y - d.startY) < 7) return;
-      const b = board();
-      d.active = true;
-      // The screen is not drawn again until the piece is dropped: replacing the element under the
-      // finger would cut the drag off. The marks of a drag are added to what is already there.
-      root.classList.add('dragging');
-      root.querySelectorAll(`[data-uid="${d.uid}"]`).forEach((el) => el.classList.add('dragged'));
-      const at = boardOnScreen();
-      d.cellPx = at ? CELL * at.unit : 40;
-      const picture = pieceSvg(defOf(b, defs, d.uid), d.rot, b.pieces[d.uid].owner, d.cellPx);
-      d.landing = h('div', { class: 'drag-landing', html: picture, hidden: true });
-      d.ghost = h('div', { class: 'drag-ghost', html: picture });
-      document.body.append(d.landing, d.ghost);
-      d.frame = requestAnimationFrame(scrollWhileDragging);
+      beginDrag(d);
     }
     placeGhost();
   }
@@ -481,7 +507,7 @@ export function startApp(root: HTMLElement): void {
     dragEndedAt = Date.now();
     const handle = handleOf(b, defs, uid);
     if (cell) {
-      const unmoved = handle !== null && handle.x === cell.x && handle.y === cell.y;
+      const unmoved = handle !== null && handle.x === cell.x && handle.y === cell.y && locate(b, uid)!.rot === rot;
       if (unmoved) render();
       else change({ kind: 'place', uid, x: cell.x, y: cell.y, rot });
     } else if (onOwnBench && handle !== null) change({ kind: 'bench', uid });
@@ -494,6 +520,15 @@ export function startApp(root: HTMLElement): void {
     stopWatching();
     if (was) render();
   }
+
+  // The right button turns a piece in hand, so it must not also open the browser's menu.
+  window.addEventListener(
+    'contextmenu',
+    (e) => {
+      if (drag || Date.now() - dragEndedAt < 400) e.preventDefault();
+    },
+    true,
+  );
 
   // The click that a browser sends after a drag would otherwise count as a tap where the piece was dropped.
   window.addEventListener(
@@ -1188,7 +1223,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'A rare piece is marked with a star: a big odd shape made up on the spot. The more awkward its shape and connectors, the harder it hits.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
-          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
+          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. With a mouse, right-click while dragging turns the piece. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
           h('li', {}, 'In a run, each player wins a new piece after a fight, and the party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
         ),
       ),
