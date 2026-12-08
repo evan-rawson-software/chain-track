@@ -64,9 +64,9 @@ the board, and the party can only add spare pieces.
   staggering its next piece so it does not fire; clearing jams and cuts from your own board;
   big hits with a backlash on your own side; damage equal to your block; pieces that grow each
   round, or with each piece touching them; and anchored pieces that cannot be jammed or staggered.
-- **Rewards.** After a win each player may take one of three pieces: one from the beaten enemy's
-  pool, which may be a piece only it has, one of their class, and one generic piece. An enemy's
-  own piece does the same to the enemy from the party's board.
+- **Rewards.** After a win each player may take one of three pieces: one of the pieces only the
+  beaten enemy has, one of their class, and one generic piece. An enemy's own piece does the same
+  to the enemy from the party's board.
 - **Adjustments.** Before the spark runs, each player may make 2 changes: put a spare piece
   down, move and turn one of their own pieces, or take one off the board.
 - **Health** is one shared pool. Block lasts for the round.
@@ -80,8 +80,8 @@ the board, and the party can only add spare pieces.
   pool of pieces only its players are offered. The other pieces are generic: everyone is offered
   them. The party starts with 15 coins a player.
 - **Fights.** Enemies are scaled by floor: more health, stronger and bigger pieces. A win pays
-  coins and a choice of three pieces each: one from the enemy's pool, one of your class, and a
-  generic one. A hard enemy always has a rare piece to win; it is the piece from its pool.
+  coins and a choice of three pieces each: one of the enemy's own, one of your class, and a
+  generic one. A hard enemy always has a rare piece to win as well, offered as a fourth.
 - **Events.** Ten, each with two or three choices, written as data in `content/events.json`. The
   description of each choice is made from its effects. A rest is an event: heal, or train.
 - **Shops.** Five pieces (generic, or of a class in the party and sold only to that class) and a

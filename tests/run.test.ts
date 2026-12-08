@@ -346,45 +346,41 @@ describe('fights in a run', () => {
     for (const list of run.offers!) expect(new Set(list).size).toBe(3);
   });
 
-  it('offers each player one piece from the beaten enemy\'s pool, then one from their class\'s pool, then one generic piece', () => {
-    const fromEnemy = new Set<string>();
+  it('offers each player one of the pieces only the beaten enemy has, then one from their class\'s pool, then one generic piece', () => {
     const generic = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       let run: Run = { ...createRun(content, 2, seed, 'free'), map: line('fight') };
       run = winFight(must(travel(run, content, 0)));
       run.offers!.forEach((list, player) => {
         expect(list!.length).toBe(3);
-        expect(new Set(list).size).toBe(3);
-        // The enemy's pool: the piece only it has, and the ordinary ones it builds from.
-        expect(['own-weak', 'ee', 'blk', 'bar', 'bend']).toContain(list![0]);
+        // From the enemy's pool it is always a piece of its own, never one of the ordinary pieces it builds from.
+        expect(list![0]).toBe('own-weak');
         expect(classes[player].pool).toContain(list![1]);
         expect(classes.some((c) => c.pool.includes(list![2]))).toBe(false);
         expect(content.pieces.map((p) => p.id)).toContain(list![2]);
-        fromEnemy.add(list![0]);
         generic.add(list![2]);
       });
     }
-    // Over many fights the enemy's own piece and its ordinary ones both turn up, and the generic piece need not be one of the enemy's.
-    expect(fromEnemy.has('own-weak')).toBe(true);
-    expect(fromEnemy.size).toBeGreaterThan(1);
+    // The generic piece need not be one the enemy builds from.
     expect([...generic].some((def) => !['ee', 'blk', 'bar', 'bend'].includes(def))).toBe(true);
   });
 
-  it('never offers a player another class\'s piece, even when the enemy builds from it', () => {
-    // The enemy builds from pieces of both classes. A player may be offered their own class's from its pool, never the other's.
-    const c = contentWith([], [{ ...foe('weak', 'normal', 1, 1), pool: ['fork', 'ell', 'heal', 'weak'] }, foe('boss', 'boss', 1, 1)]);
+  it('offers any of an enemy\'s own pieces when it has several, and never another class\'s piece', () => {
+    // This enemy has two pieces of its own, a small one and a big one, and builds from pieces of both classes.
+    const base = foe('weak', 'normal', 1, 1);
+    const big = { ...testDefs.bar, id: 'own-big', name: 'own-big', enemy: 'weak' };
+    const c = contentWith([], [{ ...base, unique: [...base.unique, big], pool: ['fork', 'ell', 'heal', 'weak'] }, foe('boss', 'boss', 1, 1)]);
     const first = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       let run: Run = { ...createRun(c, 2, seed, 'free', ['a', 'a']), map: line('fight') };
       run = winFight(must(travel(run, c, 0)), c);
       for (const list of run.offers!) {
-        expect(['own-weak', 'fork', 'ell']).toContain(list![0]);
         expect(['fork', 'ell']).toContain(list![1]);
         for (const def of list!) expect(['heal', 'weak']).not.toContain(def);
         first.add(list![0]);
       }
     }
-    expect([...first].sort()).toEqual(['ell', 'fork', 'own-weak']);
+    expect([...first].sort()).toEqual(['own-big', 'own-weak']);
   });
 
   it('still fills the offers when the enemy has no piece of the sizes that suit the floor', () => {
@@ -412,12 +408,14 @@ describe('fights in a run', () => {
     expect(runDefs(run, content)[run.encounter!.rare!].rare).toBe(true);
     expect(must(beginFight(run, content)).fight!.foePool).toContain(run.encounter!.rare);
     run = winFight(run);
-    // The rare piece is in the enemy's pool for this fight, so it is the piece offered from that pool.
-    const [rare, own, generic] = run.offers![0]!;
-    expect(runDefs(run, content)[rare].rare).toBe(true);
+    // The rare piece is offered as well as the usual three, last.
+    const [theirs, own, generic, rare] = run.offers![0]!;
+    expect(run.offers![0]).toHaveLength(4);
+    expect(theirs).toBe('own-tough');
     expect(classes[0].pool).toContain(own);
     expect(classes.some((c) => c.pool.includes(generic))).toBe(false);
-    expect(runDefs(must(pickReward(run, content, 0, 0)), content)[rare].rare).toBe(true);
+    expect(runDefs(run, content)[rare].rare).toBe(true);
+    expect(runDefs(must(pickReward(run, content, 0, 3)), content)[rare].rare).toBe(true);
     expect(must(pickReward(run, content, 0, null)).generated).toEqual({});
   });
 

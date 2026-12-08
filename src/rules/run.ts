@@ -311,12 +311,11 @@ function makeOffers(d: Run, content: Content, weights: Record<string, number>): 
 
 /**
  * What each player may choose from after beating an enemy (the owner's rule):
- * one piece from the enemy's pool, one from the pool of the player's class,
- * and one generic piece, in that order. The enemy's pool is the pieces only it
- * has and the ordinary ones it builds from. A rare piece made for the fight
- * is part of that pool too, and when there is one it is the piece offered
- * from it. No player is offered another class's piece, even from the enemy's
- * pool. If the run asks for more offers than three, the rest are generic.
+ * one piece from the enemy's pool, which is always one of the pieces only
+ * that enemy has; one from the pool of the player's class; and one generic
+ * piece, in that order. If the run asks for more offers than three, the rest
+ * are generic. A rare piece made for the fight is offered as well, last, to
+ * every player.
  */
 function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | null, weights: Record<string, number>): (string[] | null)[] {
   const generic = genericPieces(content);
@@ -326,9 +325,8 @@ function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | n
     const list: string[] = [];
     // The sizes that suit the floor come first; if there is none of those, any size will do.
     const one = (from: PieceDef[]) => randomPiece(rng, from, weights, list) ?? randomPiece(rng, from, ANY_SIZE, list);
-    const theirs = [...enemy.unique, ...content.pieces.filter((p) => enemy.pool.includes(p.id) && mayTake(d, content, p.id, player))];
-    const fromEnemy = rare ?? one(theirs);
-    if (fromEnemy) list.push(fromEnemy);
+    // An enemy has few pieces of its own, so each is as likely as the next whatever its size.
+    if (enemy.unique.length > 0) list.push(enemy.unique[rng.int(enemy.unique.length)].id);
     const own = one(ownPieces(d, content, player));
     if (own) list.push(own);
     do {
@@ -336,6 +334,7 @@ function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | n
       if (!pick) break;
       list.push(pick);
     } while (list.length < content.run.rewards.offers);
+    if (rare) list.push(rare);
     offers.push(list.length > 0 ? list : null);
   }
   return offers;
