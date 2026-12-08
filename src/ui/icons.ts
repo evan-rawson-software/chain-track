@@ -6,7 +6,7 @@ import type { Connector, Effect } from '../rules';
 const svg = (body: string) =>
   `<svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" aria-hidden="true">${body}</svg>`;
 
-const BODY: Record<Effect['kind'] | 'jam' | 'cut' | 'thorns' | 'exposed' | 'shop' | 'rest' | 'boss' | 'coin' | 'heart', string> = {
+const BODY: Record<Effect['kind'] | 'pierce' | 'leech' | 'exposed' | 'shop' | 'rest' | 'boss' | 'coin' | 'heart', string> = {
   damage: '<path d="M14 2l-1 3.5L6.5 12 4 9.5 10.5 3z"/><path d="M2.6 9.1l.9-.9 4.3 4.3-.9.9z"/><path d="M4.4 11.6l-2.2 2.2.9.9 2.2-2.2z"/>',
   block: '<path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.5-5.5-6.8V3.5z"/>',
   heal: '<path d="M6.5 2h3v4.5H14v3H9.5V14h-3V9.5H2v-3h4.5z"/>',
@@ -15,6 +15,15 @@ const BODY: Record<Effect['kind'] | 'jam' | 'cut' | 'thorns' | 'exposed' | 'shop
   jam: '<path d="M5 7V5a3 3 0 016 0v2h1v7H4V7zm1.5 0h3V5a1.5 1.5 0 00-3 0z"/>',
   cut: '<path d="M3 2l5 5.2L13 2l1 1-5 5 5 5-1 1-5-5.2L3 14l-1-1 5-5-5-5z"/>',
   thorns: '<path d="M8 1l1.6 4.2L14 4l-2.6 3.6L15 10l-4.4.2L11 15l-3-3.4L5 15l.4-4.8L1 10l3.6-2.4L2 4l4.4 1.2z"/>',
+  // Damage that ignores block: an arrow. Damage that heals: a drop.
+  pierce: '<path d="M15 1l-1.2 6.2-1.9-1.9-6.6 6.6-2.2-2.2 6.6-6.6-1.9-1.9z"/><path d="M3.4 11.4l1.2 1.2L2.2 15 1 13.8z"/>',
+  leech: '<path d="M8 1.5c2.6 3.4 4.5 5.7 4.5 8.2a4.5 4.5 0 01-9 0C3.5 7.2 5.4 4.9 8 1.5z"/>',
+  // A cracked shield, an hourglass, a four-point star, an arrow turning back, a shield with an arrow.
+  strip: '<path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.5-5.5-6.8V3.5z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.2 3.2L6.6 7.6h2.6l-2 4.6" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+  stagger: '<path d="M4 2h8v2.2L9.4 8 12 11.8V14H4v-2.2L6.6 8 4 4.2z"/>',
+  clear: '<path d="M8 1l1.8 5.2L15 8l-5.2 1.8L8 15l-1.8-5.2L1 8l5.2-1.8z"/>',
+  backlash: '<path d="M8 3V.6L3.6 4 8 7.4V5a4 4 0 11-4 4H2a6 6 0 106-6z"/>',
+  bash: '<path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.5-5.5-6.8V3.5z"/><path d="M5.4 8.4h2.8V6.2L11 9l-2.8 2.8V9.6H5.4z" fill="#ffffff"/>',
   exposed: '<path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.5-5.5-6.8V3.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 1.6"/>',
   shop: '<path d="M3 6h10l-.9 8.5H3.9z"/><path d="M5.6 6.4V4.6a2.4 2.4 0 014.8 0v1.8" fill="none" stroke="currentColor" stroke-width="1.4"/>',
   rest: '<path d="M10.8 1.6a6.6 6.6 0 100 12.8 5.6 5.6 0 010-12.8z"/>',

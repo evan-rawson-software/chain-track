@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjust, chainTotals, chargeBonus, clash, playRound, resolveChain, scaled, startFight } from '../src/rules';
+import { adjust, chainTotals, chargeBonus, clash, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
 import type { Fight, FightEvent, Marks } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
@@ -355,6 +355,114 @@ describe('a piece that jams or cuts the other board', () => {
     const r = play(f);
     expect(fired(r.events, 'foe')).toEqual([true, true, true, true, true]);
     expect(pieces(r.events).at(-1)!.foeMarks).toEqual(calm);
+  });
+});
+
+describe('other things a piece can do', () => {
+  it('ignores block with damage that pierces', () => {
+    // The enemy blocks 10 on the first beat. An ordinary hit of 12 then does 2; one that pierces does all 12.
+    expect(play(fight(['blk@0,1', 'ee@1,1'], ['blk@0,1'])).fight.enemy.health).toBe(1000 - 2);
+    const r = play(fight(['blk@0,1', 'pierce@1,1'], ['blk@0,1']));
+    expect(r.fight.enemy.health).toBe(1000 - 12);
+    // The block is still there afterwards.
+    expect(pieces(r.events).at(-1)!.enemyBlock).toBe(10);
+  });
+
+  it('heals its own side by the damage that gets through when it leeches', () => {
+    // The enemy hits for 10, then the leech hits for 12 and heals 12, to full at most.
+    let f = play(fight(['blk@5,3', 'ee@0,1', 'leech@1,1'], ['ee@0,1'])).fight;
+    expect([f.enemy.health, f.party.health]).toEqual([1000 - 22, 30]);
+    f = { ...fight(['ee@0,1', 'leech@1,1'], ['ee@0,1', 'ee#2@1,1']), party: { health: 12, maxHealth: 30 } };
+    // 12 health, hit for 10, heals 12, hit for 12.
+    expect(play(f).fight.party.health).toBe(12 - 10 + 12 - 12);
+    // Damage that block stops heals nothing: the enemy blocks 10 of a leeching hit of 12, so 2 is healed.
+    const blocked = { ...fight(['ee@0,1', 'leech@1,1'], ['blk@0,1']), party: { health: 12, maxHealth: 30 } };
+    expect(play(blocked).fight.party.health).toBe(12 + 2);
+  });
+
+  it('takes block off the other side', () => {
+    // The enemy blocks 10; a strip of 8, at Charge 1, takes 9 of it; the next hit of 14 does 13.
+    expect(play(fight(['blk@0,1', 'strip@1,1', 'ee@2,1'], ['blk@0,1'])).fight.enemy.health).toBe(1000 - 13);
+    expect(play(fight(['strip@0,1'], [])).fight.enemy.health).toBe(1000);
+  });
+
+  it('staggers the other side\'s next piece: it does not fire and passes on no Charge', () => {
+    // The party fires first on each beat, so a stagger on its second beat stops the enemy's second piece.
+    const r = play(fight(['blk@0,1', 'stag@1,1'], ['ee@0,1', 'ee#2@1,1', 'ee#3@2,1']));
+    expect(fired(r.events, 'foe')).toEqual([true, false, true]);
+    const second = pieces(r.events).filter((ev) => ev.side === 'foe')[1];
+    expect(second.step.skipped).toBe('stagger');
+    // The third piece fires with no Charge: 10, not 14.
+    expect(r.fight.party.health).toBe(30 - 10);
+  });
+
+  it('staggers the party\'s next piece when the enemy does it', () => {
+    const r = play(fight(ROW, ['stag@0,1']));
+    expect(fired(r.events, 'party')).toEqual([true, false, true, true]);
+  });
+
+  it('does not stagger an anchored piece, and the stagger is spent on it', () => {
+    const r = play(fight(['ee@0,1', 'anchor@1,1', 'ee#2@2,1'], ['stag@0,1']));
+    expect(fired(r.events, 'party')).toEqual([true, true, true]);
+  });
+
+  it('clears its own board of jams and cuts for the pieces still to fire', () => {
+    // The enemy jams row 1 on its first beat. The party's third piece clears it, and the fourth fires.
+    const r = play(fight(['ee@0,1', 'ee#2@1,1', 'anchor@2,1', 'ee#3@3,1'], ['jamr@0,1']));
+    expect(fired(r.events, 'party')).toEqual([true, false, true, false]);
+    const c = play(fight(['ee@0,1', 'bend@1,1', 'clr@1,2:1', 'ne@1,3'], ['jamr@0,1', 'end@1,1']));
+    // The corner piece is jammed in row 1; the clearing piece below it is not in a jammed row, and wipes the jam.
+    expect(fired(c.events, 'party')).toEqual([true, false, true, true]);
+    expect(pieces(c.events).at(-1)!.partyMarks).toEqual(calm);
+  });
+
+  it('costs its own side with backlash, which block stops and Charge does not raise', () => {
+    expect(play(fight(['wild@0,1'], [])).fight).toMatchObject({ party: { health: 25 }, enemy: { health: 980 } });
+    expect(play(fight(['blk@0,1', 'wild@1,1'], [])).fight.party.health).toBe(30);
+    // With Charge 2 the hit is 28 and the backlash is still 5.
+    expect(play(fight(['ee@0,1', 'ee#2@1,1', 'wild@2,1'], [])).fight).toMatchObject({ party: { health: 25 }, enemy: { health: 1000 - 22 - 28 } });
+  });
+
+  it('bashes for the block its side has at that moment', () => {
+    // 10 block, then a bash of 100% of it at Charge 1: 120% of 10.
+    const r = play(fight(['blk@0,1', 'bash@1,1'], []));
+    expect(r.fight.enemy.health).toBe(1000 - 12);
+    expect(pieces(r.events)[1].step.results[0]).toMatchObject({ kind: 'bash', value: 12 });
+    // The block is not spent.
+    expect(pieces(r.events)[1].partyBlock).toBe(10);
+    // Block the enemy has already knocked off does not count, and no block means no hit.
+    expect(play(fight(['blk@0,1', 'bash@1,1'], ['ee@0,1'])).fight.enemy.health).toBe(1000);
+    expect(play(fight(['bash@0,1'], ['thorn@0,1'])).fight.party.health).toBe(30);
+  });
+
+  it('grows by its amount for each round the fight has lasted', () => {
+    let f = fight(['grow@0,1'], []);
+    const dealt: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const before = f.enemy.health;
+      f = play(f).fight;
+      dealt.push(before - f.enemy.health);
+    }
+    expect(dealt).toEqual([10, 13, 16]);
+    expect(resolveChain(f.board, defs, rules, calm, 100, 4)[0].results[0].value).toBe(19);
+  });
+
+  it('is stronger for each other piece that touches it, linked or not', () => {
+    const value = (entries: string[]) => run(board(1, entries)).find((s) => s.uid === 'near')!.results[0].value;
+    expect(value(['near@0,1'])).toBe(10);
+    // One neighbour it is linked to, then one it merely sits beside, then one that only touches at a corner.
+    expect(value(['near@0,1', 'ee@1,1'])).toBe(14);
+    expect(value(['near@0,1', 'ee@1,1', 'tt@0,2'])).toBe(18);
+    expect(value(['near@0,1', 'ee@1,1', 'tt@1,2'])).toBe(14);
+    // A big piece touching it along two cells counts once.
+    expect(touchingOf(board(1, ['end@1,1', 'ell@1,0']), defs).get('end')).toBe(1);
+  });
+
+  it('scales an enemy\'s new effects with its strength, but not its percents', () => {
+    // At 50%: a pierce of 10 does 5, a backlash of 5 costs it 2, and a bash is still all of its block.
+    expect(play(fight(['blk@0,1'], ['blk@0,1', 'pierce@1,1'], 1000, 1, 50)).fight.party.health).toBe(30 - 6);
+    expect(play(fight([], ['wild@0,1'], 1000, 1, 50)).fight).toMatchObject({ party: { health: 20 }, enemy: { health: 998 } });
+    expect(play(fight([], ['blk@0,1', 'bash@1,1'], 1000, 1, 50)).fight.party.health).toBe(30 - 6);
   });
 });
 

@@ -66,6 +66,15 @@ export const testDefs: Defs = Object.fromEntries(
     piece('cutr', ONE, straight(E, E), [{ kind: 'cut', line: 'rows' }]),
     // Two cells across, so it stands in two columns.
     piece('jamwide', [[0, 0], [1, 0]], [port(0, 0, 'W', E, 'socket'), port(1, 0, 'E', E, 'tab')], [{ kind: 'jam', line: 'columns' }]),
+    piece('pierce', ONE, straight(E, E), [{ kind: 'damage', amount: 10, pierce: true }]),
+    piece('leech', ONE, straight(E, E), [{ kind: 'damage', amount: 10, leech: true }]),
+    piece('strip', ONE, straight(E, E), [{ kind: 'strip', amount: 8 }]),
+    piece('stag', ONE, straight(E, E), [{ kind: 'stagger' }]),
+    piece('clr', ONE, straight(E, E), [{ kind: 'clear' }]),
+    piece('wild', ONE, straight(E, E), [{ kind: 'damage', amount: 20 }, { kind: 'backlash', amount: 5 }]),
+    piece('bash', ONE, straight(E, E), [{ kind: 'bash', amount: 100 }]),
+    piece('grow', ONE, straight(E, E), [{ kind: 'damage', amount: 10, grow: 3 }]),
+    piece('near', ONE, straight(E, E), [{ kind: 'block', amount: 10, near: 4 }]),
     // A piece only the test enemy has.
     { ...piece('own', ONE, straight(E, E), [{ kind: 'jam', line: 'columns' }, { kind: 'block', amount: 5 }]), enemy: 'dummy' },
   ].map((p) => [p.id, p]),

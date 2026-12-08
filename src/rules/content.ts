@@ -37,15 +37,44 @@ export const content: Content = { rules, run: runRules, pieces: pieceList, defs,
  * written, and a point of extra Charge counts as 4.
  */
 export function pieceStrength(p: PieceDef): number {
-  return p.effects.reduce((n, e) => {
-    if (e.kind === 'damage') return n + e.amount * (e.hits ?? 1);
-    if (e.kind === 'charge') return n + e.amount * 4;
-    // Weaken is a percent: three points of it count as one.
-    if (e.kind === 'weaken') return n + Math.floor(e.amount / 3);
-    if (e.kind === 'thorns') return n + e.amount * 4;
-    if (e.kind === 'jam' || e.kind === 'cut') return n + 6;
-    return n + e.amount;
+  const total = p.effects.reduce((n, e) => {
+    // A piece that grows is counted as three rounds in, and one that likes a crowd as having two neighbours.
+    const extra = (x: { grow?: number; near?: number }) => (x.grow ?? 0) * 3 + (x.near ?? 0) * 2;
+    switch (e.kind) {
+      case 'damage': {
+        const base = e.amount * (e.hits ?? 1);
+        // Ignoring block is worth a third more, and healing by the damage done half as much again.
+        return n + Math.floor((base * (e.pierce ? 4 : 3) * (e.leech ? 3 : 2)) / 6) + extra(e);
+      }
+      case 'block':
+        return n + e.amount + extra(e);
+      case 'charge':
+        return n + e.amount * 4;
+      // Weaken is a percent: three points of it count as one.
+      case 'weaken':
+        return n + Math.floor(e.amount / 3);
+      case 'thorns':
+        return n + e.amount * 4;
+      case 'jam':
+      case 'cut':
+        return n + 6;
+      case 'strip':
+        return n + Math.floor(e.amount / 2);
+      case 'stagger':
+        return n + 8;
+      case 'clear':
+        return n + 4;
+      // What a piece costs its own side counts against it.
+      case 'backlash':
+        return n - Math.floor(e.amount / 2);
+      // A percent of the side's block: ten points of it count as one.
+      case 'bash':
+        return n + Math.floor(e.amount / 10);
+      default:
+        return n + e.amount;
+    }
   }, 0);
+  return total + (p.anchor ? 2 : 0);
 }
 
 /** How complex a piece's outline is: the number of corners in it. */
@@ -85,10 +114,15 @@ export function pieceProblems(p: PieceDef): string[] {
     }
   }
   if (p.effects.length === 0) out.push(`${p.id}: no effect.`);
+  const whole = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
   for (const e of p.effects) {
     if (e.kind === 'jam' || e.kind === 'cut') {
       if (e.line !== 'columns' && e.line !== 'rows') out.push(`${p.id}: a jam or a cut must say columns or rows.`);
-    } else if (!Number.isInteger(e.amount) || e.amount <= 0) out.push(`${p.id}: effect amount must be a whole number above 0.`);
+    } else if (e.kind === 'stagger' || e.kind === 'clear') continue;
+    else if (!whole(e.amount)) out.push(`${p.id}: effect amount must be a whole number above 0.`);
+    else if ((e.kind === 'damage' || e.kind === 'block') && ((e.grow !== undefined && !whole(e.grow)) || (e.near !== undefined && !whole(e.near)))) {
+      out.push(`${p.id}: what a piece gains each round or from each neighbour must be a whole number above 0.`);
+    }
   }
   if (!p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')) {
     out.push(`${p.id}: there must be a socket on the west side of [0, 0].`);

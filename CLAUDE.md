@@ -102,6 +102,14 @@ at least one piece only it has (`unique` in `content/enemies.json`, marked `enem
 a `pool` of ordinary ones. Unique pieces are in `defs` but not in `content.pieces`, so they are
 never dealt, sold or given by events; they are won from that enemy.
 
+What a piece does is its `effects` (`Effect` in `types.ts`). To add a kind of effect: give it a
+case in `fire` and in `clash` (`fight.ts`), a weight in `pieceStrength` and a check in
+`pieceProblems` (`content.ts`), words in `effectText` (`text.ts`) and `resultText` (`app.ts`), an
+icon in `icons.ts`, a label in `fxText` (`draw.ts`), a piece in `tests/helpers.ts` and a test. An
+effect must work on either side's board. A new written piece has to keep the strength tests
+passing: the simplest way is to give it the same strength as existing pieces of its size,
+connectors and shape.
+
 `foe.ts` builds an enemy's board from a seed (`makeFoe`) and changes it before each round
 (`changeFoe`: add a piece, move a loose one, or rebuild the end of a branch). Every piece on it is
 on the spark's path. `contentProblems()` checks that every enemy can lay out a board and keep

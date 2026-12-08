@@ -110,15 +110,21 @@ export function generateRare(rng: Rng, id: string, rules: Rules): PieceDef {
   tabEdges.slice(0, tabs).forEach((e) => ports.push({ ...e, type: type(), kind: 'tab' }));
 
   const strength = rareStrength(cells.length, cornersOf(cells), 1 + extraSockets, ports.filter((p) => p.kind === 'tab').length, rules);
-  const form = rng.int(4);
+  const form = rng.int(6);
   const hits = 3 + rng.int(3);
+  const part = (percent: number) => Math.max(1, Math.floor((strength * percent) / 100));
+  // The plain forms spend the whole strength. Damage that ignores block, or that heals, gets less of it.
   const effects: Effect[] =
     form === 0
       ? [{ kind: 'damage', amount: strength }]
       : form === 1
         ? [{ kind: 'block', amount: strength }]
         : form === 2
-          ? [{ kind: 'damage', amount: Math.max(1, Math.floor(strength / 2)) }, { kind: 'block', amount: Math.max(1, Math.floor(strength / 2)) }]
-          : [{ kind: 'damage', amount: Math.max(1, Math.floor(strength / hits)), hits }];
+          ? [{ kind: 'damage', amount: part(50) }, { kind: 'block', amount: part(50) }]
+          : form === 3
+            ? [{ kind: 'damage', amount: Math.max(1, Math.floor(strength / hits)), hits }]
+            : form === 4
+              ? [{ kind: 'damage', amount: part(75), pierce: true }]
+              : [{ kind: 'damage', amount: part(66), leech: true }];
   return { id, name: `${FIRST[rng.int(FIRST.length)]}${SECOND[rng.int(SECOND.length)]}`, cells, ports, effects, rare: true };
 }

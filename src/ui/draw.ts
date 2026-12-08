@@ -160,7 +160,8 @@ function fxText(r: EffectResult): string {
   if (r.kind === 'charge') return `+${r.value}`;
   // A jam or a cut has no number: an arrow shows whether it runs down the board or across it.
   if (r.kind === 'jam' || r.kind === 'cut') return r.line === 'rows' ? '↔' : '↕';
-  if (r.kind === 'weaken') return `${r.value}%`;
+  if (r.kind === 'stagger' || r.kind === 'clear') return '';
+  if (r.kind === 'weaken' || r.kind === 'bash') return `${r.value}%`;
   return r.kind === 'damage' && r.hits > 1 ? `${r.value}×${r.hits}` : `${r.value}`;
 }
 
@@ -174,18 +175,19 @@ function label(results: EffectResult[], cx: number, cy: number, cell: number): s
     const y = cy + (i - (results.length - 1) / 2) * gap;
     const width = size * 0.95 + text.length * size * 0.56;
     const x = cx - width / 2;
-    out += iconAt(r.kind, x, y - size / 2, size * 0.9, INK);
+    out += iconAt(r.kind === 'damage' && r.pierce ? 'pierce' : r.kind === 'damage' && r.leech ? 'leech' : r.kind, x, y - size / 2, size * 0.9, INK);
     out += `<text x="${x + size * 0.98}" y="${y}" font-size="${size}" fill="${INK}" dominant-baseline="central">${text}</text>`;
   });
   return out;
 }
 
 function baseResults(def: PieceDef): EffectResult[] {
-  return def.effects.map((e) =>
-    e.kind === 'jam' || e.kind === 'cut'
-      ? { kind: e.kind, value: 0, hits: 1, line: e.line }
-      : { kind: e.kind, value: e.amount, hits: e.kind === 'damage' ? e.hits ?? 1 : 1 },
-  );
+  return def.effects.map((e): EffectResult => {
+    if (e.kind === 'jam' || e.kind === 'cut') return { kind: e.kind, value: 0, hits: 1, line: e.line };
+    if (e.kind === 'stagger' || e.kind === 'clear') return { kind: e.kind, value: 0, hits: 1 };
+    if (e.kind === 'damage') return { kind: 'damage', value: e.amount, hits: e.hits ?? 1, pierce: e.pierce, leech: e.leech };
+    return { kind: e.kind, value: e.amount, hits: 1 };
+  });
 }
 
 /** Where to centre the label in the handle cell: nudged away from any socket cut into that cell. */

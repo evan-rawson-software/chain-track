@@ -59,6 +59,11 @@ the board, and the party can only add spare pieces.
   safe) or raise **thorns** (the other side takes damage for every hit it lands). A jam or a cut
   lands in the columns or rows where the piece stands on its own board, from the moment it fires
   to the end of the round.
+- **What pieces do.** Damage, block, healing, weakening the other side's hits and extra Charge;
+  damage that ignores block, or heals by what gets through; taking block off the other side;
+  staggering its next piece so it does not fire; clearing jams and cuts from your own board;
+  big hits with a backlash on your own side; damage equal to your block; pieces that grow each
+  round, or with each piece touching them; and anchored pieces that cannot be jammed or staggered.
 - **Rewards.** After a win each player may take one of three pieces from the beaten enemy's set,
   one of them a piece only it has. On the party's board such a piece does the same to the enemy.
 - **Adjustments.** Before the spark runs, each player may make 2 changes: put a spare piece
@@ -108,7 +113,7 @@ the shared purse; the firing order is always numbered on the board.
 ## Numbers
 
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
-party health, how an enemy builds and changes its board), `pieces.json` (49 written pieces; rare
+party health, how an enemy builds and changes its board), `pieces.json` (81 written pieces; rare
 ones are generated), `enemies.json` (8 enemies in three tiers, each with its own pieces and the
 set it builds from), `run.json` (the map, starting pieces, enemy scaling, rewards, shop prices,
 the two modes) and `events.json` (10 events and the rest).
@@ -117,12 +122,13 @@ the two modes) and `events.json` (10 events and the rest).
 
 | Party | Pieces can move | Pieces stay put |
 |---|---|---|
-| 1 player | 33% of runs won | 37% |
-| 2 players | 43% | 40% |
-| 3 players | 58% | not measured |
-| 4 players | 63% | 70% |
+| 1 player | 34% of runs won | 32% |
+| 2 players | 60% | 36% |
+| 3 players | 60% | not measured |
+| 4 players | 72% | 50% |
 
-Ordinary fights last 3 to 5 rounds, hard fights 6 to 8, the boss 6 to 9. These numbers were set
+Ordinary fights last 3 to 5 rounds, hard fights 6 to 8, the boss 4 to 8. Nothing was retuned
+after the boards grew a row and 32 pieces were added. These numbers were set
 in one sitting after enemies got boards and are first guesses.
 
 `npm run sim` plays single fights against every enemy with two automated parties, one that never

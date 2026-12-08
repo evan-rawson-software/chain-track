@@ -45,6 +45,7 @@ These two come first when other choices conflict with them.
 - **Right clicking a piece that is on the board removes it** (2026-12-07): it goes back to its owner's spare pieces. In a fight that costs an adjustment, like any other way of taking a piece off. With a finger, drag the piece back to the spare pieces or use Take off.
 - **The piece in hand moves smoothly and a ghost of it sits on the grid** (2026-12-07, after the first version snapped the piece itself to cells and felt sticky). The ghost shows the cell the piece would land on.
 - **Nothing marks where a piece may go; the player works that out** (2026-12-07). The green circles on legal cells are gone. In the prototype the ghost appears on any cell, whether or not the piece fits there, and a drop the rules refuse says why. Whether the ghost should also stay silent about fit is Claude's reading of this, not something the designer said.
+- **More pieces, and more variety in what pieces do** (asked for 2026-12-08). Which pieces and which mechanics is proposed; see "The new pieces".
 - **The boards are one row bigger** (2026-12-08): the party's board and the enemy's each gained a row. In the prototype that is 5 rows for one player, up from 4.
 - **Players can place pieces while on the map** (2026-12-07), not only just before a fight. In the mode where pieces stay put, a piece put down on the map can still be moved until a fight begins with it on the board.
 
@@ -91,8 +92,8 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 
 - **Board:** 8 cells wide. 5 rows for one player, plus 2 rows for each further player (8 by 7 for two, 8 by 11 for four). The enemy's board is the same size. The spark enters at the middle row.
 - **Spark:** enters from the left edge at a marked row. Three or four players get two entry points.
-- **Pieces:** 49 written shapes of 1 to 4 cells, plus generated rare pieces of 5 to 8 cells. Bigger shapes have the bigger numbers. Each piece can be turned in quarter turns.
-- **Tabs and sockets:** each piece has a socket (a notch) and usually one or more tabs (knobs that stick out). A socket is an input and a tab is an output. Of the 49 written pieces, 13 have two or three tabs, 9 have two sockets (none smaller than three cells), 8 have no tab at all, and 22 are plain with one of each. They come in three shapes: Ember is pointed, Tide is round, Gale is square. Each also has its own colour.
+- **Pieces:** 81 written shapes of 1 to 4 cells (49 until 2026-12-08), plus generated rare pieces of 5 to 8 cells. Bigger shapes have the bigger numbers. Each piece can be turned in quarter turns.
+- **Tabs and sockets:** each piece has a socket (a notch) and usually one or more tabs (knobs that stick out). A socket is an input and a tab is an output. Of the 81 written pieces, 18 have two or three tabs, 11 have two sockets (none smaller than three cells), 15 have no tab at all, and 40 are plain with one of each. They come in three shapes: Ember is pointed, Tide is round, Gale is square. Each also has its own colour.
 - **The look:** each piece is drawn as one continuous puzzle-piece outline with rounded corners. A tab is a knob on a narrow neck; a socket is the matching cut-out. (The designer asked twice for this, the second time for "closer to puzzle piece shapes".) Pieces are still built from square cells underneath.
 - **Fit:** a tab fits a socket of the same shape, and then the two pieces are linked. A tab may also point at an empty cell. A tab may not press against a flat edge, another tab, a socket of another shape or the edge of the board. A socket may face anything.
 - **Path:** the spark comes in through a piece's socket and goes out through its tabs. A piece with no tabs ends its branch, and hits harder for its size in return. A piece with two or three tabs splits the spark, which follows one branch to its end before the next.
@@ -101,7 +102,7 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 - **Strength of the written pieces:** set by hand to follow the decided rules, and held there by tests that compare pieces of the same size. Roughly: a plain piece is worth 4, 10, 20 or 28 for 1 to 4 cells; no tab multiplies that by about 1.75, two tabs by 0.7, three by 0.5; a second socket by about 1.4; and an L, T or zigzag outline adds 15% to 30% over a bar or square. The strongest written piece is Cataclysm: 4 cells, two sockets, no tab, 60 damage.
 - **Rare pieces:** each player has a 50% chance per deal of one extra, rare piece, marked with a star. It is generated from the deal's number: a random continuous shape of 5 to 8 cells with no holes, at most 4 by 4, with one to three sockets and up to three tabs. Its strength is worked out, not chosen. It starts at 6 per cell. Then one percentage is added up: 8% for every corner in its outline beyond the 4 of a plain block, 40% for each extra socket, and by tabs +75% for none, nothing for one, -30% for two and -50% for three. The result is capped at 120, twice the strongest written piece. Those numbers are in `content/rules.json`. (At first the bonuses multiplied each other, and one piece came out near 190.)
 - **Charge:** each piece on the path adds 1 for the pieces after it on its branch. Each of the first 4 points adds 20% to a piece's amounts, each of the next 4 adds 10%, and each point after that adds 3%. So Charge 4 is +80%, Charge 8 is +120% and Charge 20 is +156%. (Until 2026-12-06 every point added 20%, which ran away on long paths.) One long path through everybody's pieces is therefore worth more than several short ones, which is the main reason for players to link their pieces together.
-- **Effects:** damage (sometimes several hits), block, heal, weaken (for the rest of the round the other side's hits do that percent less, to a most of 75%), extra Charge, thorns (for the rest of the round the other side takes that much for every hit it lands), and the jam and the cut described under "Enemy boards in the prototype". A piece means the same on either side's board: damage goes to the other side, and block and healing to its own. One kind of piece can be **anchored**, so jams do not stop it; no written piece is at the moment.
+- **Effects:** damage (sometimes several hits), block, heal, weaken (for the rest of the round the other side's hits do that percent less, to a most of 75%), extra Charge, thorns (for the rest of the round the other side takes that much for every hit it lands), the jam and the cut described under "Enemy boards in the prototype", and the ones listed under "The new pieces". A piece means the same on either side's board: damage goes to the other side, and block and healing to its own. Four pieces are **anchored** (Keystone, Rivet, Mooring, Stockade): they cannot be jammed or staggered.
 - **Health:** one shared pool, 40 per player (30 until 2026-12-07; raised because an enemy board lands many small hits and some always get through). Block lasts for the round.
 - **Adjustments:** 2 per player per round. One adjustment moves and turns one of your own pieces, or takes it off the board.
 - **Spare pieces:** every piece not on the board. There is no limit yet.
@@ -121,7 +122,7 @@ The designer decided the six points under "Combat" above: a board for each enemy
 - **Where a jam or a cut lands** is set by where the piece stands on its own board. A piece that jams columns jams, on the other board, every column it stands in; a piece that jams rows, every row. A piece that cuts columns cuts the other board from top to bottom level with its right edge; one that cuts rows, from side to side level with its bottom edge. So turning or moving such a piece changes what it hits, for the enemy and for a player who has won one.
 - **When it lands** is set by where the piece comes in its side's path: only pieces that have yet to fire are troubled. A jam late in the enemy's path does little; one that fires first stops most of a board. This is the main thing the players read from the enemy's board.
 - **Each enemy's own pieces:** Bramble Brute has Root Snare (jams columns). Mire Toad has Mud Slick (jams rows). Thornling has Bristle (thorns). Shearwing has Wing Shear (cuts columns). Lockjaw has Clamp (jams columns) and Split (cuts rows). Rust Colossus has Plating (block and thorns) and Quake (three cells wide, so it jams three columns). Mirror Warden has Thorn Mantle (thorns and block) and Reflecting Pool (jams rows and heals). The Unraveller has Pull Thread (cuts columns), Snarl (jams columns) and Fray (cuts rows and weakens). Each also does some damage or block. They are in `content/enemies.json` and are never dealt, sold or found in events.
-- **Each enemy's set** is its own pieces plus 12 to 15 ordinary ones that suit it: the Brute's are mostly ember attackers, the Toad's mostly tide blockers, the Thornling's gale pieces with many small hits. A hard enemy's rare piece, made for the fight, joins its set and may be on its board.
+- **Each enemy's set** is its own pieces plus 17 to 21 ordinary ones that suit it: the Brute's are mostly ember attackers, the Toad's mostly tide blockers, the Thornling's gale pieces with many small hits. A hard enemy's rare piece, made for the fight, joins its set and may be on its board.
 - **Building the board.** The board is grown outwards from the spark's entry from a seed, so every piece on it is reached by the spark. One of the enemy's own pieces is always on it, never two of the same one, and at most two of the same ordinary piece unless nothing else fits. An ordinary enemy starts with 3 pieces against one player, a hard one with 5 and a boss with 6, and 2 more for each further player.
 - **Small pieces early, big ones late.** The enemy reaches for sizes with the same weights that decide rewards by floor, so early boards are mostly one and two cells.
 - **Changing each round.** Before each round after the first the enemy makes one change, or two against three or four players. Half the time it moves a piece that nothing hangs from to another spot; otherwise it adds a piece. If it can do neither it takes the end off a branch and builds it again differently. The pieces that are new or moved are ringed in white, and the players see the board before they adjust.
@@ -131,6 +132,26 @@ The designer decided the six points under "Combat" above: a board for each enemy
 - **Gone:** the written moves, the guard that lasted into the next round, and the round in which an enemy took double damage. Nothing replaces that last one yet.
 - **The screen.** The enemy's board is drawn above the party's on a phone and beside it on a monitor, in its own colour. Tapping one of its pieces, or resting the mouse on it, says what the piece does and when it fires. During a round the piece that is firing lights up on whichever board it is on.
 - **The practice fight is gone.** It was off the menu already; with fights now needing a run's numbers it was dropped rather than kept in step. `npm run sim` still fights every enemy on its own.
+
+### The new pieces (added 2026-12-08)
+
+The designer asked for more pieces and more variety of mechanics. These 32 pieces and what they do are **proposed**. Each new mechanic is on a few pieces of different sizes, so it can be tried small before it matters. All of them work the same on the enemy's board.
+
+- **Damage that ignores block:** Needle, Splinter, Lance, Forked Lance, Harpoon, Maul. An answer to enemies that hide behind block.
+- **Damage that heals by what gets through:** Siphon, Leech Vine, Bloodletter, Reaver, Tidewraith. Block on the other side cuts the healing as well as the damage.
+- **Taking block off the other side:** Riffle, Shatter, Scour. Worth most just before a big hit.
+- **Stagger:** Trip and Bola. The other side's next piece does not fire, and passes the spark on with no Charge. The party fires first on each beat, so a stagger that fires third stops the enemy's third piece: line it up with the piece you most want stopped. An enemy's stagger stops the party's next piece.
+- **Clearing your own board:** Sweep and Tidebreak take every jam and cut off their own board for the pieces still to fire.
+- **Backlash:** Wildfire and Meltdown hit very hard and cost their own side health, which block stops. So block has to fire before them.
+- **Bashing with block:** Ram, Battering Ram and Citadel deal damage equal to the block their side has at that moment. The block is not spent. Enemy hits that land first use it up.
+- **Growing with the fight:** Kindling, Smoulder and Ember Trail start weak and gain a fixed amount for every round the fight has lasted.
+- **Stronger in a crowd:** Cobble, Barnacle, Stockade and Citadel gain a fixed amount for each other piece touching them, linked or not. This is the first effect that depends on how tightly the board is packed.
+- **Anchored:** Rivet, Mooring and Stockade join Keystone. An anchored piece cannot be jammed or staggered.
+- **Thorns for the party:** Caltrop is an ordinary piece with thorns of 1.
+- **Rare pieces** can now also come with damage that ignores block or damage that heals, at three quarters and two thirds of their worked-out strength.
+- **Strength.** Each new piece was given the same strength as existing pieces of its size, connectors and shape, counting the new mechanics roughly: ignoring block as a third more, healing as half as much again, a stagger as 8, a clear as 4, backlash as half its amount taken off, a bash of all your block as 10, growing as three rounds' worth and a crowd as two neighbours. These weights are guesses; the tests that hold the designer's strength rules still pass.
+- **Where they turn up.** In shops and events like any other piece, and each enemy has five or six of them in its set, so they are on enemy boards and among fight rewards.
+- **Not tried:** effects that last beyond the round, pieces that change other pieces, and anything that depends on the three connector shapes as colours to collect.
 
 ### Playing alone and together in the prototype (built 2026-12-08)
 
@@ -183,14 +204,14 @@ An automated party played whole runs, taking a random path but resting when hurt
 
 | Players | Pieces can move | Pieces stay put |
 | --- | --- | --- |
-| 1 | 33% of 100 runs | 37% of 60 |
-| 2 | 43% of 100 | 40% of 60 |
-| 3 | 58% of 60 | not measured |
-| 4 | 63% of 60 | 70% of 40 |
+| 1 | 34% of 80 runs | 32% of 50 |
+| 2 | 60% of 80 | 36% of 50 |
+| 3 | 60% of 50 | not measured |
+| 4 | 72% of 50 | 50% of 40 |
 
-These are with the boards one row bigger. The extra row changed little when pieces can move (34%, 40%, 62% and 63% before it). With pieces staying put, one player rose from 20% to 37%: there is more room to build round pieces that cannot be moved.
+These are with the boards one row bigger and the 32 new pieces. Nothing was retuned for either change. Before the new pieces the figures were 33%, 43%, 58% and 63% with pieces free to move and 37%, 40% and 70% with pieces staying put; before the extra row, 34%, 40%, 62% and 63%, and 20%, 42% and 70%. With 40 to 80 runs each, a difference of ten points either way is within the noise, so the only clear changes are that two players do better with the new pieces and that a lone player with pieces staying put does better on the bigger board.
 
-With pieces free to move, ordinary fights were won 94% to 98% of the time in 3 to 5 rounds, hard fights 70% to 91% in 6 to 8, and the boss 48% to 76% in 6 to 9. An ordinary fight costs a lone player about 7 of 40 health.
+With pieces free to move, ordinary fights were won 92% to 99% of the time in 3 to 5 rounds, hard fights 71% to 86% in 6 to 8, and the boss 60% to 88% in 4 to 8. An ordinary fight costs a lone player about 7 of 40 health.
 
 - **These numbers were tuned in one sitting and are first guesses.** The aim was the old shape: cheap early fights, a boss that decides the run, and fights long enough (4 or more rounds) for the enemy's changing board to matter.
 - **Small parties find it harder than before** (one player won 47% and two won 57% under the old rules) **and four players no longer walk through it** (93% before).

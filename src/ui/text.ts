@@ -3,11 +3,18 @@
 import type { Effect } from '../rules';
 
 export function effectText(e: Effect): string {
+  // What a piece gains from a long fight or a crowded board, said after its amount.
+  const more = (x: { grow?: number; near?: number }) =>
+    `${x.grow ? `, and ${x.grow} more for each round the fight has lasted` : ''}${x.near ? `, and ${x.near} more for each piece touching it` : ''}`;
   switch (e.kind) {
-    case 'damage':
-      return (e.hits ?? 1) > 1 ? `Deal ${e.amount} damage ${e.hits} times` : `Deal ${e.amount} damage`;
+    case 'damage': {
+      const times = (e.hits ?? 1) > 1 ? ` ${e.hits} times` : '';
+      const kind = e.pierce ? ' that ignores block' : '';
+      const heal = e.leech ? '. Heal by what gets through' : '';
+      return `Deal ${e.amount} damage${kind}${times}${more(e)}${heal}`;
+    }
     case 'block':
-      return `Gain ${e.amount} block`;
+      return `Gain ${e.amount} block${more(e)}`;
     case 'heal':
       return `Heal ${e.amount}`;
     case 'weaken':
@@ -16,6 +23,16 @@ export function effectText(e: Effect): string {
       return `Add ${e.amount} extra Charge for the pieces after it`;
     case 'thorns':
       return `For the rest of the round, the other side takes ${e.amount} for every hit it lands`;
+    case 'strip':
+      return `The other side loses up to ${e.amount} block`;
+    case 'stagger':
+      return "The other side's next piece does not fire";
+    case 'clear':
+      return 'Takes every jam and cut off your own board';
+    case 'backlash':
+      return `Your own side takes ${e.amount}`;
+    case 'bash':
+      return e.amount === 100 ? 'Deal damage equal to the block you have at that moment' : `Deal damage equal to ${e.amount}% of the block you have at that moment`;
     case 'jam':
       return e.line === 'columns'
         ? 'Jams, on the other board, every column this piece stands in, for the rest of the round'

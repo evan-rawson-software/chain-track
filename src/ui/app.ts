@@ -756,17 +756,27 @@ export function startApp(root: HTMLElement): void {
   // ---- playback ----------------------------------------------------------
 
   /** What one effect came to, in a few words. Lines on a board are counted from 1, as the board numbers them. */
-  function resultText(r: EffectResult): string {
+  function resultText(r: EffectResult, fired = false): string {
     const lines = (word: string) => `${word}${(r.at ?? []).length > 1 ? 's' : ''} ${list((r.at ?? []).map((n) => n + 1))}`;
     switch (r.kind) {
       case 'damage':
-        return r.hits > 1 ? `hits ${r.hits} times for ${r.value}` : `hits for ${r.value}`;
+        return `hits ${r.hits > 1 ? `${r.hits} times ` : ''}for ${r.value}${r.pierce ? ', ignoring block' : ''}${r.leech ? ', and heals by what gets through' : ''}`;
       case 'block':
         return `+${r.value} block`;
       case 'heal':
         return `heals ${r.value}`;
       case 'weaken':
         return `the other side's hits do ${r.value}% less`;
+      case 'strip':
+        return `takes ${r.value} block off the other side`;
+      case 'stagger':
+        return "staggers the other side's next piece";
+      case 'clear':
+        return 'takes the jams and cuts off its own board';
+      case 'backlash':
+        return `costs its own side ${r.value}`;
+      case 'bash':
+        return fired ? `bashes with its block for ${r.value}` : `bashes with ${r.value}% of its block`;
       case 'charge':
         return `+${r.value} extra Charge`;
       case 'thorns':
@@ -782,10 +792,10 @@ export function startApp(root: HTMLElement): void {
     if (ev.type === 'piece') {
       const ours = ev.side === 'party';
       const name = `${ours ? '' : `${enemy().name}'s `}${defOf(ours ? f.board : f.foe, defs, ev.step.uid).name}`;
-      if (!ev.step.fired) return `${name} is jammed and does not fire.`;
+      if (!ev.step.fired) return `${name} is ${ev.step.skipped === 'stagger' ? 'staggered' : 'jammed'} and does not fire.`;
       const charge = ev.step.charge > 0 ? ` (Charge ${ev.step.charge})` : '';
       const thorns = ev.thornsTaken > 0 ? ` Thorns cost ${ours ? 'you' : 'it'} ${ev.thornsTaken}.` : '';
-      return `${name}${charge}: ${ev.step.results.map(resultText).join(', ')}.${thorns}`;
+      return `${name}${charge}: ${ev.step.results.map((r) => resultText(r, true)).join(', ')}.${thorns}`;
     }
     return ev.result === 'won' ? 'The enemy is defeated.' : 'The party is defeated.';
   }
@@ -1084,7 +1094,7 @@ export function startApp(root: HTMLElement): void {
     if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Feed the second one from another branch, or lead the spark back round to it in a loop.'));
     if (tabs === 0) notes.push(h('li', {}, 'No tabs: this branch of the spark ends here.'));
     if (tabs > 1) notes.push(h('li', {}, 'Several tabs: the spark splits and carries on out of each one.'));
-    if (def.anchor) notes.push(h('li', {}, 'Anchored: a jam does not stop it.'));
+    if (def.anchor) notes.push(h('li', {}, 'Anchored: it cannot be jammed or staggered.'));
     if (step) {
       for (const { s, i } of firings) {
         notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${chargeBonus(s.charge, rules())}%` : ''}.`));
@@ -1197,8 +1207,9 @@ export function startApp(root: HTMLElement): void {
     if (!f) return [h('section', { class: 'panel' }, h('p', {}, 'There is no fight here.'), h('button', { type: 'button', onclick: toSetup }, 'Home'))];
     const over = f.result !== 'ongoing';
     // Nothing is jammed or cut until a piece does it in the round, so the board is drawn clear.
-    const steps = resolveChain(b, defs, rules());
-    const foeSteps = resolveChain(f.foe, defs, rules(), NO_MARKS, f.foePercent);
+    // Some pieces grow as a fight goes on, so the numbers on both boards are for this round.
+    const steps = resolveChain(b, defs, rules(), NO_MARKS, 100, f.round);
+    const foeSteps = resolveChain(f.foe, defs, rules(), NO_MARKS, f.foePercent, f.round);
     shownSteps = steps;
     shownFoe = { board: f.foe, steps: foeSteps, percent: f.foePercent };
 

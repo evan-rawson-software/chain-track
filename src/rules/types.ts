@@ -18,8 +18,13 @@ export type Line = 'columns' | 'rows';
  * scaled by Charge unless noted.
  */
 export type Effect =
-  | { kind: 'damage'; amount: number; hits?: number }
-  | { kind: 'block'; amount: number }
+  /**
+   * `pierce`: the damage ignores block. `leech`: the piece's side heals by what gets through.
+   * `grow`: this much more for each round of the fight before this one.
+   * `near`: this much more for each other piece touching this one.
+   */
+  | { kind: 'damage'; amount: number; hits?: number; pierce?: boolean; leech?: boolean; grow?: number; near?: number }
+  | { kind: 'block'; amount: number; grow?: number; near?: number }
   | { kind: 'heal'; amount: number }
   /** For the rest of the round, every hit the other side lands does this percent less. */
   | { kind: 'weaken'; amount: number }
@@ -27,6 +32,16 @@ export type Effect =
   | { kind: 'charge'; amount: number }
   /** For the rest of the round, the other side takes this much for every hit it lands. */
   | { kind: 'thorns'; amount: number }
+  /** The other side loses up to this much block. */
+  | { kind: 'strip'; amount: number }
+  /** The other side's next piece does not fire: the spark passes through it with no Charge. An anchored piece shrugs it off. */
+  | { kind: 'stagger' }
+  /** Every jam and cut is taken off this piece's own board. */
+  | { kind: 'clear' }
+  /** This piece's own side takes this much. Block stops it. Not scaled by Charge. */
+  | { kind: 'backlash'; amount: number }
+  /** Deals damage equal to this percent of the block its side has when it fires. */
+  | { kind: 'bash'; amount: number }
   /** Jams, on the other side's board, every column or row this piece stands in, for the rest of the round. */
   | { kind: 'jam'; line: Line }
   /** Cuts the other side's board along this piece's right edge (columns) or bottom edge (rows), for the rest of the round. */
@@ -52,7 +67,7 @@ export interface PieceDef {
   cells: [number, number][];
   ports: Port[];
   effects: Effect[];
-  /** An anchored piece ignores jams. */
+  /** An anchored piece ignores jams and is not staggered. */
   anchor?: boolean;
   /** A rare piece: an odd shape of 5 to 8 cells, generated for the deal and dealt only now and then. */
   rare?: boolean;
@@ -216,6 +231,9 @@ export interface EffectResult {
   /** A jam or a cut: which way it runs, and the columns or rows it names on the other board. */
   line?: Line;
   at?: number[];
+  /** Damage that ignores block, and damage that heals its own side by what gets through. */
+  pierce?: boolean;
+  leech?: boolean;
 }
 
 /** One firing: the spark entering one socket of a piece. A piece with two sockets can appear twice. */
@@ -225,7 +243,7 @@ export interface ChainStep {
   from: string | null;
   fired: boolean;
   /** Why it did not fire. */
-  skipped?: 'jam';
+  skipped?: 'jam' | 'stagger';
   /** Charge the piece fired with. */
   charge: number;
   /** Set when Charge was reset on the way into this piece. */
