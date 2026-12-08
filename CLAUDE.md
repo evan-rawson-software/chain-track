@@ -41,6 +41,11 @@ look at the changed screens at phone width, before pushing.
   `adjust`) and what will happen (`resolveChain`, `playRound`), and draws the answer.
 - **Phone first.** The owner plays on a phone. Check screens at about 390px wide.
 - Plain language in everything the player reads.
+- **The look is "Pop"**, chosen by the owner: flat bright colour, one dark outline colour
+  (`--ink`), hard shadows, white cards on a blue ground, pill buttons, Fredoka. The tokens are at
+  the top of `src/ui/style.css` and the top of `src/ui/draw.ts`. Text is either on the ground
+  (white) or on a card (dark): use `--text` and `--dim`, which follow whichever it is, and keep
+  text at 4.5:1 contrast or better. Do not use a player's colour or a connector's colour for text.
 
 ## The board
 

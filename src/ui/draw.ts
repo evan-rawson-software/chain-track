@@ -7,21 +7,20 @@ import type { Board, ChainStep, Connector, Defs, EffectResult, Link, PieceDef, P
 import { iconAt } from './icons';
 
 export const CELL = 48;
-/** Margins round the board, in the same units: room for the spark arrows and the numbers. */
-export const MARGIN = { left: 22, top: 16, right: 14, bottom: 4 };
+/** Margins round the board, in the same units: room for the spark arrows, the numbers and the pieces' shadows. */
+export const MARGIN = { left: 22, top: 16, right: 14, bottom: 7 };
 
-export const OWNER_COLOR = ['#b9a0ff', '#ff8fc0', '#e8d66a', '#cfd6e6'];
-const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#ff8a4c', tide: '#4db2ff', gale: '#5fd6a0' };
-const FX_COLOR: Record<EffectResult['kind'], string> = {
-  damage: '#ff9b8f',
-  block: '#8fcbff',
-  heal: '#6fdc8c',
-  weaken: '#d5a6ff',
-  charge: '#ffd166',
-};
-const GOLD = '#ffd166';
-const BAD = '#ff6b6b';
-const DARK = '#13151b';
+// The "Pop" look: flat bright colour, one dark outline colour, hard shadows.
+const INK = '#14142b';
+/** One colour for each player's pieces. They differ in lightness as well as hue. */
+export const OWNER_COLOR = ['#ffd23f', '#ff8fb8', '#b79cff', '#f4f1e6'];
+const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#ff5a1f', tide: '#19a7f0', gale: '#1fbf6b' };
+const GOLD = '#ffd23f';
+const BAD = '#f03e5a';
+const BOARD = '#1b1f5e';
+const BOARD_CELL = '#262b78';
+/** How far a piece's shadow drops, as a share of a cell. */
+const DROP = 0.075;
 
 // Knob proportions, as shares of a cell.
 const DEPTH = 0.3; // how far a knob reaches
@@ -148,8 +147,8 @@ function connectorMarks(outline: Outline, ports: Port[], cell: number, kind: Por
     const color = CONNECTOR_COLOR[port.type];
     out +=
       kind === 'socket'
-        ? `<path d="${knob.d}" fill="none" stroke="${color}" stroke-width="${cell * 0.06}" stroke-linejoin="round" stroke-linecap="round"/>`
-        : `<circle cx="${knob.head.x.toFixed(2)}" cy="${knob.head.y.toFixed(2)}" r="${cell * 0.075}" fill="${color}" stroke="${DARK}" stroke-width="${cell * 0.02}"/>`;
+        ? `<path d="${knob.d}" fill="none" stroke="${color}" stroke-width="${cell * 0.07}" stroke-linejoin="round" stroke-linecap="round"/>`
+        : `<circle cx="${knob.head.x.toFixed(2)}" cy="${knob.head.y.toFixed(2)}" r="${cell * 0.068}" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.028}"/>`;
   }
   return out;
 }
@@ -169,8 +168,8 @@ function label(results: EffectResult[], cx: number, cy: number, cell: number): s
     const y = cy + (i - (results.length - 1) / 2) * gap;
     const width = size * 0.95 + text.length * size * 0.56;
     const x = cx - width / 2;
-    out += iconAt(r.kind, x, y - size / 2, size * 0.9, FX_COLOR[r.kind]);
-    out += `<text x="${x + size * 0.98}" y="${y}" font-size="${size}" fill="${FX_COLOR[r.kind]}" dominant-baseline="central">${text}</text>`;
+    out += iconAt(r.kind, x, y - size / 2, size * 0.9, INK);
+    out += `<text x="${x + size * 0.98}" y="${y}" font-size="${size}" fill="${INK}" dominant-baseline="central">${text}</text>`;
   });
   return out;
 }
@@ -202,12 +201,13 @@ export function pieceSvg(def: PieceDef, rot: Rot, owner: number, cell: number, s
   const at = labelCentre(shape.ports, shape.handle, cell);
   return (
     `<svg viewBox="${-pad} ${-pad} ${w} ${h}" width="${w}" height="${h}" class="piece-svg" aria-hidden="true">` +
-    `<path d="${outline.d}" fill="${color}" fill-opacity="0.32" stroke="${color}" stroke-width="${cell * 0.06}" stroke-linejoin="round"/>` +
+    `<path d="${outline.d}" transform="translate(0 ${cell * DROP})" fill="${INK}"/>` +
+    `<path d="${outline.d}" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.06}" stroke-linejoin="round"/>` +
     connectorMarks(outline, shape.ports, cell, 'socket') +
     connectorMarks(outline, shape.ports, cell, 'tab') +
-    (def.anchor ? `<circle cx="${at.x}" cy="${at.y}" r="${cell * 0.4}" fill="none" stroke="${GOLD}" stroke-width="${cell * 0.05}"/>` : '') +
+    (def.anchor ? `<circle cx="${at.x}" cy="${at.y}" r="${cell * 0.4}" fill="none" stroke="${INK}" stroke-width="${cell * 0.05}" stroke-dasharray="${cell * 0.1} ${cell * 0.08}"/>` : '') +
     label(baseResults(def), at.x, at.y, cell) +
-    (showHandle ? `<circle cx="${shape.handle.x * cell + cell * 0.2}" cy="${shape.handle.y * cell + cell * 0.2}" r="${cell * 0.07}" fill="#fff"/>` : '') +
+    (showHandle ? `<circle cx="${shape.handle.x * cell + cell * 0.2}" cy="${shape.handle.y * cell + cell * 0.2}" r="${cell * 0.08}" fill="#fff" stroke="${INK}" stroke-width="${cell * 0.03}"/>` : '') +
     '</svg>'
   );
 }
@@ -243,27 +243,30 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   const pieces = onBoard(board, defs);
   let out =
     `<svg viewBox="${-MARGIN.left} ${-MARGIN.top} ${W + MARGIN.left + MARGIN.right} ${H + MARGIN.top + MARGIN.bottom}" class="board-svg" role="img" aria-label="The board">` +
-    `<defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="10" fill="${BAD}" fill-opacity="0.42"/></pattern></defs>`;
+    `<defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="10" fill="${BAD}" fill-opacity="0.62"/></pattern></defs>`;
 
   // Column and row numbers.
   for (let x = 0; x < board.width; x++) {
     const hot = view.intent.jamColumns.includes(x);
-    out += `<text x="${x * CELL + CELL / 2}" y="-5" font-size="11" text-anchor="middle" fill="${hot ? BAD : '#9aa3b5'}"${hot ? ' font-weight="700"' : ''}>${x + 1}</text>`;
+    out += `<text class="axis${hot ? ' hot' : ''}" x="${x * CELL + CELL / 2}" y="-5" font-size="11" text-anchor="middle">${x + 1}</text>`;
   }
   for (let y = 0; y < board.height; y++) {
     const hot = view.intent.jamRows.includes(y);
-    out += `<text x="${W + 8}" y="${y * CELL + CELL / 2}" font-size="11" text-anchor="middle" dominant-baseline="central" fill="${hot ? BAD : '#9aa3b5'}"${hot ? ' font-weight="700"' : ''}>${y + 1}</text>`;
+    out += `<text class="axis${hot ? ' hot' : ''}" x="${W + 8}" y="${y * CELL + CELL / 2}" font-size="11" text-anchor="middle" dominant-baseline="central">${y + 1}</text>`;
   }
 
   // Cells.
-  out += `<rect x="0" y="0" width="${W}" height="${H}" rx="6" fill="#0d0f14" stroke="#333a4a"/>`;
+  out += `<rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="${BOARD}" stroke="${INK}" stroke-width="3"/>`;
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x < board.width; x++) {
-      out += `<rect x="${x * CELL + 1.5}" y="${y * CELL + 1.5}" width="${CELL - 3}" height="${CELL - 3}" rx="5" fill="none" stroke="#262c3a" stroke-dasharray="3 3"/>`;
+      out += `<rect x="${x * CELL + 3.5}" y="${y * CELL + 3.5}" width="${CELL - 7}" height="${CELL - 7}" rx="8" fill="${BOARD_CELL}"/>`;
     }
   }
 
-  // Pieces: the bodies first, so that every tab can then be seen sitting in its socket.
+  // Pieces: every shadow first, so that no shadow falls across another piece; then the bodies; then
+  // the tabs, so that every tab can be seen sitting in its socket.
+  let shadows = '';
+  let bodies = '';
   let overlays = '';
   for (const p of pieces) {
     const hit = order.get(p.uid);
@@ -277,31 +280,33 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     if (view.selected === p.uid) classes.push('selected');
     const move = `transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL})"`;
     const at = labelCentre(shape.ports, shape.handle, CELL);
-    out += `<g class="${classes.join(' ')}" data-uid="${p.uid}" ${move}>`;
-    out += `<path class="outline" d="${outline.d}" fill="${color}" fill-opacity="${hit ? 0.32 : 0.14}" stroke="${color}" stroke-width="2.6" stroke-linejoin="round"${hit ? '' : ' stroke-dasharray="5 4"'}/>`;
-    out += connectorMarks(outline, shape.ports, CELL, 'socket');
-    if (p.def.anchor) out += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${GOLD}" stroke-width="2"/>`;
-    if (isJammed) out += iconAt('jam', at.x - 9, at.y - 4, 18, BAD);
-    else out += label(hit ? hit.step.results : baseResults(p.def), at.x, at.y + (hit ? 5 : 0), CELL);
+    // A piece the spark reaches stands up off the board. One it does not reach lies flat and faded.
+    if (hit) shadows += `<path d="${outline.d}" transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL + CELL * DROP})" fill="${INK}" pointer-events="none"/>`;
+    bodies += `<g class="${classes.join(' ')}" data-uid="${p.uid}" ${move}>`;
+    bodies += `<path class="outline" d="${outline.d}" fill="${color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"${hit ? '' : ' stroke-dasharray="5 4"'}/>`;
+    bodies += connectorMarks(outline, shape.ports, CELL, 'socket');
+    if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
+    if (isJammed) bodies += iconAt('jam', at.x - 9, at.y - 4, 18, INK);
+    else bodies += label(hit ? hit.step.results : baseResults(p.def), at.x, at.y + (hit ? 7 : 0), CELL);
     if (hit) {
       const bx = shape.handle.x * CELL + 12;
       const by = shape.handle.y * CELL + 12;
-      out += `<circle cx="${bx}" cy="${by}" r="7.5" fill="${isJammed ? BAD : GOLD}"/><text x="${bx}" y="${by}" font-size="10" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#1a1400">${hit.n}</text>`;
+      bodies += `<circle cx="${bx}" cy="${by}" r="8" fill="${isJammed ? BAD : '#ffffff'}" stroke="${INK}" stroke-width="1.6"/><text x="${bx}" y="${by + 0.5}" font-size="10" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${isJammed ? '#ffffff' : INK}">${hit.n}</text>`;
       if (hit.times > 1 && hit.step.fired) {
-        out += `<text x="${bx + 9}" y="${by}" font-size="9.5" font-weight="800" dominant-baseline="central" fill="${GOLD}">fires ×${hit.times}</text>`;
+        bodies += `<text x="${bx + 11}" y="${by + 0.5}" font-size="9.5" font-weight="700" dominant-baseline="central" fill="${INK}">fires ×${hit.times}</text>`;
       } else if (hit.step.fired && hit.step.charge > 0) {
-        out += `<text x="${bx + 9}" y="${by}" font-size="8.5" font-weight="800" dominant-baseline="central" fill="${GOLD}">+${view.chargeBonus(hit.step.charge)}%</text>`;
+        bodies += `<text x="${bx + 11}" y="${by + 0.5}" font-size="9" font-weight="700" dominant-baseline="central" fill="${INK}">+${view.chargeBonus(hit.step.charge)}%</text>`;
       }
     }
     if (view.locked?.includes(p.uid)) {
-      // A pin in the corner of the handle cell opposite the firing number.
-      const px = shape.handle.x * CELL + CELL - 10;
-      const py = shape.handle.y * CELL + CELL - 10;
-      out += `<circle cx="${px}" cy="${py}" r="5" fill="#e9ebf1" stroke="${DARK}" stroke-width="1.5"/><circle cx="${px}" cy="${py}" r="1.8" fill="${DARK}"/>`;
+      // A pin in the corner of the handle cell below the firing number, clear of the label.
+      const px = shape.handle.x * CELL + 10;
+      const py = shape.handle.y * CELL + CELL - 9;
+      bodies += `<circle cx="${px}" cy="${py}" r="5" fill="#ffffff" stroke="${INK}" stroke-width="1.6"/><circle cx="${px}" cy="${py}" r="1.9" fill="${INK}"/>`;
     }
-    out += '</g>';
+    bodies += '</g>';
 
-    // Over everything: a gold rim where a tab sits in a socket, then the tabs' coloured dots.
+    // Over everything: a white rim where a tab sits in a socket, then the tabs' coloured dots.
     let rims = '';
     for (const port of shape.ports) {
       if (port.kind !== 'tab') continue;
@@ -309,11 +314,11 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
         (l) => l.from === p.uid && l.x === port.x + p.placed.x && l.y === port.y + p.placed.y && l.side === port.side,
       );
       const knob = outline.knobs.get(portKey(port));
-      if (linked && knob) rims += `<path d="${knob.d}" fill="none" stroke="${GOLD}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (linked && knob) rims += `<path d="${knob.d}" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
-    overlays += `<g pointer-events="none" ${move}${hit ? '' : ' opacity="0.6"'}>${rims}${connectorMarks(outline, shape.ports, CELL, 'tab')}</g>`;
+    overlays += `<g pointer-events="none" ${move}${hit ? '' : ' opacity="0.55"'}>${rims}${connectorMarks(outline, shape.ports, CELL, 'tab')}</g>`;
   }
-  out += overlays;
+  out += shadows + bodies + overlays;
 
   // Jammed cells and cut lines go over the pieces so they can always be seen.
   for (let y = 0; y < board.height; y++) {
@@ -325,10 +330,10 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   }
   for (const cut of view.intent.cuts) {
     const at = (cut.after + 1) * CELL;
-    out +=
-      cut.axis === 'v'
-        ? `<line x1="${at}" y1="-4" x2="${at}" y2="${H + 2}" stroke="${BAD}" stroke-width="3" stroke-dasharray="7 5"/>`
-        : `<line x1="-4" y1="${at}" x2="${W + 2}" y2="${at}" stroke="${BAD}" stroke-width="3" stroke-dasharray="7 5"/>`;
+    const line = cut.axis === 'v' ? `x1="${at}" y1="-4" x2="${at}" y2="${H + 3}"` : `x1="-4" y1="${at}" x2="${W + 3}" y2="${at}"`;
+    // A dashed white line with a dark edge, so it shows on the board and on every colour of piece.
+    out += `<line ${line} stroke="${INK}" stroke-width="7" stroke-dasharray="8 8" stroke-linecap="round" pointer-events="none"/>`;
+    out += `<line ${line} stroke="#ffffff" stroke-width="3.4" stroke-dasharray="8 8" stroke-linecap="round" pointer-events="none"/>`;
   }
 
   // Where the spark comes in: a gold point that reaches into the first piece's socket.
@@ -344,12 +349,12 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
       [back.x + d.dy * 10, back.y + d.dx * 10],
       [back.x - d.dy * 10, back.y - d.dx * 10],
     ];
-    out += `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${taken ? GOLD : 'none'}" stroke="${GOLD}" stroke-width="2" stroke-linejoin="round" pointer-events="none"/>`;
+    out += `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${taken ? GOLD : '#ffffff'}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" pointer-events="none"/>`;
   }
 
   // Cells the selected piece may go to.
   for (const spot of view.legal) {
-    out += `<circle class="spot" cx="${spot.x * CELL + CELL / 2}" cy="${spot.y * CELL + CELL / 2}" r="7" fill="#6fdc8c" fill-opacity="0.85" stroke="${DARK}" stroke-width="1.5" pointer-events="none"/>`;
+    out += `<circle class="spot" cx="${spot.x * CELL + CELL / 2}" cy="${spot.y * CELL + CELL / 2}" r="8" fill="#7df2a8" stroke="${INK}" stroke-width="2" pointer-events="none"/>`;
   }
   return out + '</svg>';
 }

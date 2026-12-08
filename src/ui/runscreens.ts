@@ -49,64 +49,97 @@ const KIND_ABOUT: Record<NodeKind, string> = {
   rest: 'Heal, or train to raise the party\'s full health.',
   boss: 'The end of the run.',
 };
-const KIND_COLOR: Record<NodeKind, string> = { fight: '#ff9b8f', elite: '#ff6b6b', event: '#d5a6ff', shop: '#ffd166', rest: '#6fdc8c', boss: '#ff6b6b' };
+const KIND_COLOR: Record<NodeKind, string> = { fight: '#ff8a3d', elite: '#f03e5a', event: '#b88cff', shop: '#ffd23f', rest: '#7df2a8', boss: '#ffffff' };
+const INK = '#14142b';
 const KIND_ICON: Record<NodeKind, 'damage' | 'thorns' | 'shop' | 'rest' | 'boss' | null> = { fight: 'damage', elite: 'thorns', event: null, shop: 'shop', rest: 'rest', boss: 'boss' };
 
 const NOTHING: ResolvedIntent = { name: '', attack: 0, guard: 0, jammed: [], jamColumns: [], jamRows: [], cuts: [], thorns: 0, exposed: false };
 
 const icon = (name: keyof typeof ICONS, cls = '') => h('span', { class: `icon ${cls}`, html: ICONS[name] });
 
-/** Where the party stands: floor, health, coins and the mode. Shown at the top of every screen of a run. */
+/** Where the party stands: floor and mode on the left, health and coins as counters on the right. Shown at the top of every screen of a run. */
 export function statusStrip(run: Run, showHealth = true): HTMLElement {
   const floors = run.map.floors.length;
   return h(
     'div',
     { class: 'run-strip' },
-    h('span', {}, floorOf(run) === 0 ? 'Setting out' : `Floor ${floorOf(run)} of ${floors}`),
-    showHealth ? h('span', { class: 'strip-health', title: 'Party health' }, icon('heart'), `${run.health} / ${run.maxHealth}`) : null,
-    h('span', { class: 'strip-coins', title: 'Coins' }, icon('coin'), String(run.coins)),
-    h('span', { class: 'fine' }, run.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move'),
+    h(
+      'div',
+      { class: 'strip-where' },
+      h('strong', {}, floorOf(run) === 0 ? 'Setting out' : `Floor ${floorOf(run)} of ${floors}`),
+      h('span', {}, run.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move'),
+    ),
+    h(
+      'div',
+      { class: 'strip-pills' },
+      showHealth ? h('span', { class: 'pill strip-health', title: 'Party health' }, icon('heart'), `${run.health} / ${run.maxHealth}`) : null,
+      h('span', { class: 'pill strip-coins', title: 'Coins' }, icon('coin'), String(run.coins)),
+    ),
   );
 }
 
 // ---- the map --------------------------------------------------------------
 
-const ROW = 70;
-const MAP_W = 320;
+const ROW = 62;
+const MAP_W = 340;
 
+/**
+ * The map as chunky discs on a dark panel. The path walked is a solid white
+ * line, the ways on from here are dotted in yellow, and the places the party
+ * can go next carry a "Go" tag.
+ */
 function mapSvg(run: Run): string {
   const floors = run.map.floors;
-  const at = (f: number, i: number) => ({ x: Math.round((MAP_W * (i + 1)) / (floors[f].length + 1)), y: 32 + f * ROW });
+  const at = (f: number, i: number) => ({ x: Math.round(18 + ((MAP_W - 18) * (i + 1)) / (floors[f].length + 1)), y: 36 + f * ROW });
   const open = reachable(run.map, run.path);
   const here = run.path.length - 1;
-  let lines = '';
+  const height = 36 + (floors.length - 1) * ROW + 42;
+  const tag = (x: number, y: number, text: string, fill: string) => {
+    const w = text.length * 7 + 16;
+    return `<rect x="${x + 26}" y="${y - 10}" width="${w}" height="20" rx="10" fill="${fill}" stroke="${INK}" stroke-width="2.5"/><text x="${x + 26 + w / 2}" y="${y + 0.5}" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${INK}">${text}</text>`;
+  };
+  let far = '';
+  let near = '';
   let nodes = '';
   for (let f = 0; f < floors.length; f++) {
     for (const node of floors[f]) {
       const a = at(f, node.index);
       const done = run.path[f] === node.index;
       const next = f === run.path.length && open.includes(node.index);
+      const missed = f < run.path.length && !done;
       for (const j of node.next) {
         const b = at(f + 1, j);
-        const walked = done && run.path[f + 1] === j;
-        const ahead = done && f === here;
-        lines += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${walked ? '#ffd166' : ahead ? '#e9ebf1' : '#3a4256'}" stroke-width="${walked || ahead ? 3 : 2}"${walked || ahead ? '' : ' stroke-dasharray="4 5"'} stroke-linecap="round"/>`;
+        const line = `x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-linecap="round"`;
+        if (done && run.path[f + 1] === j) near += `<line ${line} stroke="${INK}" stroke-width="10"/><line ${line} stroke="#ffffff" stroke-width="5"/>`;
+        else if (done && f === here) near += `<line ${line} stroke="#ffd23f" stroke-width="5" stroke-dasharray="1 10"/>`;
+        else far += `<line ${line} stroke="#5b64c9" stroke-width="3" stroke-dasharray="1 8"/>`;
       }
-      const color = KIND_COLOR[node.kind];
-      const cls = ['node', done ? (f === here ? 'here' : 'done') : next ? 'open' : f < run.path.length ? 'missed' : 'later'].join(' ');
+      const r = node.kind === 'boss' ? 23 : 18;
       const iconName = KIND_ICON[node.kind];
+      const mark = missed ? '#8e96e6' : node.kind === 'boss' ? '#f03e5a' : INK;
       nodes +=
-        `<g class="${cls}" data-index="${node.index}"${next ? ' role="button" tabindex="0"' : ''} aria-label="${KIND_NAME[node.kind]}">` +
-        `<circle cx="${a.x}" cy="${a.y}" r="27" fill="transparent"/>` +
-        `<circle class="disc" cx="${a.x}" cy="${a.y}" r="${node.kind === 'boss' ? 21 : 18}" fill="#1c2029" stroke="${color}" stroke-width="2.5"/>` +
-        (iconName ? iconAt(iconName, a.x - 9, a.y - 9, 18, color) : `<text x="${a.x}" y="${a.y + 1}" font-size="20" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="${color}">?</text>`) +
-        `<text class="node-name" x="${a.x}" y="${a.y + (node.kind === 'boss' ? 35 : 32)}" font-size="10.5" text-anchor="middle" fill="#9aa3b5" stroke="#1c2029" stroke-width="4" paint-order="stroke">${KIND_NAME[node.kind]}</text>` +
+        `<g class="node${next ? ' open' : ''}" data-index="${node.index}"${next ? ' role="button" tabindex="0"' : ''} aria-label="${KIND_NAME[node.kind]}">` +
+        `<circle cx="${a.x}" cy="${a.y}" r="29" fill="transparent"/>` +
+        (next ? `<circle class="beckon" cx="${a.x}" cy="${a.y + 2}" r="${r + 6}" fill="none" stroke="#ffd23f" stroke-width="3.5"/>` : '') +
+        (missed
+          ? `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="#2f358c" stroke="${INK}" stroke-width="2.5"/>`
+          : `<circle cx="${a.x}" cy="${a.y + 4}" r="${r}" fill="${INK}"/><circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${KIND_COLOR[node.kind]}" stroke="${INK}" stroke-width="3"/>`) +
+        (iconName
+          ? iconAt(iconName, a.x - 9, a.y - 9, 18, mark)
+          : `<text x="${a.x}" y="${a.y + 1}" font-size="21" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${mark}">?</text>`) +
+        (done && f === here ? tag(a.x, a.y, 'You', '#ffffff') : '') +
+        (next ? tag(a.x, a.y, 'Go', '#ffd23f') : '') +
+        (node.kind === 'boss'
+          ? ''
+          : `<text x="${a.x}" y="${a.y + r + 16}" font-size="11" font-weight="${next ? 700 : 500}" text-anchor="middle" fill="${missed ? '#aab1f2' : '#ffffff'}" stroke="#1b1f5e" stroke-width="4" paint-order="stroke">${KIND_NAME[node.kind]}</text>`) +
         '</g>';
     }
-    lines += `<text x="6" y="${32 + f * ROW}" font-size="10.5" dominant-baseline="central" fill="#6b7386">${f + 1}</text>`;
+    far += `<text x="15" y="${36 + f * ROW}" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#aab1f2">${f + 1}</text>`;
   }
-  const height = 32 + (floors.length - 1) * ROW + 46;
-  return `<svg viewBox="0 0 ${MAP_W} ${height}" class="map-svg" role="img" aria-label="The map">${lines}${nodes}</svg>`;
+  return (
+    `<svg viewBox="0 0 ${MAP_W} ${height}" class="map-svg" role="img" aria-label="The map">` +
+    `<rect x="1.5" y="1.5" width="${MAP_W - 3}" height="${height - 3}" rx="16" fill="#1b1f5e" stroke="${INK}" stroke-width="3"/>${far}${near}${nodes}</svg>`
+  );
 }
 
 function piecesPanel(ctx: RunCtx): HTMLElement {
@@ -157,7 +190,7 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
       'details',
       { class: 'panel legend' },
       h('summary', {}, 'What the places are'),
-      h('ul', {}, kinds.map((kind) => h('li', {}, h('strong', { style: `color:${KIND_COLOR[kind]}` }, KIND_NAME[kind]), ` ${KIND_ABOUT[kind]}`))),
+      h('ul', {}, kinds.map((kind) => h('li', {}, h('span', { class: 'legend-dot', style: `background:${KIND_COLOR[kind]}` }), h('span', {}, h('strong', {}, KIND_NAME[kind]), ` ${KIND_ABOUT[kind]}`)))),
     ),
     piecesPanel(ctx),
     h('div', { class: 'dock' }, ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, 'Leave for now'))),
@@ -253,7 +286,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
             : null,
         );
   return [
-    h('header', { class: 'top' }, h('h1', {}, event.name)),
+    h('header', { class: 'top sticker' }, h('h1', {}, event.name)),
     statusStrip(run),
     h('section', { class: 'panel event' }, h('p', { class: 'event-text' }, event.text), body),
     piecesPanel(ctx),
