@@ -32,6 +32,7 @@ import {
 import type { Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, Mode, OpResult, ResolvedIntent, Rot, Rules, Run } from '../rules';
 import { content, defs as writtenDefs, enemies, enemyList, pieceList, rules as baseRules } from '../rules/content';
 import { columns, h, sleep } from './dom';
+import { connChips, pieceNotes } from './parts';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
 import { KIND_NAME, NOTHING, runScreen, statusStrip } from './runscreens';
@@ -547,6 +548,83 @@ export function startApp(root: HTMLElement): void {
     true,
   );
 
+  // ---- a tooltip for pieces ------------------------------------------------
+  //
+  // With a mouse, resting the pointer on a piece shows what it does: on the
+  // board, among the spare pieces, and in the small pictures of pieces owned.
+  // A finger has no hover; there, tapping a piece shows the same facts.
+
+  /** The spark's steps for the board on screen, kept so the tooltip can say when a piece fires. */
+  let shownSteps: ChainStep[] = [];
+  let tip: HTMLElement | null = null;
+  let tipFor: Element | null = null;
+  let tipTimer = 0;
+  let tipHiddenAt = 0;
+
+  function hideTip(): void {
+    window.clearTimeout(tipTimer);
+    if (tip) tipHiddenAt = Date.now();
+    tip?.remove();
+    tip = null;
+    tipFor = null;
+  }
+
+  function tipContent(el: Element): HTMLElement | null {
+    const b = state.board;
+    const uid = el.getAttribute('data-uid');
+    const piece = uid && b ? b.pieces[uid] : undefined;
+    const def = piece ? defs[piece.def] : defs[el.getAttribute('data-def') ?? ''];
+    if (!def) return null;
+    const facts = piece && b ? pieceFacts(b, shownSteps, piece.uid) : pieceNotes(def).map((n) => h('li', {}, n));
+    if (piece && lockedNow().includes(piece.uid)) facts.push(h('li', {}, 'Fixed: it stays where it is.'));
+    const size = `${def.cells.length} cell${def.cells.length > 1 ? 's' : ''}${def.rare ? ' · rare' : ''}`;
+    return h(
+      'div',
+      { class: 'tooltip', role: 'tooltip' },
+      h('div', { class: 'detail-head' }, h('h3', {}, def.rare ? `★ ${def.name}` : def.name), h('span', { class: 'fine' }, piece ? `Player ${piece.owner + 1} · ${size}` : size)),
+      connChips(def),
+      h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), facts),
+    );
+  }
+
+  /** Beside the pointer, and turned back inside the window where it would run off the edge. */
+  function placeTip(x: number, y: number): void {
+    if (!tip) return;
+    const w = tip.offsetWidth;
+    const hgt = tip.offsetHeight;
+    const left = x + 16 + w > window.innerWidth - 8 ? x - w - 12 : x + 16;
+    const top = y + 18 + hgt > window.innerHeight - 8 ? y - hgt - 12 : y + 18;
+    tip.style.transform = `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`;
+  }
+
+  const TIP_ON = '.pc[data-uid], .bench-piece[data-uid], [data-def]';
+
+  root.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse' || drag || state.playing) return;
+    const el = (e.target as Element).closest(TIP_ON);
+    if (!el || el === tipFor) return;
+    hideTip();
+    tipFor = el;
+    const show = () => {
+      const made = tipFor === el && el.isConnected ? tipContent(el) : null;
+      if (!made) return;
+      tip = made;
+      document.body.append(tip);
+      placeTip(e.clientX, e.clientY);
+    };
+    // The first tooltip waits a moment, so sweeping across the board does not flash them. After that they follow at once.
+    if (Date.now() - tipHiddenAt < 400) show();
+    else tipTimer = window.setTimeout(show, 350);
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (tip && e.pointerType === 'mouse') placeTip(e.clientX, e.clientY);
+  });
+  root.addEventListener('pointerout', (e) => {
+    if (tipFor && !tipFor.contains(e.relatedTarget as Node | null)) hideTip();
+  });
+  root.addEventListener('pointerdown', hideTip);
+  window.addEventListener('scroll', hideTip, { passive: true });
+
   function select(uid: string | null): void {
     state.selected = uid;
     state.rot = uid ? locate(board(), uid)?.rot ?? 0 : 0;
@@ -885,19 +963,13 @@ export function startApp(root: HTMLElement): void {
     );
   }
 
-  function detailView(b: Board, steps: ChainStep[]): HTMLElement | null {
-    const uid = state.selected;
-    if (!uid) return null;
+  /** What is worth knowing about one piece where it is now: its connectors' quirks, and when and how it fires. */
+  function pieceFacts(b: Board, steps: ChainStep[], uid: string): HTMLElement[] {
     const def = defOf(b, defs, uid);
-    const owner = b.pieces[uid].owner;
     const placed = locate(b, uid);
     const firings = steps.map((s, i) => ({ s, i })).filter((x) => x.s.uid === uid);
     const step = firings[0]?.s;
     const nth = (i: number) => `${i + 1}${i > 2 && i < 20 ? 'th' : ['st', 'nd', 'rd'][i % 10] ?? 'th'}`;
-    const inFight = state.screen === 'fight';
-    const pinned = lockedNow().includes(uid);
-    const able = canAct(owner) && !pinned;
-
     const notes: HTMLElement[] = [];
     const tabs = def.ports.filter((port) => port.kind === 'tab').length;
     const sockets = def.ports.length - tabs;
@@ -913,6 +985,20 @@ export function startApp(root: HTMLElement): void {
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
     if (step?.broke === 'cut') notes.push(h('li', { class: 'bad' }, 'The link into it crosses a cut, so Charge was reset.'));
+    return notes;
+  }
+
+  function detailView(b: Board, steps: ChainStep[]): HTMLElement | null {
+    const uid = state.selected;
+    if (!uid) return null;
+    const def = defOf(b, defs, uid);
+    const owner = b.pieces[uid].owner;
+    const placed = locate(b, uid);
+    const inFight = state.screen === 'fight';
+    const pinned = lockedNow().includes(uid);
+    const able = canAct(owner) && !pinned;
+
+    const notes = pieceFacts(b, steps, uid);
 
     const hint = pinned
       ? state.run && !inFight
@@ -1038,6 +1124,7 @@ export function startApp(root: HTMLElement): void {
     const intent = intentFor(enemy(), f.round, b);
     const shown: ResolvedIntent = over ? { ...intent, jammed: [], jamColumns: [], jamRows: [], cuts: [] } : intent;
     const steps = resolveChain(b, defs, rules(), shown);
+    shownSteps = steps;
     const after = over ? f : playRound(f, defs, enemy(), rules()).fight;
 
     const actions = state.playing
@@ -1236,7 +1323,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'A rare piece is marked with a star: a big odd shape made up on the spot. The more awkward its shape and connectors, the harder it hits.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
-          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. With a mouse, right-click while dragging turns the piece, and right-click a piece on the board takes it off. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
+          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. With a mouse, rest the pointer on a piece to see what it does, right-click while dragging to turn the piece, and right-click a piece on the board to take it off. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
           h('li', {}, 'In a run, each player wins a new piece after a fight, and the party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
         ),
       ),
@@ -1248,7 +1335,9 @@ export function startApp(root: HTMLElement): void {
     const run = state.screen === 'run' ? state.run : null;
     // On the map the party can arrange its board, so the map screen gets the real board, not a picture of it.
     const onMap = run?.phase === 'map';
-    const mapSteps = onMap ? resolveChain(run.board, defs, rules(), NOTHING) : [];
+    const mapSteps = run ? resolveChain(run.board, defs, rules(), NOTHING) : [];
+    if (run) shownSteps = mapSteps;
+    hideTip();
     const screen =
       state.screen === 'setup'
         ? columns(setupScreen(), ['practice', 'how'])

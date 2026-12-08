@@ -140,7 +140,8 @@ summary:focus-visible {
 .event-text,
 .outcome,
 .choice-button,
-.message {
+.message,
+.tooltip {
   --text: var(--ink);
   --dim: #4a4a68;
   --axis: #4a4a68;
@@ -666,8 +667,9 @@ button:disabled {
   }
 }
 
-.peek .board-wrap {
-  pointer-events: none;
+/* A board that is only being looked at: its pieces can be hovered for a tooltip, and nothing more. */
+.peek .pc {
+  cursor: default;
 }
 
 /* ---- spare pieces ---- */
@@ -1162,6 +1164,31 @@ button:disabled {
   flex: none;
 }
 
+/* ---- a tooltip for a piece under the mouse ---- */
+
+.tooltip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 10px;
+  background: var(--card);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 13.5px;
+}
+
+.tooltip h3 {
+  font-size: 15px;
+}
+
 /* ---- one column on a phone, two on a wide screen ---- */
 
 /* On a phone the two columns run together as one list, with the buttons last. */
@@ -1278,7 +1305,7 @@ button:disabled {
 
 /* A piece that can be dragged keeps the page still under a moving finger. */
 .bench-piece,
-.pc:not(.locked) {
+.board-panel:not(.peek) .pc:not(.locked) {
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;

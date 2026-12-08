@@ -168,7 +168,7 @@ function piecesPanel(ctx: RunCtx): HTMLElement {
         h(
           'div',
           { class: 'owned-row' },
-          mine.map((p) => h('span', { class: `owned-piece${p.placed ? '' : ' spare'}`, title: p.def.name, html: pieceSvg(p.def, 0, owner, 14) })),
+          mine.map((p) => h('span', { class: `owned-piece${p.placed ? '' : ' spare'}`, 'data-def': p.def.id, role: 'img', 'aria-label': p.def.name, html: pieceSvg(p.def, 0, owner, 14) })),
         ),
       );
     }),
@@ -294,7 +294,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
                   return h(
                     'li',
                     { class: x.change === 'gained' ? 'good' : 'bad' },
-                    def ? h('span', { class: 'change-shape', html: pieceSvg(def, 0, x.player, 14) }) : null,
+                    def ? h('span', { class: 'change-shape', 'data-def': def.id, html: pieceSvg(def, 0, x.player, 14) }) : null,
                     h('span', {}, `${who(x.player)} ${x.change === 'gained' ? (solo ? 'gain' : 'gains') : solo ? 'lose' : 'loses'} ${name}${def && x.change === 'gained' ? `: ${def.effects.map(effectText).join(', ').toLowerCase()}` : ''}.`),
                   );
                 }),
@@ -398,7 +398,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
               h(
                 'div',
                 { class: 'sell-item' },
-                h('span', { html: pieceSvg(p.def, 0, owner, 14) }),
+                h('span', { 'data-def': p.def.id, html: pieceSvg(p.def, 0, owner, 14) }),
                 h('span', { class: 'sell-name' }, p.def.rare ? `★ ${p.def.name}` : p.def.name, h('span', { class: 'fine' }, p.locked ? ' fixed' : p.placed ? ' on the board' : ' spare')),
                 p.locked
                   ? h('button', { type: 'button', class: 'price', disabled: fee > run.coins, onclick: () => ctx.act((r) => freePiece(r, content, p.uid)) }, 'Free ', icon('coin'), String(fee))
