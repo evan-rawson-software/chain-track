@@ -19,6 +19,7 @@ These two come first when other choices conflict with them.
 - Runs last roughly 1 to 2 hours.
 - A branching map of encounters, in the style of Slay the Spire.
 - Randomized rewards.
+- **The map is climbed from the bottom to the top** (2026-12-07): the start is the bottom row and the boss is at the top.
 - **A map, encounters, events and a shop, taking the three earlier games as inspiration** (asked for 2026-12-06). What was built is under "The run in the prototype"; its details are proposed.
 - **Two game modes** (2026-12-06): one where the pieces on the board cannot be moved, and one where they can. How "cannot be moved" works in detail is proposed; see "The two modes".
 
@@ -98,7 +99,7 @@ A rough balance check of single practice fights with two automated parties (2 pl
 
 All of this is proposed. The numbers are in `content/run.json`, the events in `content/events.json`. Where an idea came from one of the earlier games, it says so.
 
-- **The map** (shape from Pass the Spark and Chain Spell): 8 floors of 2 or 3 places, then one boss. The party starts at any place on floor 1 and follows paths downwards. Paths never cross, every place leads on, and every place can be reached. Floor 1 is all fights. Floor 8 offers a rest or a shop, the choice Chain Spell gave before its boss. Between them a place is a fight (weight 45), an event (24), a hard fight (14), a shop (11) or a rest (6). Hard fights and rests start at floor 4; events and shops at floor 2. A hard fight, a shop or a rest never follows another of its kind along a path. Three nodes a floor is the most that reads well at phone width.
+- **The map** (shape from Pass the Spark and Chain Spell): 8 floors of 2 or 3 places, then one boss. The party starts at any place on floor 1, drawn as the bottom row, and follows paths up the screen. Paths never cross, every place leads on, and every place can be reached. Floor 1 is all fights. Floor 8 offers a rest or a shop, the choice Chain Spell gave before its boss. Between them a place is a fight (weight 45), an event (24), a hard fight (14), a shop (11) or a rest (6). Hard fights and rests start at floor 4; events and shops at floor 2. A hard fight, a shop or a rest never follows another of its kind along a path. Three nodes a floor is the most that reads well at phone width.
 - **One act.** The earlier games ran three acts. This is one, about 5 or 6 fights, to see whether the run works before making it longer. At the 1 to 2 hours the designer wants, it will need more floors or more acts.
 - **Carried between places:** one health bar for the party (it does not refill), one purse of coins, each player's pieces, and the board with its arrangement.
 - **Starting pieces** (the starter deck idea): each seat has its own fixed set of five pieces, 8 cells, which link into one chain. Seat 1 leans to damage, seat 2 to block, seat 3 to many hits, seat 4 to support. A full practice deal is 14 cells.

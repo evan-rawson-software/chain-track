@@ -84,16 +84,20 @@ const ROW = 62;
 const MAP_W = 340;
 
 /**
- * The map as chunky discs on a dark panel. The path walked is a solid white
+ * The map as chunky discs on a dark panel, drawn from the bottom up: the party
+ * starts on the bottom row and climbs to the boss at the top, as the owner
+ * asked. The path walked is a solid white
  * line, the ways on from here are dotted in yellow, and the places the party
  * can go next carry a "Go" tag.
  */
 function mapSvg(run: Run): string {
   const floors = run.map.floors;
-  const at = (f: number, i: number) => ({ x: Math.round(18 + ((MAP_W - 18) * (i + 1)) / (floors[f].length + 1)), y: 36 + f * ROW });
+  // Floor 1 is the bottom row and the boss is the top one.
+  const rowY = (f: number) => 40 + (floors.length - 1 - f) * ROW;
+  const at = (f: number, i: number) => ({ x: Math.round(18 + ((MAP_W - 18) * (i + 1)) / (floors[f].length + 1)), y: rowY(f) });
   const open = reachable(run.map, run.path);
   const here = run.path.length - 1;
-  const height = 36 + (floors.length - 1) * ROW + 42;
+  const height = 40 + (floors.length - 1) * ROW + 44;
   const tag = (x: number, y: number, text: string, fill: string) => {
     const w = text.length * 7 + 16;
     return `<rect x="${x + 26}" y="${y - 10}" width="${w}" height="20" rx="10" fill="${fill}" stroke="${INK}" stroke-width="2.5"/><text x="${x + 26 + w / 2}" y="${y + 0.5}" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${INK}">${text}</text>`;
@@ -134,7 +138,7 @@ function mapSvg(run: Run): string {
           : `<text x="${a.x}" y="${a.y + r + 16}" font-size="11" font-weight="${next ? 700 : 500}" text-anchor="middle" fill="${missed ? '#aab1f2' : '#ffffff'}" stroke="#1b1f5e" stroke-width="4" paint-order="stroke">${KIND_NAME[node.kind]}</text>`) +
         '</g>';
     }
-    far += `<text x="15" y="${36 + f * ROW}" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#aab1f2">${f + 1}</text>`;
+    far += `<text x="15" y="${rowY(f)}" font-size="11"font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#aab1f2">${f + 1}</text>`;
   }
   return (
     `<svg viewBox="0 0 ${MAP_W} ${height}" class="map-svg" role="img" aria-label="The map">` +
@@ -183,7 +187,7 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
     h(
       'section',
       { class: 'panel map-panel' },
-      h('p', { class: 'fine' }, run.path.length === 0 ? 'Choose where to start. Then follow the paths down to the boss.' : open.length > 1 ? 'Choose where to go next. The bright paths lead on from where you are.' : 'One path leads on from here.'),
+      h('p', { class: 'fine' }, run.path.length === 0 ? 'Choose where to start, on the bottom row. Then follow the paths up to the boss.' : open.length > 1 ? 'Choose where to go next. The bright paths lead on from where you are.' : 'One path leads on from here.'),
       wrap,
     ),
     h(

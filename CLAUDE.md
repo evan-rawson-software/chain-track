@@ -83,7 +83,8 @@ later, sent between players. Every function takes a `Content` bundle (rules, run
 enemies, events); the app passes the real one from `content.ts` and the tests pass a small fixed
 one. Randomness comes from the run's seed and its `draws` counter (`rngOf`), never from elsewhere.
 
-The map (`map.ts`) is floors of places with `next` links to the floor below, then one boss.
+The map (`map.ts`) is floors of places with `next` links to the next floor, then one boss. The
+owner wants it drawn from the bottom up: floor 1 is the bottom row and the boss is at the top.
 Numbers for the map, starting pieces, enemy scaling by floor, rewards, the shop and the two modes
 are in `content/run.json`. Events are data in `content/events.json`: choices made of small effects
 (`EventEffect`). Event amounts are per player. The text describing a choice is built from its

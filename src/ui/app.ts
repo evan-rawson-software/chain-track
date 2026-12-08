@@ -174,7 +174,11 @@ export function startApp(root: HTMLElement): void {
       state.lastRound = [];
     }
     render();
-    if (moved) window.scrollTo(0, 0);
+    if (!moved) return;
+    // The map is climbed from the bottom, so open it where the party's next choices are.
+    const next = run.phase === 'map' ? root.querySelector('.node.open') : null;
+    if (next) next.scrollIntoView({ block: 'center' });
+    else window.scrollTo(0, 0);
   }
 
   /** Do something to the run. A refusal is shown as a message. */
