@@ -1,10 +1,10 @@
 # Co-op chain game: design notes
 
-Status: early concept, started 2026-12-05. A prototype exists with a short run: a map, fights, events, a shop and a boss, in two modes (see "The prototype"). It is played on one screen; there is no online play yet. No final name yet; the repository is called chain-track, a name left over from the first version. "Decided" means the designer has said so. "Proposed" means Claude suggested it and it has not been confirmed. Numbers are placeholders.
+Status: early concept, started 2026-12-05. A prototype exists with a short run: a map, fights against enemies that each have a board of their own, events, a shop and a boss, in two modes (see "The prototype"). It can be played alone, or by up to four players on a device each who join with an invite code. No final name yet; the repository is called chain-track, a name left over from the first version. "Decided" means the designer has said so. "Proposed" means Claude suggested it and it has not been confirmed. Numbers are placeholders.
 
 ## The game in one paragraph
 
-An online co-op roguelite for up to 4 players. Between fights the party arranges shaped pieces on one shared board, as in an inventory-management game. Pieces have connectors and only link up in certain ways, so arranging is a puzzle. In a fight a spark runs through the linked pieces by itself and each piece fires as the spark reaches it. Fights run in rounds: the enemy shows what it will do next, the players make a few adjustments to the board, and the spark runs again. A run is a branching map of encounters with randomized rewards and lasts 1 to 2 hours.
+An online co-op roguelite for up to 4 players. Between fights the party arranges shaped pieces on one shared board, as in an inventory-management game. Pieces have connectors and only link up in certain ways, so arranging is a puzzle. In a fight a spark runs through the linked pieces by itself and each piece fires as the spark reaches it. Fights run in rounds: the enemy shows what it will do next (its own board of pieces), the players make a few adjustments to their board, and the sparks run again. A run is a branching map of encounters with randomized rewards and lasts 1 to 2 hours.
 
 ## Pillars (decided)
 
