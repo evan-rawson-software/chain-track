@@ -21,7 +21,7 @@ import {
   travel,
 } from '../rules';
 import type { Content, Defs, NodeKind, OpResult, ResolvedIntent, Run } from '../rules';
-import { h } from './dom';
+import { h, isWide } from './dom';
 import { boardSvg, OWNER_COLOR, pieceSvg } from './draw';
 import { iconAt, ICONS } from './icons';
 import { effectsText, ownedPieces, pieceCard } from './parts';
@@ -196,6 +196,7 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
       h('summary', {}, 'What the places are'),
       h('ul', {}, kinds.map((kind) => h('li', {}, h('span', { class: 'legend-dot', style: `background:${KIND_COLOR[kind]}` }), h('span', {}, h('strong', {}, KIND_NAME[kind]), ` ${KIND_ABOUT[kind]}`)))),
     ),
+    boardPeek(ctx),
     piecesPanel(ctx),
     h('div', { class: 'dock' }, ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, 'Leave for now'))),
   ];
@@ -208,8 +209,8 @@ function boardPeek(ctx: RunCtx): HTMLElement {
   const steps = resolveChain(run.board, defs, content.rules, NOTHING);
   return h(
     'details',
-    { class: 'panel board-panel peek' },
-    h('summary', {}, 'Look at the board'),
+    { class: 'panel board-panel peek', open: isWide() },
+    h('summary', {}, run.players > 1 ? 'Look at the party\'s board' : 'Look at your board'),
     h('div', {
       class: 'board-wrap',
       html: boardSvg(run.board, defs, { intent: NOTHING, steps, links: linksOf(run.board, defs), selected: null, legal: [], chargeBonus: (c) => chargeBonus(c, content.rules), locked: run.locked }),
@@ -293,6 +294,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
     h('header', { class: 'top sticker' }, h('h1', {}, event.name)),
     statusStrip(run),
     h('section', { class: 'panel event' }, h('p', { class: 'event-text' }, event.text), body),
+    boardPeek(ctx),
     piecesPanel(ctx),
     h(
       'div',
@@ -352,7 +354,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
     ),
     h(
       'section',
-      { class: 'panel' },
+      { class: 'panel patch' },
       h('h2', {}, 'Patch up'),
       h(
         'div',

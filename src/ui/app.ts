@@ -27,11 +27,12 @@ import {
   playRound,
   resolveChain,
   runDefs,
+  shapeOf,
   startFight,
 } from '../rules';
 import type { Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, Mode, OpResult, ResolvedIntent, Rot, Rules, Run } from '../rules';
 import { content, defs as writtenDefs, enemies, enemyList, pieceList, rules as baseRules } from '../rules/content';
-import { h, sleep } from './dom';
+import { columns, h, sleep } from './dom';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
 import { KIND_NAME, runScreen, statusStrip } from './runscreens';
@@ -295,6 +296,216 @@ export function startApp(root: HTMLElement): void {
     render();
   }
 
+  // ---- dragging a piece ---------------------------------------------------
+  //
+  // A piece can be dragged from the spare pieces onto the board, from one cell
+  // to another, or back to its owner's spare pieces. Tapping still works too:
+  // tap a piece, then a green dot. Nothing here decides what is legal; a drop
+  // goes through `change`, like a tap.
+
+  interface Drag {
+    uid: string;
+    rot: Rot;
+    pointerId: number;
+    touch: boolean;
+    startX: number;
+    startY: number;
+    /** The latest position of the finger or mouse. */
+    x: number;
+    y: number;
+    /** False until the pointer has moved far enough to be a drag and not a tap. */
+    active: boolean;
+    ghost: HTMLElement | null;
+    /** The size of a board cell on screen when the drag began, which the ghost is drawn at. */
+    cellPx: number;
+    legal: { x: number; y: number }[];
+    /** The board cell the piece's handle is over, if any. */
+    cell: { x: number; y: number } | null;
+    frame: number;
+  }
+  let drag: Drag | null = null;
+  let dragEndedAt = 0;
+
+  function mayDrag(uid: string): boolean {
+    const piece = board().pieces[uid];
+    if (!piece || state.playing || lockedNow().includes(uid)) return false;
+    if (state.screen === 'arrange') return true;
+    return state.screen === 'fight' && state.fight!.result === 'ongoing' && canAct(piece.owner);
+  }
+
+  /** Call from a pointerdown on a piece. The drag begins only if the pointer then moves. */
+  function watchForDrag(e: PointerEvent, uid: string): void {
+    if (drag || !mayDrag(uid) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const placed = locate(board(), uid);
+    drag = {
+      uid,
+      rot: placed ? placed.rot : state.selected === uid ? state.rot : 0,
+      pointerId: e.pointerId,
+      touch: e.pointerType !== 'mouse',
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      active: false,
+      ghost: null,
+      cellPx: 40,
+      legal: [],
+      cell: null,
+      frame: 0,
+    };
+    window.addEventListener('pointermove', onDragMove);
+    window.addEventListener('pointerup', onDragEnd);
+    window.addEventListener('pointercancel', onDragCancel);
+    window.addEventListener('touchmove', holdThePage, { passive: false });
+  }
+
+  /** While a piece is held, a moving finger moves the piece and not the page. */
+  function holdThePage(e: TouchEvent): void {
+    if (drag && e.cancelable) e.preventDefault();
+  }
+
+  function stopWatching(): void {
+    window.removeEventListener('pointermove', onDragMove);
+    window.removeEventListener('pointerup', onDragEnd);
+    window.removeEventListener('pointercancel', onDragCancel);
+    window.removeEventListener('touchmove', holdThePage);
+    if (drag) {
+      cancelAnimationFrame(drag.frame);
+      drag.ghost?.remove();
+    }
+    drag = null;
+  }
+
+  /** Where the board is on screen, and how big one of its units is. Null when there is no board. */
+  function boardOnScreen(): { box: DOMRect; unit: number } | null {
+    const svg = root.querySelector('.board-panel:not(.peek) .board-svg');
+    if (!svg) return null;
+    const box = svg.getBoundingClientRect();
+    return { box, unit: box.width / (board().width * CELL + MARGIN.left + MARGIN.right) };
+  }
+
+  /** Put the ghost where the pointer is, snapped onto a cell the piece may go to. */
+  function placeGhost(): void {
+    const d = drag;
+    const at = boardOnScreen();
+    if (!d || !d.ghost || !at) return;
+    const b = board();
+    const shape = shapeOf(defOf(b, defs, d.uid), d.rot);
+    // Under a finger the piece would be hidden, so it rides a little above it.
+    let aimX = d.x;
+    let aimY = d.y - (d.touch ? d.cellPx * 1.2 : 0);
+    const cx = Math.floor(((aimX - at.box.left) / at.unit - MARGIN.left) / CELL);
+    const cy = Math.floor(((aimY - at.box.top) / at.unit - MARGIN.top) / CELL);
+    const inside = cx >= 0 && cy >= 0 && cx < b.width && cy < b.height;
+    const fits = inside && d.legal.some((s) => s.x === cx && s.y === cy);
+    if (fits) {
+      aimX = at.box.left + (MARGIN.left + (cx + 0.5) * CELL) * at.unit;
+      aimY = at.box.top + (MARGIN.top + (cy + 0.5) * CELL) * at.unit;
+    }
+    d.cell = inside ? { x: cx, y: cy } : null;
+    const pad = d.cellPx * 0.4;
+    d.ghost.style.left = `${aimX - pad - (shape.handle.x + 0.5) * d.cellPx}px`;
+    d.ghost.style.top = `${aimY - pad - (shape.handle.y + 0.5) * d.cellPx}px`;
+    d.ghost.classList.toggle('fits', fits);
+  }
+
+  /** Near the top or bottom of the screen, scroll, so a piece can be carried to a board that is out of view. */
+  function scrollWhileDragging(): void {
+    const d = drag;
+    if (!d || !d.active) return;
+    const edge = 90;
+    const speed = d.y < edge ? -Math.ceil((edge - d.y) / 6) : d.y > window.innerHeight - edge ? Math.ceil((d.y - (window.innerHeight - edge)) / 6) : 0;
+    if (speed !== 0) {
+      window.scrollBy(0, speed);
+      placeGhost();
+    }
+    d.frame = requestAnimationFrame(scrollWhileDragging);
+  }
+
+  function onDragMove(e: PointerEvent): void {
+    const d = drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    if (!d.active) {
+      if (Math.hypot(d.x - d.startX, d.y - d.startY) < 7) return;
+      const b = board();
+      d.active = true;
+      d.legal = legalSpots(b, defs, d.uid, d.rot);
+      // The screen is not drawn again until the piece is dropped: replacing the element under the
+      // finger would cut the drag off. The marks of a drag are added to what is already there.
+      root.classList.add('dragging');
+      root.querySelectorAll(`[data-uid="${d.uid}"]`).forEach((el) => el.classList.add('dragged'));
+      const at = boardOnScreen();
+      const svg = root.querySelector('.board-panel:not(.peek) .board-svg');
+      const handle = handleOf(b, defs, d.uid);
+      for (const spot of d.legal) {
+        if (!svg || (handle && handle.x === spot.x && handle.y === spot.y)) continue;
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('class', 'spot drag-spot');
+        dot.setAttribute('cx', String(spot.x * CELL + CELL / 2));
+        dot.setAttribute('cy', String(spot.y * CELL + CELL / 2));
+        dot.setAttribute('r', '8');
+        dot.setAttribute('fill', '#7df2a8');
+        dot.setAttribute('stroke', '#14142b');
+        dot.setAttribute('stroke-width', '2');
+        dot.setAttribute('pointer-events', 'none');
+        svg.append(dot);
+      }
+      d.cellPx = at ? CELL * at.unit : 40;
+      d.ghost = h('div', { class: 'drag-ghost', html: pieceSvg(defOf(b, defs, d.uid), d.rot, b.pieces[d.uid].owner, d.cellPx) });
+      document.body.append(d.ghost);
+      d.frame = requestAnimationFrame(scrollWhileDragging);
+    }
+    placeGhost();
+  }
+
+  function onDragEnd(e: PointerEvent): void {
+    const d = drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    if (!d.active) {
+      // It never moved: a tap, which the click that follows will handle.
+      stopWatching();
+      return;
+    }
+    d.x = e.clientX;
+    d.y = e.clientY;
+    placeGhost();
+    const b = board();
+    const { uid, rot, cell } = d;
+    const owner = b.pieces[uid].owner;
+    const under = document.elementFromPoint(d.x, d.y)?.closest('.bench-block');
+    const onOwnBench = under?.getAttribute('data-owner') === String(owner);
+    stopWatching();
+    dragEndedAt = Date.now();
+    const handle = handleOf(b, defs, uid);
+    if (cell) {
+      const unmoved = handle !== null && handle.x === cell.x && handle.y === cell.y;
+      if (unmoved) render();
+      else change({ kind: 'place', uid, x: cell.x, y: cell.y, rot });
+    } else if (onOwnBench && handle !== null) change({ kind: 'bench', uid });
+    else render();
+  }
+
+  function onDragCancel(e: PointerEvent): void {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const was = drag.active;
+    stopWatching();
+    if (was) render();
+  }
+
+  // The click that a browser sends after a drag would otherwise count as a tap where the piece was dropped.
+  window.addEventListener(
+    'click',
+    (e) => {
+      if (Date.now() - dragEndedAt < 60) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    },
+    true,
+  );
+
   function select(uid: string | null): void {
     state.selected = uid;
     state.rot = uid ? locate(board(), uid)?.rot ?? 0 : 0;
@@ -317,7 +528,7 @@ export function startApp(root: HTMLElement): void {
     }
     if (here) select(here);
     else {
-      state.message = 'Tap a piece first, then tap the cell it should go to.';
+      state.message = 'Drag a piece to where it should go. Or tap the piece, then tap the cell.';
       render();
     }
   }
@@ -538,7 +749,13 @@ export function startApp(root: HTMLElement): void {
     const spots = legal.filter((s) => !(handle && here && here.rot === state.rot && s.x === handle.x && s.y === handle.y));
     const wrap = h('div', {
       class: 'board-wrap',
+      // The board's shape, so that a wide screen can size it to fit the height of the window.
+      style: `--ratio:${((b.width * CELL + MARGIN.left + MARGIN.right) / (b.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3)}`,
       html: boardSvg(b, defs, { intent, steps, links: linksOf(b, defs), selected: sel, legal: spots, chargeBonus: (c) => chargeBonus(c, rules()), locked }),
+      onpointerdown: (e: Event) => {
+        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
+        if (uid) watchForDrag(e as PointerEvent, uid);
+      },
       onclick: (e: Event) => {
         const svg = wrap.querySelector('svg')!;
         const box = svg.getBoundingClientRect();
@@ -555,7 +772,7 @@ export function startApp(root: HTMLElement): void {
     const loops = steps.length - reached;
     const status =
       onBoardCount === 0
-        ? 'The board is empty. Start at the gold arrow: put a piece there with its socket facing the arrow.'
+        ? 'The board is empty. Drag a piece to the gold arrow, with its socket facing the arrow.'
         : reached === onBoardCount
           ? onBoardCount === 1
             ? 'The spark reaches the one piece on the board.'
@@ -582,7 +799,7 @@ export function startApp(root: HTMLElement): void {
         const droppable = sel !== null && b.pieces[sel].owner === owner && locate(b, sel) !== null && canAct(owner);
         return h(
           'div',
-          { class: `bench-block p${owner + 1}`, style: `--pc:${OWNER_COLOR[owner]}` },
+          { class: `bench-block p${owner + 1}`, style: `--pc:${OWNER_COLOR[owner]}`, 'data-owner': owner },
           h(
             'div',
             { class: 'bench-head' },
@@ -597,7 +814,7 @@ export function startApp(root: HTMLElement): void {
                 if (droppable) change({ kind: 'bench', uid: sel! });
               },
             },
-            bench.length === 0 ? h('span', { class: 'bench-empty' }, droppable ? 'Tap here to take the piece off the board' : 'None') : null,
+            bench.length === 0 ? h('span', { class: 'bench-empty' }, droppable ? 'Drop the piece here, or tap, to take it off the board' : 'None') : null,
             bench.map((uid) => {
               const def = defOf(b, defs, uid);
               return h(
@@ -607,6 +824,7 @@ export function startApp(root: HTMLElement): void {
                   class: `bench-piece${sel === uid ? ' selected' : ''}`,
                   'data-uid': uid,
                   'aria-label': def.name,
+                  onpointerdown: (e: Event) => watchForDrag(e as PointerEvent, uid),
                   onclick: (e: Event) => {
                     e.stopPropagation();
                     select(sel === uid ? null : uid);
@@ -657,7 +875,7 @@ export function startApp(root: HTMLElement): void {
         : 'Fixed: it was on the board when the round began, so it stays where it is.'
       : !able
       ? `Player ${owner + 1} has no adjustments left this round.`
-      : `Tap a green dot to put it there. The white dot on the piece lands on the cell you tap.${inFight ? ' Moving or turning it costs 1 adjustment.' : ''}`;
+      : `Drag it to a green dot, or tap one. The white dot on the piece lands on that cell.${inFight ? ' Moving or turning it costs 1 adjustment.' : ''}`;
 
     return h(
       'section',
@@ -970,6 +1188,7 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'A rare piece is marked with a star: a big odd shape made up on the spot. The more awkward its shape and connectors, the harder it hits.'),
           h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
           h('li', {}, 'Before the spark runs, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
+          h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. You can also tap a piece and then tap a green dot.'),
           h('li', {}, 'In a run, each player wins a new piece after a fight, and the party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
         ),
       ),
@@ -978,25 +1197,29 @@ export function startApp(root: HTMLElement): void {
 
   function render(): void {
     const scroll = window.scrollY;
+    const run = state.screen === 'run' ? state.run : null;
     const screen =
       state.screen === 'setup'
-        ? setupScreen()
-        : state.screen === 'run' && state.run
-          ? runScreen({
-              run: state.run,
-              content,
-              defs,
-              buyer: state.buyer,
-              message: state.message,
-              act,
-              setBuyer: (player) => {
-                state.buyer = player;
-                render();
-              },
-              home: toSetup,
-              newRun: startRun,
-            })
-          : playScreen();
+        ? columns(setupScreen(), ['practice', 'how'])
+        : run
+          ? columns(
+              runScreen({
+                run,
+                content,
+                defs,
+                buyer: state.buyer,
+                message: state.message,
+                act,
+                setBuyer: (player) => {
+                  state.buyer = player;
+                  render();
+                },
+                home: toSetup,
+                newRun: startRun,
+              }),
+              run.phase === 'won' || run.phase === 'lost' ? ['map-panel'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
+            )
+          : columns(playScreen(), ['result', 'enemy', 'forecast', 'ticker'], true);
     root.replaceChildren(...screen);
     root.className = `screen-${state.screen}${state.playing ? ' playing' : ''}`;
     window.scrollTo(0, scroll);

@@ -26,3 +26,22 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** True on a screen wide enough for two columns. The style sheet uses the same width. */
+export const isWide = (): boolean => window.matchMedia('(min-width: 900px)').matches;
+
+/**
+ * Sort a screen's parts into a main column and a side column. The heading and
+ * the run's status stay above both. On a phone the two columns run together
+ * as one list, in the order given by `sideFirst`, with the dock of buttons
+ * last. On a wide screen they sit side by side, and the dock is in the side
+ * column. `side` names the classes that belong in the side column.
+ */
+export function columns(parts: HTMLElement[], side: string[], sideFirst = false): HTMLElement[] {
+  const above = parts.filter((el) => el.classList.contains('top') || el.classList.contains('run-strip'));
+  const rest = parts.filter((el) => !above.includes(el));
+  const isSide = (el: HTMLElement) => el.classList.contains('dock') || side.some((name) => el.classList.contains(name));
+  const main = h('div', { class: 'col-main' }, rest.filter((el) => !isSide(el)));
+  const aside = h('div', { class: 'col-side' }, rest.filter(isSide));
+  return [...above, ...(sideFirst ? [aside, main] : [main, aside])];
+}

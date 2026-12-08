@@ -20,6 +20,7 @@ These two come first when other choices conflict with them.
 - A branching map of encounters, in the style of Slay the Spire.
 - Randomized rewards.
 - **The map is climbed from the bottom to the top** (2026-12-07): the start is the bottom row and the boss is at the top.
+- **Players can see the board while on the map, at a rest, in a shop and at an event** (2026-12-07). The prototype shows it under "Look at the board" on each of those screens. It can be looked at there but not rearranged; whether it should be is open.
 - **A map, encounters, events and a shop, taking the three earlier games as inspiration** (asked for 2026-12-06). What was built is under "The run in the prototype"; its details are proposed.
 - **Two game modes** (2026-12-06): one where the pieces on the board cannot be moved, and one where they can. How "cannot be moved" works in detail is proposed; see "The two modes".
 
@@ -36,6 +37,7 @@ These two come first when other choices conflict with them.
 - **By the end of a run, board space should be a constraint** (2026-12-06): a party should hold more than it can place.
 - **The shapes are like jigsaw puzzle pieces** (asked for 2026-12-06, after the first 2D build looked like plain blocks with markers).
 - Pieces are arranged between fights and fire automatically.
+- **Placing pieces on the board is drag and drop** (2026-12-07). In the prototype a piece is dragged from the spare pieces to a cell, from cell to cell, or back to its owner's spare pieces. Under a finger it rides just above the fingertip and snaps onto any cell it may go to. Turning is still a button: tap the piece, then Turn. Tapping a piece and then a green dot still works as well.
 
 ### Combat
 - **Fights run in rounds.**
@@ -53,6 +55,7 @@ These were decided for the track on 2026-12-05. The prototype keeps them in 2D f
 ### The look (decided 2026-12-06)
 - **The art style is "Pop".** The designer chose it from four mock-ups of the fight screen (Runeglass, Tabletop, Field Notes, Pop). Pop is flat and bright: pieces in solid colour with thick dark outlines and hard drop shadows, white cards with the same outline, pill-shaped buttons and counters, and rounded chunky type. The mock-ups, with Pop carried over to the map, the shop and an event, are on a design canvas: https://claude.ai/artifact/PRSf1Xp9pXah6nLZa5263q
 - The values are proposed, not decided: type Fredoka; outline #14142b; background blue #3b4be0; board navy #1b1f5e; player colours yellow #ffd23f, pink #ff8fb8, lilac #b79cff and cream #f4f1e6; connectors Ember #ff5a1f, Tide #19a7f0, Gale #1fbf6b; the main button mint #7df2a8.
+- **It uses more of the screen on a computer monitor** (asked for 2026-12-07). On a phone every screen is one column. From 900px wide there are two: in a fight the board and spare pieces on the left, and the enemy, the party and the buttons on the right, where they stay in view; the board and the map grow to fit the window's height.
 - **The prototype uses this style** (since 2026-12-07) on every screen. How it is applied: text is white on the blue ground and dark on white cards; a piece the spark reaches is solid with a hard shadow, one it does not reach is faded with a dashed outline; a linked tab has a white rim; a cut is a dashed white line; a jam is red hatching; a button that cannot be pressed is flat and grey.
 
 ### Building it

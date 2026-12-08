@@ -39,7 +39,12 @@ look at the changed screens at phone width, before pushing.
   content, so tuning does not break them.
 - **The screens hold no rules.** `src/ui/` asks `src/rules` what is legal (`legalSpots`,
   `adjust`) and what will happen (`resolveChain`, `playRound`), and draws the answer.
-- **Phone first.** The owner plays on a phone. Check screens at about 390px wide.
+- **Phone first, and wide screens too.** The owner plays on a phone: check screens at about 390px
+  wide. From 900px the screens have two columns (`columns()` in `src/ui/dom.ts` sorts a screen's
+  parts into them, and the last section of `style.css` lays them out), so check about 1280px too.
+- **Pieces are dragged.** The drag code is in `app.ts` ("dragging a piece"). It does not redraw the
+  screen while a piece is held, because replacing the element under a finger ends a touch drag. A
+  drop goes through `change`, the same as a tap, so the rules still decide what is allowed.
 - Plain language in everything the player reads.
 - **The look is "Pop"**, chosen by the owner: flat bright colour, one dark outline colour
   (`--ink`), hard shadows, white cards on a blue ground, pill buttons, Fredoka. The tokens are at

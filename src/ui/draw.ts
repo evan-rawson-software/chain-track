@@ -278,6 +278,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     if (!hit) classes.push('unreached');
     if (isJammed) classes.push('jammed');
     if (view.selected === p.uid) classes.push('selected');
+    if (view.locked?.includes(p.uid)) classes.push('locked');
     const move = `transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL})"`;
     const at = labelCentre(shape.ports, shape.handle, CELL);
     // A piece the spark reaches stands up off the board. One it does not reach lies flat and faded.
