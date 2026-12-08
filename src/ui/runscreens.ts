@@ -1,7 +1,7 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import { chargeBonus, choiceCost, floorOf, freeCost, healCost, linksOf, NO_MARKS, reachable, resolveChain, sellPrice } from '../rules';
+import { choiceCost, floorOf, freeCost, healCost, linksOf, NO_MARKS, reachable, resolveChain, sellPrice } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, OWNER_COLOR, pieceSvg } from './draw';
@@ -218,7 +218,7 @@ function boardPeek(ctx: RunCtx): HTMLElement {
     h('summary', {}, run.players > 1 ? 'Look at the party\'s board' : 'Look at your board'),
     h('div', {
       class: 'board-wrap',
-      html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, legal: [], chargeBonus: (c) => chargeBonus(c, content.rules), locked: run.locked }),
+      html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, legal: [], locked: run.locked }),
     }),
   );
 }

@@ -156,27 +156,35 @@ function connectorMarks(outline: Outline, ports: Port[], cell: number, kind: Por
   return out;
 }
 
-function fxText(r: EffectResult): string {
-  if (r.kind === 'charge') return `+${r.value}`;
-  // A jam or a cut has no number: an arrow shows whether it runs down the board or across it.
-  if (r.kind === 'jam' || r.kind === 'cut') return r.line === 'rows' ? '↔' : '↕';
-  if (r.kind === 'stagger' || r.kind === 'clear') return '';
-  if (r.kind === 'weaken' || r.kind === 'bash') return `${r.value}%`;
-  return r.kind === 'damage' && r.hits > 1 ? `${r.value}×${r.hits}` : `${r.value}`;
+type Glyph = Parameters<typeof iconAt>[0];
+
+/**
+ * A piece shows what kind of thing it does, as icons, and no numbers: the
+ * owner found numbers on pieces too small to read. The amounts are in the
+ * tooltip and in the card shown when a piece is tapped. A jam or a cut is
+ * followed by an arrow for the way it runs: across the board or down it.
+ */
+function glyphs(results: EffectResult[]): Glyph[] {
+  return results.flatMap((r): Glyph[] => {
+    if (r.kind === 'damage') return [r.pierce ? 'pierce' : r.leech ? 'leech' : 'damage'];
+    if (r.kind === 'jam' || r.kind === 'cut') return [r.kind, r.line === 'rows' ? 'across' : 'down'];
+    return [r.kind];
+  });
 }
 
-/** The effect numbers, stacked and centred on a point. */
+/** The effect icons, centred on a point: one large, two side by side, more in rows of two. */
 function label(results: EffectResult[], cx: number, cy: number, cell: number): string {
-  const size = cell * (results.length > 1 ? 0.25 : 0.29);
-  const gap = size * 1.12;
+  const list = glyphs(results);
+  const size = cell * (list.length === 1 ? 0.44 : list.length === 2 ? 0.34 : 0.29);
+  const gap = size * 1.08;
+  const rows = Math.ceil(list.length / 2);
   let out = '';
-  results.forEach((r, i) => {
-    const text = fxText(r);
-    const y = cy + (i - (results.length - 1) / 2) * gap;
-    const width = size * 0.95 + text.length * size * 0.56;
-    const x = cx - width / 2;
-    out += iconAt(r.kind === 'damage' && r.pierce ? 'pierce' : r.kind === 'damage' && r.leech ? 'leech' : r.kind, x, y - size / 2, size * 0.9, INK);
-    out += `<text x="${x + size * 0.98}" y="${y}" font-size="${size}" fill="${INK}" dominant-baseline="central">${text}</text>`;
+  list.forEach((glyph, i) => {
+    const row = Math.floor(i / 2);
+    const inRow = Math.min(2, list.length - row * 2);
+    const x = cx + (i % 2 - (inRow - 1) / 2) * gap - size / 2;
+    const y = cy + (row - (rows - 1) / 2) * gap - size / 2;
+    out += iconAt(glyph, x, y, size, INK);
   });
   return out;
 }
@@ -237,7 +245,6 @@ export interface BoardView {
   /** Pieces that are new or have just moved. Each is drawn with a bright ring. */
   fresh?: string[];
   /** The percent a piece gains at this much Charge. */
-  chargeBonus: (charge: number) => number;
   /** Pieces that cannot be moved. Each is drawn with a pin through it. */
   locked?: string[];
 }
@@ -307,16 +314,12 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     bodies += connectorMarks(outline, shape.ports, CELL, 'socket');
     if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
     if (isJammed) bodies += iconAt('jam', at.x - 9, at.y - 4, 18, INK);
-    else bodies += label(hit ? hit.step.results : baseResults(p.def), at.x, at.y + (hit ? 7 : 0), CELL);
+    else bodies += label(baseResults(p.def), at.x, at.y + (hit ? 5 : 0), CELL);
     if (hit) {
       const bx = shape.handle.x * CELL + 12;
       const by = shape.handle.y * CELL + 12;
-      bodies += `<circle cx="${bx}" cy="${by}" r="8" fill="${isJammed ? BAD : '#ffffff'}" stroke="${INK}" stroke-width="1.6"/><text x="${bx}" y="${by + 0.5}" font-size="10" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${isJammed ? '#ffffff' : INK}">${hit.n}</text>`;
-      if (hit.times > 1 && hit.step.fired) {
-        bodies += `<text x="${bx + 11}" y="${by + 0.5}" font-size="9.5" font-weight="700" dominant-baseline="central" fill="${INK}">fires ×${hit.times}</text>`;
-      } else if (hit.step.fired && hit.step.charge > 0) {
-        bodies += `<text x="${bx + 11}" y="${by + 0.5}" font-size="9" font-weight="700" dominant-baseline="central" fill="${INK}">+${view.chargeBonus(hit.step.charge)}%</text>`;
-      }
+      // The place in the firing order: the one number a piece carries, drawn large enough to read.
+      bodies += `<circle cx="${bx}" cy="${by}" r="10" fill="${isJammed ? BAD : '#ffffff'}" stroke="${INK}" stroke-width="1.8"/><text x="${bx}" y="${by + 0.5}" font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${isJammed ? '#ffffff' : INK}">${hit.n}</text>`;
     }
     if (view.locked?.includes(p.uid)) {
       // A pin in the corner of the handle cell below the firing number, clear of the label.

@@ -913,7 +913,7 @@ export function startApp(root: HTMLElement): void {
           ? 'It adds or moves a piece before every round.'
           : 'This is its board for the first round. It adds or moves a piece before every round after that.';
     const draw = (marks: Marks) =>
-      boardSvg(foe, defs, { marks, steps, links: linksOf(foe, defs), selected: state.foeSelected, legal: [], chargeBonus: (c) => chargeBonus(c, rules()), foe: true, fresh: f.foeChanged });
+      boardSvg(foe, defs, { marks, steps, links: linksOf(foe, defs), selected: state.foeSelected, legal: [], foe: true, fresh: f.foeChanged });
     const wrap = h('div', {
       class: 'board-wrap foe-board',
       style: `--ratio:${((foe.width * CELL + MARGIN.left + MARGIN.right) / (foe.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3)}`,
@@ -947,7 +947,7 @@ export function startApp(root: HTMLElement): void {
           {},
           h('li', {}, 'A spark runs through its board as one runs through yours. Each beat, your next piece fires, then its next piece.'),
           h('li', {}, 'Its pieces do to you what yours do to it: damage comes your way, and block and healing are its own.'),
-          h('li', {}, `Here its pieces are ${f.foePercent}% as strong as they would be on your board. The numbers on its board already allow for that.`),
+          h('li', {}, `Here its pieces are ${f.foePercent}% as strong as they would be on your board. Tap one of its pieces, or rest the pointer on it, to see what it comes to: those amounts already allow for that.`),
           e.unique.map((p) => h('li', {}, h('strong', {}, p.name), ', which only it has: ', p.effects.map((x) => effectText(x)).join('. '), '.')),
           h('li', {}, 'Win the fight and each player may take one of the pieces it builds from.'),
         ),
@@ -976,7 +976,7 @@ export function startApp(root: HTMLElement): void {
     const sel = state.selected;
     const locked = lockedNow();
     const draw = (marks: Marks) =>
-      boardSvg(b, defs, { marks, steps, links: linksOf(b, defs), selected: sel, legal: [], chargeBonus: (c) => chargeBonus(c, rules()), locked });
+      boardSvg(b, defs, { marks, steps, links: linksOf(b, defs), selected: sel, legal: [], locked });
     const wrap = h('div', {
       class: 'board-wrap',
       // The board's shape, so that a wide screen can size it to fit the height of the window.
@@ -1097,7 +1097,9 @@ export function startApp(root: HTMLElement): void {
     if (def.anchor) notes.push(h('li', {}, 'Anchored: it cannot be jammed or staggered.'));
     if (step) {
       for (const { s, i } of firings) {
-        notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${chargeBonus(s.charge, rules())}%` : ''}.`));
+        // The numbers are not drawn on the piece, so this is where they are: what it comes to where it stands now.
+        const comes = s.fired && s.results.length > 0 ? ` Where it stands now: ${s.results.map((r) => resultText(r)).join(', ')}.` : '';
+        notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${chargeBonus(s.charge, rules())}%` : ''}.${comes}`));
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));

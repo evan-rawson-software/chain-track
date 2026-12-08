@@ -45,6 +45,9 @@ look at the changed screens at phone width, before pushing.
   and across devices.
 - **No forecast.** The owner had the summary of what a round will do removed. Do not add text or
   marks that work out the round for the players: a jam or a cut is drawn only once its piece fires.
+- **No numbers on pieces, except the firing order.** The owner found them too small to read. A
+  piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
+  the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `app.ts`).
 - **Phone first, and wide screens too.** The owner plays on a phone: check screens at about 390px
   wide. From 900px the screens have two columns (`columns()` in `src/ui/dom.ts` sorts a screen's
   parts into them, and the last section of `style.css` lays them out), so check about 1280px too.
@@ -105,7 +108,7 @@ never dealt, sold or given by events; they are won from that enemy.
 What a piece does is its `effects` (`Effect` in `types.ts`). To add a kind of effect: give it a
 case in `fire` and in `clash` (`fight.ts`), a weight in `pieceStrength` and a check in
 `pieceProblems` (`content.ts`), words in `effectText` (`text.ts`) and `resultText` (`app.ts`), an
-icon in `icons.ts`, a label in `fxText` (`draw.ts`), a piece in `tests/helpers.ts` and a test. An
+icon in `icons.ts` (drawn on the piece by `glyphs` in `draw.ts`), a piece in `tests/helpers.ts` and a test. An
 effect must work on either side's board. A new written piece has to keep the strength tests
 passing: the simplest way is to give it the same strength as existing pieces of its size,
 connectors and shape.

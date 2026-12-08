@@ -110,6 +110,9 @@ same browser without the network.
 Simplifications, to be replaced later: one act; the host cannot be changed; any player can spend
 the shared purse; the firing order is always numbered on the board.
 
+A piece shows an icon for each kind of thing it does and no amounts. Rest the pointer on a piece,
+or tap it, to see the numbers.
+
 ## Numbers
 
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
