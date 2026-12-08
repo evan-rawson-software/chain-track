@@ -6,6 +6,7 @@
 
 import { benchPiece, makeBoard, placePiece } from './board';
 import { adjust, playRound, startFight } from './fight';
+import { makeFoe } from './foe';
 import type { Adjustment } from './fight';
 import { generateRare } from './generate';
 import { generateMap, reachable } from './map';
@@ -60,10 +61,11 @@ export interface TierRules {
   /** Enemy health on floor 1, as a percent of what is written, and how much that grows each floor. */
   healthPercent: number;
   healthPercentPerFloor: number;
-  attackPercent: number;
-  attackPercentPerFloor: number;
+  /** How strong the enemy's pieces are on floor 1, as a percent of what is written, and how much that grows each floor. */
+  strengthPercent: number;
+  strengthPercentPerFloor: number;
   coinsPerPlayer: number;
-  /** The chance that one of a player's reward offers is a rare piece. */
+  /** The chance that the enemy has a rare piece, made for the fight, which the players can then win. */
   rarePercent: number;
 }
 
@@ -74,14 +76,17 @@ export interface RunRules {
   map: MapRules;
   tiers: Record<Tier, TierRules>;
   /**
-   * Enemy health and attack in each mode, as a percent of the usual. A party
+   * Enemy health and strength in each mode, as a percent of the usual. A party
    * that cannot move its pieces cannot dodge a jam or a cut, so it meets weaker enemies.
    */
-  modes: Record<Mode, { healthPercent: number; attackPercent: number }>;
+  modes: Record<Mode, { healthPercent: number; strengthPercent: number }>;
   rewards: {
-    /** How many pieces each player chooses from after a fight. */
+    /** How many pieces each player chooses from after a fight. They come from the beaten enemy's own set. */
     offers: number;
-    /** How likely each size of piece is, from a given floor on. The last entry that applies is used. */
+    /**
+     * How likely each size of piece is, from a given floor on. The last entry that applies is used.
+     * The same numbers decide what sizes an enemy reaches for when it builds its board.
+     */
     sizeWeights: { fromFloor: number; weights: Record<string, number> }[];
   };
   shop: {
@@ -120,7 +125,7 @@ export interface PieceChange {
 }
 
 export interface Run {
-  version: 1;
+  version: 2;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
@@ -141,7 +146,12 @@ export interface Run {
   /** Fixed mode: pieces that have been through a fight on the board and cannot be moved. */
   locked: string[];
   phase: Phase;
-  encounter: { enemyId: string; tier: Tier } | null;
+  /**
+   * The fight the party is at: the enemy, its opening board (shown before the
+   * fight starts), the seed that decides how that board changes, and a rare
+   * piece the enemy has for this fight, if any.
+   */
+  encounter: { enemyId: string; tier: Tier; foe: Board; seed: number; rare: string | null } | null;
   lastEnemy: string | null;
   fight: Fight | null;
   /** Pieces to choose from, per player. Null for a player who has chosen or passed. */
@@ -203,6 +213,7 @@ function makeRare(d: Run, content: Content): string {
 /** Forget rare pieces that were offered and not taken. */
 function prune(d: Run): void {
   const kept = new Set<string>(Object.values(d.board.pieces).map((p) => p.def));
+  if (d.encounter?.rare) kept.add(d.encounter.rare);
   for (const list of d.offers ?? []) for (const def of list ?? []) kept.add(def);
   for (const item of d.shop?.stock ?? []) if (item) kept.add(item.def);
   for (const id of Object.keys(d.generated)) if (!kept.has(id)) delete d.generated[id];
@@ -214,8 +225,9 @@ function sizeWeights(content: Content, floor: number): Record<string, number> {
   return weights;
 }
 
-/** A random ordinary piece of one of these sizes, not one of `not`. Null when there is none. */
-function randomPiece(rng: Rng, content: Content, weights: Record<string, number>, not: string[]): string | null {
+/** A random ordinary piece from `from` of one of these sizes, not one of `not`. Null when there is none. */
+function randomPiece(rng: Rng, from: PieceDef[], weights: Record<string, number>, not: string[]): string | null {
+  const content = { pieces: from };
   const sizes = Object.keys(weights).filter(
     (size) => weights[size] > 0 && content.pieces.some((p) => !p.rare && p.cells.length === Number(size) && !not.includes(p.id)),
   );
@@ -227,20 +239,40 @@ function randomPiece(rng: Rng, content: Content, weights: Record<string, number>
   return pool[rng.int(pool.length)].id;
 }
 
-function makeOffers(d: Run, content: Content, weights: Record<string, number>, rarePercent: number): (string[] | null)[] {
+/** Offers from the general set of pieces, for an event. */
+function makeOffers(d: Run, content: Content, weights: Record<string, number>): (string[] | null)[] {
   const offers: (string[] | null)[] = [];
   for (let player = 0; player < d.players; player++) {
     const rng = rngOf(d);
     const list: string[] = [];
-    const rare = rng.int(100) < rarePercent;
     for (let i = 0; i < content.run.rewards.offers; i++) {
-      if (rare && i === content.run.rewards.offers - 1) {
-        list.push(makeRare(d, content));
-        continue;
-      }
-      const pick = randomPiece(rng, content, weights, list);
+      const pick = randomPiece(rng, content.pieces, weights, list);
       if (pick) list.push(pick);
     }
+    offers.push(list.length > 0 ? list : null);
+  }
+  return offers;
+}
+
+/**
+ * What each player may choose from after beating an enemy. Every piece comes
+ * from that enemy's own set: first one of the pieces only it has, then ordinary
+ * ones it builds from, and last its rare piece if it had one.
+ */
+function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | null, weights: Record<string, number>): (string[] | null)[] {
+  const ordinary = enemy.pool.map((id) => content.defs[id]).filter((p): p is PieceDef => p !== undefined);
+  const offers: (string[] | null)[] = [];
+  for (let player = 0; player < d.players; player++) {
+    const rng = rngOf(d);
+    const list: string[] = [];
+    if (enemy.unique.length > 0) list.push(enemy.unique[rng.int(enemy.unique.length)].id);
+    while (list.length < content.run.rewards.offers - (rare ? 1 : 0)) {
+      // The sizes that suit the floor come first; if the enemy has none of those left, anything it has will do.
+      const pick = randomPiece(rng, ordinary, weights, list) ?? randomPiece(rng, ordinary, { '1': 1, '2': 1, '3': 1, '4': 1 }, list);
+      if (!pick) break;
+      list.push(pick);
+    }
+    if (rare) list.push(rare);
     offers.push(list.length > 0 ? list : null);
   }
   return offers;
@@ -255,7 +287,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
   return {
-    version: 1,
+    version: 2,
     seed,
     draws: 0,
     mode,
@@ -292,39 +324,34 @@ function startEncounter(d: Run, content: Content, tier: Tier): void {
   const fresh = pool.filter((e) => e.id !== d.lastEnemy);
   const from = fresh.length > 0 ? fresh : pool;
   if (from.length === 0) throw new Error(`No ${tier} enemy in content.`);
-  d.encounter = { enemyId: from[rngOf(d).int(from.length)].id, tier };
+  const rng = rngOf(d);
+  const enemy = from[rng.int(from.length)];
+  const seed = rng.int(0x7fffffff);
+  const rare = rng.int(100) < content.run.tiers[tier].rarePercent ? makeRare(d, content) : null;
+  const foe = makeFoe(enemy, runDefs(d, content), content.rules, d.players, seed, rare ? [rare] : [], sizeWeights(content, floorOf(d)));
+  d.encounter = { enemyId: enemy.id, tier, foe, seed, rare };
   d.fight = null;
   d.phase = 'arrange';
 }
 
-/** An enemy with its health and attacks scaled. Whole numbers, rounded down, and an attack never drops to nothing. */
-export function scaleEnemy(enemy: EnemyDef, healthPercent: number, attackPercent: number): EnemyDef {
-  const scale = (n: number, percent: number) => Math.max(1, Math.floor((n * percent) / 100));
-  return {
-    ...enemy,
-    healthPerPlayer: scale(enemy.healthPerPlayer, healthPercent),
-    ramp: enemy.ramp > 0 ? scale(enemy.ramp, attackPercent) : 0,
-    intents: enemy.intents.map((intent) => ({
-      ...intent,
-      ...(intent.attack !== undefined ? { attack: scale(intent.attack, attackPercent) } : {}),
-      ...(intent.guard !== undefined ? { guard: scale(intent.guard, healthPercent) } : {}),
-    })),
-  };
-}
-
-/** The enemy the party is facing, scaled for its tier and the floor. Null when there is no fight on. */
+/** The enemy the party is facing, with its health scaled for its tier, the floor and the mode. Null when there is no fight on. */
 export function encounterEnemy(run: Run, content: Content): EnemyDef | null {
   if (!run.encounter) return null;
   const base = content.enemies.find((e) => e.id === run.encounter!.enemyId);
   if (!base) return null;
   const t = content.run.tiers[run.encounter.tier];
   const steps = Math.max(0, floorOf(run) - 1);
-  const m = content.run.modes[run.mode];
-  return scaleEnemy(
-    base,
-    Math.floor(((t.healthPercent + t.healthPercentPerFloor * steps) * m.healthPercent) / 100),
-    Math.floor(((t.attackPercent + t.attackPercentPerFloor * steps) * m.attackPercent) / 100),
-  );
+  const percent = Math.floor(((t.healthPercent + t.healthPercentPerFloor * steps) * content.run.modes[run.mode].healthPercent) / 100);
+  return { ...base, healthPerPlayer: Math.max(1, Math.floor((base.healthPerPlayer * percent) / 100)) };
+}
+
+/** How strong that enemy's pieces are, as a percent of what is written. */
+export function encounterStrength(run: Run, content: Content): number {
+  if (!run.encounter) return 100;
+  const t = content.run.tiers[run.encounter.tier];
+  const steps = Math.max(0, floorOf(run) - 1);
+  const byFloor = Math.floor(((t.strengthPercent + t.strengthPercentPerFloor * steps) * content.run.modes[run.mode].strengthPercent) / 100);
+  return Math.max(1, Math.floor((byFloor * (100 + content.rules.foe.strengthPerExtraPlayerPercent * (run.players - 1))) / 100));
 }
 
 /** On the map and before a fight: put down, move or take off a piece, as often as the party likes. */
@@ -342,9 +369,14 @@ export function arrange(run: Run, content: Content, op: Adjustment): OpResult<Ru
 export function beginFight(run: Run, content: Content): OpResult<Run> {
   const enemy = encounterEnemy(run, content);
   if (run.phase !== 'arrange' || !enemy) return fail('There is no fight to start.');
-  const fight = startFight(run.board, enemy, content.rules, {
+  const fight = startFight(run.board, enemy, content.rules, runDefs(run, content), {
     party: { health: run.health, maxHealth: run.maxHealth },
     fixed: run.mode === 'fixed',
+    seed: run.encounter!.seed,
+    foe: run.encounter!.foe,
+    foePercent: encounterStrength(run, content),
+    extraPool: run.encounter!.rare ? [run.encounter!.rare] : [],
+    sizes: sizeWeights(content, floorOf(run)),
   });
   return { ok: true, value: { ...run, fight, phase: 'fight' } };
 }
@@ -356,9 +388,8 @@ export function fightAdjust(run: Run, content: Content, op: Adjustment): OpResul
 }
 
 export function fightRound(run: Run, content: Content): { run: Run; events: FightEvent[] } {
-  const enemy = encounterEnemy(run, content);
-  if (run.phase !== 'fight' || !run.fight || !enemy) return { run, events: [] };
-  const { fight, events } = playRound(run.fight, runDefs(run, content), enemy, content.rules);
+  if (run.phase !== 'fight' || !run.fight) return { run, events: [] };
+  const { fight, events } = playRound(run.fight, runDefs(run, content), content.rules);
   return { run: { ...run, fight }, events };
 }
 
@@ -372,6 +403,7 @@ function advance(d: Run, content: Content): void {
     return;
   }
   d.offers = null;
+  d.encounter = null;
   prune(d);
   if (d.pendingFight) {
     const tier = d.pendingFight;
@@ -379,7 +411,6 @@ function advance(d: Run, content: Content): void {
     startEncounter(d, content, tier);
     return;
   }
-  d.encounter = null;
   d.phase = 'map';
 }
 
@@ -403,7 +434,8 @@ export function finishFight(run: Run, content: Content): OpResult<Run> {
     d.phase = 'won';
     return { ok: true, value: d };
   }
-  d.offers = makeOffers(d, content, sizeWeights(content, floorOf(d)), content.run.tiers[tier].rarePercent);
+  const enemy = content.enemies.find((e) => e.id === d.encounter!.enemyId)!;
+  d.offers = fightOffers(d, content, enemy, d.encounter!.rare, sizeWeights(content, floorOf(d)));
   advance(d, content);
   return { ok: true, value: d };
 }
@@ -428,7 +460,7 @@ function enterShop(d: Run, content: Content): void {
   const weights = sizeWeights(content, floorOf(d));
   const stock: { def: string; price: number }[] = [];
   for (let i = 0; i < shop.stock; i++) {
-    const pick = randomPiece(rng, content, weights, stock.map((s) => s.def));
+    const pick = randomPiece(rng, content.pieces, weights, stock.map((s) => s.def));
     if (pick) stock.push({ def: pick, price: shop.prices[String(content.defs[pick].cells.length)] });
   }
   for (let i = 0; i < shop.rareStock; i++) stock.push({ def: makeRare(d, content), price: shop.rarePrice });
@@ -503,7 +535,7 @@ export function chooseEvent(run: Run, content: Content, index: number): OpResult
         break;
       case 'gainPiece':
         for (let player = 0; player < n; player++) {
-          const pick = randomPiece(rngOf(d), content, { [String(effect.size)]: 1 }, []);
+          const pick = randomPiece(rngOf(d), content.pieces, { [String(effect.size)]: 1 }, []);
           if (!pick) continue;
           addPiece(d, player, pick);
           changes.push({ player, def: pick, change: 'gained' });
@@ -542,7 +574,7 @@ export function chooseEvent(run: Run, content: Content, index: number): OpResult
         }
         break;
       case 'pick':
-        d.offers = makeOffers(d, content, Object.fromEntries(effect.sizes.map((s) => [String(s), 1])), 0);
+        d.offers = makeOffers(d, content, Object.fromEntries(effect.sizes.map((s) => [String(s), 1])));
         break;
       case 'fight':
         d.pendingFight = effect.tier;

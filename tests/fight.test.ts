@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { adjust, chainTotals, chargeBonus, intentFor, playRound, resolveChain, scaled, startFight } from '../src/rules';
-import type { EnemyDef, Intent, ResolvedIntent } from '../src/rules';
-import { board, testDefs as defs, testRules as rules } from './helpers';
+import { adjust, chainTotals, chargeBonus, clash, playRound, resolveChain, scaled, startFight } from '../src/rules';
+import type { Fight, FightEvent, Marks } from '../src/rules';
+import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
 type B = ReturnType<typeof board>;
-const calm: ResolvedIntent = { name: 'Wait', attack: 0, guard: 0, jammed: [], jamColumns: [], jamRows: [], cuts: [], thorns: 0, exposed: false };
-const enemy = (intents: Intent[], healthPerPlayer = 1000, ramp = 0): EnemyDef => ({ id: 'dummy', name: 'Dummy', blurb: '', healthPerPlayer, ramp, intents });
-const run = (b: B, intent = calm) => resolveChain(b, defs, rules, intent);
-const order = (b: B, intent = calm) => run(b, intent).map((s) => s.uid);
-const charges = (b: B, intent = calm) => run(b, intent).map((s) => s.charge);
-const jamCells = (b: B, cells: [number, number][]): ResolvedIntent => ({ ...calm, jammed: cells.map(([x, y]) => y * b.width + x) });
+const calm: Marks = { jamColumns: [], jamRows: [], cuts: [] };
+const run = (b: B, marks = calm) => resolveChain(b, defs, rules, marks);
+const order = (b: B, marks = calm) => run(b, marks).map((s) => s.uid);
+const charges = (b: B, marks = calm) => run(b, marks).map((s) => s.charge);
 // One player: the spark enters from the west at 0,1.
 const ROW = ['ee@0,1', 'ee#2@1,1', 'ee#3@2,1', 'ee#4@3,1'];
+
+/** A fight between two boards written out in full. The enemy's board does not change unless the rules say so. */
+function fight(party: string[], foe: string[], health = 1000, players = 1, foePercent = 100): Fight {
+  return startFight(board(players, party), testEnemy(health), rules, defs, { foe: board(players, foe), foePercent });
+}
+const play = (f: Fight) => playRound(f, defs, rules);
+type PieceEvent = Extract<FightEvent, { type: 'piece' }>;
+const pieces = (events: FightEvent[]) => events.filter((ev): ev is PieceEvent => ev.type === 'piece');
+const fired = (events: FightEvent[], side: 'party' | 'foe') => pieces(events).filter((ev) => ev.side === side).map((ev) => ev.step.fired);
 
 describe('the spark', () => {
   it('fires the piece at the source when a connector faces it', () => {
@@ -49,6 +56,7 @@ describe('the spark', () => {
   });
 });
 
+
 describe('loops', () => {
   // twin takes the spark from the west, sends it east, and three corner pieces
   // bring it round into twin's second socket from below.
@@ -81,16 +89,13 @@ describe('loops', () => {
   });
 
   it('does not fire a jammed piece on either pass', () => {
-    const b = board(1, LOOP);
-    const steps = run(b, jamCells(b, [[0, 1]]));
+    const steps = run(board(1, LOOP), { ...calm, jamRows: [1] });
     expect(steps.filter((s) => s.uid === 'twin').map((s) => s.fired)).toEqual([false, false]);
   });
 
   it('counts both firings in a round', () => {
-    const e = enemy([{ name: 'Wait' }], 1000);
-    const f = playRound(startFight(board(1, LOOP), e, rules), defs, e, rules).fight;
     // twin 10, corners 12, 14, 16, twin again 18.
-    expect(f.enemy.health).toBe(1000 - 70);
+    expect(play(fight(LOOP, [])).fight.enemy.health).toBe(1000 - 70);
   });
 });
 
@@ -109,7 +114,7 @@ describe('Charge', () => {
 
   it('grows by one for each piece along the path', () => {
     expect(charges(board(1, ROW))).toEqual([0, 1, 2, 3]);
-    expect(chainTotals(run(board(1, ROW)), calm).damage).toBe(10 + 12 + 14 + 16);
+    expect(chainTotals(run(board(1, ROW))).damage).toBe(10 + 12 + 14 + 16);
   });
 
   it('counts pieces, not cells', () => {
@@ -137,62 +142,21 @@ describe('Charge', () => {
   });
 });
 
-describe('intents', () => {
-  it('scales attack and guard with the number of players', () => {
-    const e = enemy([{ name: 'Hit', attack: 5, guard: 3 }]);
-    expect(intentFor(e, 1, board(1, [])).attack).toBe(5);
-    expect(intentFor(e, 1, board(2, []))).toMatchObject({ attack: 10, guard: 6 });
-  });
-
-  it('gives the enemy extra health for each player beyond the first', () => {
-    const e = enemy([{ name: 'Wait' }], 100);
-    const grown = { ...rules, enemyHealthPerExtraPlayerPercent: 15 };
-    expect([1, 2, 4].map((n) => startFight(board(n, []), e, grown).enemy.maxHealth)).toEqual([100, 230, 580]);
-    expect(startFight(board(4, []), e, rules).enemy.maxHealth).toBe(400);
-  });
-
-  it('repeats the list and ramps attacks each time round', () => {
-    const e = enemy([{ name: 'A', attack: 5 }, { name: 'B', guard: 4 }], 1000, 2);
-    const b = board(1, []);
-    expect(intentFor(e, 2, b).name).toBe('B');
-    expect(intentFor(e, 3, b)).toMatchObject({ name: 'A', attack: 7 });
-    expect(intentFor(e, 4, b).attack).toBe(0);
-  });
-
-  it('jams whole columns and named rows', () => {
-    const b = board(1, []); // 8 by 4
-    const cols = intentFor(enemy([{ name: 'J', jam: { columns: [3] } }]), 1, b);
-    expect(cols.jammed).toEqual([3, 11, 19, 27]);
-    const rows = intentFor(enemy([{ name: 'J', jam: { rows: ['middle'] } }]), 1, b);
-    expect(rows.jamRows).toEqual([1, 2]);
-    expect(rows.jammed).toHaveLength(16);
-    expect(intentFor(enemy([{ name: 'J', jam: { rows: ['top', 'bottom'] } }]), 1, board(2, [])).jamRows).toEqual([0, 5]);
-  });
-
-  it('places cuts between columns and through the middle', () => {
-    const it2 = intentFor(enemy([{ name: 'C', sever: { afterColumns: [2, 7], afterRows: ['middle'] } }]), 1, board(2, []));
-    // A cut after the last column would be off the board.
-    expect(it2.cuts).toEqual([{ axis: 'v', after: 2 }, { axis: 'h', after: 2 }]);
-  });
-});
 
 describe('jams', () => {
   it('stops a jammed piece from firing but lets the spark through with no Charge', () => {
-    const b = board(1, ROW);
-    const steps = run(b, jamCells(b, [[1, 1]]));
+    const steps = run(board(1, ROW), { ...calm, jamColumns: [1] });
     expect(steps.map((s) => s.fired)).toEqual([true, false, true, true]);
     expect(steps.map((s) => s.charge)).toEqual([0, 0, 0, 1]);
     expect(steps[2].broke).toBe('jam');
   });
 
   it('stops a large piece when any one of its cells is jammed', () => {
-    const b = board(1, ['ell@0,1']);
-    expect(run(b, jamCells(b, [[1, 2]]))[0].fired).toBe(false);
+    expect(run(board(1, ['ell@0,1']), { ...calm, jamRows: [2] })[0].fired).toBe(false);
   });
 
   it('does not stop an anchored piece', () => {
-    const b = board(1, ['ee@0,1', 'anchor@1,1', 'ee#2@2,1']);
-    const steps = run(b, jamCells(b, [[1, 1]]));
+    const steps = run(board(1, ['ee@0,1', 'anchor@1,1', 'ee#2@2,1']), { ...calm, jamColumns: [1] });
     expect(steps.map((s) => [s.fired, s.charge])).toEqual([[true, 0], [true, 1], [true, 2]]);
   });
 });
@@ -215,111 +179,202 @@ describe('cuts', () => {
   });
 });
 
-describe('a round', () => {
-  const fight = (entries: string[], e: EnemyDef, players = 1) => startFight(board(players, entries), e, rules);
-
-  it('lets block absorb the attack, and clears it afterwards', () => {
-    const e = enemy([{ name: 'Hit', attack: 15 }]);
-    const one = playRound(fight(['blk@0,1'], e), defs, e, rules);
-    expect(one.fight.party.health).toBe(25);
-    expect(playRound(one.fight, defs, e, rules).fight.party.health).toBe(20);
+describe('two boards', () => {
+  it('gives the enemy extra health for each player beyond the first', () => {
+    const grown = { ...rules, enemyHealthPerExtraPlayerPercent: 15 };
+    const health = (n: number, r = grown) => startFight(board(n, []), testEnemy(100), r, defs, { foe: board(n, []) }).enemy.maxHealth;
+    expect([1, 2, 4].map((n) => health(n))).toEqual([100, 230, 580]);
+    expect(health(4, rules)).toBe(400);
   });
 
-  it('hurts the enemy and moves to the next round', () => {
-    const e = enemy([{ name: 'Wait' }], 100);
-    const r = playRound(fight(['ee@0,1', 'ee#2@1,1'], e), defs, e, rules);
-    expect(r.fight).toMatchObject({ round: 2, result: 'ongoing' });
-    expect(r.fight.enemy.health).toBe(78);
+  it('makes a piece do the same on either board: damage goes to the other side', () => {
+    const r = play(fight(['ee@0,1'], ['ee@0,1', 'ee#2@1,1']));
+    expect(r.fight.enemy.health).toBe(990);
+    // The enemy's pieces build Charge along its own path: 10, then 12.
+    expect(r.fight.party.health).toBe(30 - 22);
+  });
+
+  it('fires a piece from each board in turn, the party first', () => {
+    const r = play(fight(ROW.slice(0, 2), ['ee@0,1', 'ee#2@1,1', 'ee#3@2,1']));
+    expect(pieces(r.events).map((ev) => `${ev.side} ${ev.step.uid}`)).toEqual(['party ee', 'foe ee', 'party ee#2', 'foe ee#2', 'foe ee#3']);
+  });
+
+  it('lands every effect as its piece fires, so block only stops the hits that come after it', () => {
+    // The enemy hits for 10 on the first beat. Block that fires second comes too late for it.
+    expect(play(fight(['ee@0,1', 'blk@1,1'], ['ee@0,1'])).fight.party.health).toBe(20);
+    expect(play(fight(['blk@0,1', 'ee@1,1'], ['ee@0,1'])).fight.party.health).toBe(30);
+  });
+
+  it('clears block at the end of the round', () => {
+    const one = play(fight(['blk@0,1'], ['end@0,1']));
+    expect(one.fight.party.health).toBe(30);
+    // Nothing of that block is left for a round in which the party does not block.
+    expect(play({ ...one.fight, board: board(1, ['ee@0,1']) }).fight.party.health).toBe(20);
+  });
+
+  it('lets the enemy block too: its block stops the hits that come after it', () => {
+    // The party's first hit lands before the enemy's block; the second, for 12, loses 10 to it.
+    expect(play(fight(['ee@0,1', 'ee#2@1,1'], ['blk@0,1'])).fight.enemy.health).toBe(1000 - 10 - 2);
+  });
+
+  it('makes the enemy\'s pieces as strong as the fight says, rounding down, but never nothing', () => {
+    expect(play(fight([], ['ee@0,1'], 1000, 1, 45)).fight.party.health).toBe(30 - 4);
+    // Charge comes first, then the enemy's strength: 12 at 45% is 5.
+    expect(play(fight([], ['ee@0,1', 'ee#2@1,1'], 1000, 1, 45)).fight.party.health).toBe(30 - 4 - 5);
+    expect(play(fight([], ['ee@0,1'], 1000, 1, 1)).fight.party.health).toBe(29);
   });
 
   it('does nothing with pieces the spark cannot reach', () => {
-    const e = enemy([{ name: 'Wait' }], 100);
-    expect(playRound(fight(['ee@3,3'], e), defs, e, rules).fight.enemy.health).toBe(100);
-  });
-
-  it('makes a guard absorb the next chain only', () => {
-    const e = enemy([{ name: 'Guard', guard: 15 }, { name: 'Wait' }, { name: 'Wait' }], 100);
-    let f = fight(['ee@0,1'], e);
-    f = playRound(f, defs, e, rules).fight;
-    expect(f.enemy).toMatchObject({ health: 90, block: 15 });
-    f = playRound(f, defs, e, rules).fight;
-    expect(f.enemy).toMatchObject({ health: 90, block: 0 });
-    expect(playRound(f, defs, e, rules).fight.enemy.health).toBe(80);
-  });
-
-  it('doubles damage against an exposed enemy', () => {
-    const e = enemy([{ name: 'Open', exposed: true }], 100);
-    expect(playRound(fight(['ee@0,1'], e), defs, e, rules).fight.enemy.health).toBe(80);
-  });
-
-  it('charges thorns for every hit, and block built earlier absorbs them', () => {
-    const e = enemy([{ name: 'Thorns', thorns: 2 }]);
-    expect(playRound(fight(['ell@0,1'], e), defs, e, rules).fight.party.health).toBe(24);
-    expect(playRound(fight(['blk@0,1', 'ell@1,1'], e), defs, e, rules).fight.party.health).toBe(30);
-  });
-
-  it('lowers the attack with weaken, never below 0', () => {
-    const e = enemy([{ name: 'Hit', attack: 6 }]);
-    const r = playRound(fight(['weak@0,1'], e), defs, e, rules);
-    expect(r.fight.party.health).toBe(30);
-    expect(r.events.find((ev) => ev.type === 'enemy')).toMatchObject({ attack: 0, damage: 0 });
+    const r = play(fight(['ee@3,3'], ['ee@4,0']));
+    expect([r.fight.enemy.health, r.fight.party.health]).toEqual([1000, 30]);
   });
 
   it('heals, but not above full health', () => {
-    const e = enemy([{ name: 'Hit', attack: 8 }, { name: 'Wait' }]);
-    let f = playRound(fight(['heal@0,1'], e), defs, e, rules).fight;
-    expect(f.party.health).toBe(22);
-    f = playRound(f, defs, e, rules).fight;
-    expect(f.party.health).toBe(30);
+    // The party heals 10 before the enemy has hit, which is wasted; next round it is worth having.
+    let f = play(fight(['heal@0,1'], ['ee@0,1'])).fight;
+    expect(f.party.health).toBe(20);
+    f = play(f).fight;
+    expect(f.party.health).toBe(20);
+    expect(play(fight([], ['heal@0,1'], 1000)).fight.enemy.health).toBe(1000);
   });
 
-  it('is won the moment the enemy falls, before it can act', () => {
-    const e = enemy([{ name: 'Hit', attack: 999 }], 15);
-    const r = playRound(fight(['ee@0,1', 'ee#2@1,1', 'ee#3@2,1'], e), defs, e, rules);
+  it('is won the moment the enemy falls, before its next piece fires', () => {
+    const r = play(fight(ROW, ['end@0,1', 'ee#9@3,3'], 15));
     expect(r.fight.result).toBe('won');
-    expect(r.fight.party.health).toBe(30);
-    expect(r.events.filter((ev) => ev.type === 'piece')).toHaveLength(2);
+    // ee hits for 10, the enemy answers for 10, then ee#2 finishes it.
+    expect(r.fight.party.health).toBe(20);
+    expect(pieces(r.events)).toHaveLength(3);
     expect(r.events.at(-1)).toEqual({ type: 'result', result: 'won' });
   });
 
   it('is lost when party health reaches 0', () => {
-    const e = enemy([{ name: 'Hit', attack: 30 }]);
-    expect(playRound(fight([], e), defs, e, rules).fight).toMatchObject({ result: 'lost', party: { health: 0 } });
+    const r = play(fight(ROW, ['ee@0,1'], 1000, 1, 300));
+    expect(r.fight).toMatchObject({ result: 'lost', party: { health: 0 } });
+    // The party's first piece had fired; its second never does.
+    expect(pieces(r.events)).toHaveLength(2);
   });
 
   it('gives the same result every time for the same inputs', () => {
-    const e = enemy([{ name: 'Hit', attack: 7, jam: { columns: [1] } }], 60);
-    const play = () => {
-      let f = fight(['ee@0,2', 'fork@1,2', '2.se@1,1', 'ne@1,3'], e, 2);
+    const go = () => {
+      let f = fight(['ee@0,2', 'fork@1,2', '2.se@1,1', 'ne@1,3'], ['jamc@0,2', 'ee@1,2'], 60, 2);
       const log = [];
       while (f.result === 'ongoing' && f.round < 50) {
-        const r = playRound(f, defs, e, rules);
+        const r = play(f);
         log.push(r.events);
         f = r.fight;
       }
       return JSON.stringify(log);
     };
-    expect(play()).toBe(play());
+    expect(go()).toBe(go());
+  });
+
+  it('can be worked out without moving the fight on', () => {
+    const f = fight(ROW, ['ee@0,1']);
+    const c = clash(f, defs, rules);
+    expect([c.enemyHealth, c.partyHealth, c.result]).toEqual([1000 - 52, 20, 'ongoing']);
+    expect(f.round).toBe(1);
+  });
+});
+
+describe('thorns and weaken', () => {
+  it('charges thorns for every hit landed after they go up, and block absorbs them', () => {
+    // The enemy raises thorns on the first beat, after the party's first piece has hit.
+    expect(play(fight(['ee@0,1', 'ell@1,1'], ['thorn@0,1'])).fight.party.health).toBe(30 - 6);
+    expect(play(fight(['blk@0,1', 'ell@1,1'], ['thorn@0,1'])).fight.party.health).toBe(30);
+  });
+
+  it('lets the party raise thorns against the enemy in the same way', () => {
+    const r = play(fight(['thorn@0,1'], ['ell@0,1']));
+    expect(r.fight.enemy.health).toBe(1000 - 6);
+    expect(r.fight.party.health).toBe(15);
+  });
+
+  it('takes a percent off every hit the other side lands after a weaken, up to the cap', () => {
+    // 50% off a hit of 10.
+    expect(play(fight(['weak@0,1'], ['ee@0,1'])).fight.party.health).toBe(25);
+    // A second weaken, with Charge, would take it past 100%: the cap is 75%, so a hit of 12 does 3.
+    expect(play(fight(['weak@0,1', 'weak#2@1,1'], ['blk@0,1', 'ee@1,1'])).fight.party.health).toBe(27);
+  });
+
+  it('lets the enemy weaken the party\'s hits', () => {
+    // The party's first hit lands before the enemy's weaken; the second, for 12, does 6.
+    expect(play(fight(['ee@0,1', 'ee#2@1,1'], ['weak@0,1'])).fight.enemy.health).toBe(1000 - 10 - 6);
+  });
+});
+
+describe('a piece that jams or cuts the other board', () => {
+  it('jams, on the other board, the rows it stands in, from the moment it fires', () => {
+    // The enemy's jam fires second, so the party's first two pieces have already fired.
+    const r = play(fight(ROW, ['ee@0,1', 'jamr@1,1']));
+    expect(fired(r.events, 'party')).toEqual([true, true, false, false]);
+    expect(pieces(r.events)[3].partyMarks).toEqual({ jamColumns: [], jamRows: [1], cuts: [] });
+  });
+
+  it('jams the columns it stands in', () => {
+    // It fires on the fourth beat and stands in column 3. The party's piece at 3,1 has fired by then; the one below has not.
+    const r = play(fight(['ee@0,1', 'ee#2@1,1', 'ee#3@2,1', 'bend@3,1', 'ne@3,2'], ['blk@0,1', 'blk#2@1,1', 'blk#3@2,1', 'jamc@3,1']));
+    expect(fired(r.events, 'party')).toEqual([true, true, true, true, false]);
+  });
+
+  it('jams every column a wide piece stands in', () => {
+    const r = play(fight([], ['jamwide@0,1']));
+    expect(pieces(r.events)[0].step.results[0]).toEqual({ kind: 'jam', value: 0, hits: 1, line: 'columns', at: [0, 1] });
+    expect(pieces(r.events)[0].partyMarks.jamColumns).toEqual([0, 1]);
+  });
+
+  it('works the same for the party: its jam stops the enemy\'s pieces that have yet to fire', () => {
+    // The party fires first on each beat, so a jam on its first beat stops the enemy's first piece too.
+    const r = play(fight(['jamr@0,1'], ['ee@0,1', 'ee#2@1,1']));
+    expect(fired(r.events, 'foe')).toEqual([false, false]);
+    expect(r.fight.party.health).toBe(30);
+    expect(pieces(r.events)[0].foeMarks.jamRows).toEqual([1]);
+  });
+
+  it('leaves the jam behind when the round ends', () => {
+    const one = play(fight(ROW, ['jamr@0,1']));
+    expect(fired(one.events, 'party')).toEqual([true, false, false, false]);
+    expect(fired(play({ ...one.fight, foe: board(1, []) }).events, 'party')).toEqual([true, true, true, true]);
+  });
+
+  it('cuts the other board along its right edge, so Charge is lost across that line', () => {
+    const r = play(fight(ROW, ['cutc@0,1']));
+    // The cut falls after column 0 once the party's first piece has fired.
+    expect(pieces(r.events).filter((ev) => ev.side === 'party').map((ev) => ev.step.charge)).toEqual([0, 0, 1, 2]);
+    expect(pieces(r.events).at(-1)!.partyMarks.cuts).toEqual([{ axis: 'v', after: 0 }]);
+  });
+
+  it('cuts the other board along its bottom edge when it cuts rows', () => {
+    const r = play(fight(['ee@0,1', 'bend@1,1', 'ne@1,2'], ['cutr@0,1']));
+    expect(pieces(r.events).filter((ev) => ev.side === 'party').map((ev) => ev.step.charge)).toEqual([0, 1, 0]);
+  });
+
+  it('drops a line the other board does not have', () => {
+    // The party's board here is two rows taller than the enemy's, and its jam stands in row 4.
+    const longRow = [...ROW, 'ee#5@4,1'];
+    const f = startFight(board(2, ['bend@0,2', 'ne@0,3', 'bend#2@1,3', 'jamr@1,4:1']), testEnemy(), rules, defs, { foe: board(1, longRow) });
+    const r = play(f);
+    expect(fired(r.events, 'foe')).toEqual([true, true, true, true, true]);
+    expect(pieces(r.events).at(-1)!.foeMarks).toEqual(calm);
   });
 });
 
 describe('adjustments', () => {
-  const e = enemy([{ name: 'Wait' }]);
+  const start = (players: number, entries: string[]) => startFight(board(players, entries), testEnemy(), rules, defs, { foe: board(players, []) });
 
   it('costs the owner one adjustment and leaves the other player alone', () => {
-    const f = startFight(board(2, ['ee@0,2', '2.ee#2@4,4']), e, rules);
+    const f = start(2, ['ee@0,2', '2.ee#2@4,4']);
     const r = adjust(f, defs, { kind: 'place', uid: 'ee#2', x: 1, y: 2, rot: 0 });
     expect(r.ok && r.value.movesLeft).toEqual([2, 1]);
   });
 
   it('counts a move with a turn as one adjustment', () => {
-    const f = startFight(board(1, ['bend@0,1']), e, rules);
+    const f = start(1, ['bend@0,1']);
     const r = adjust(f, defs, { kind: 'place', uid: 'bend', x: 4, y: 2, rot: 2 });
     expect(r.ok && r.value.movesLeft).toEqual([1]);
   });
 
   it('refuses once the player has none left', () => {
-    let f = startFight(board(1, ['ee@0,1']), e, rules);
+    let f = start(1, ['ee@0,1']);
     for (const x of [1, 2]) {
       const r = adjust(f, defs, { kind: 'place', uid: 'ee', x, y: 1, rot: 0 });
       if (!r.ok) throw new Error(r.reason);
@@ -329,16 +384,16 @@ describe('adjustments', () => {
   });
 
   it('does not charge for a move that is refused, or for no move at all', () => {
-    const f = startFight(board(1, ['ee@0,1', 'tt']), e, rules);
+    const f = start(1, ['ee@0,1', 'tt']);
     expect(adjust(f, defs, { kind: 'place', uid: 'tt', x: 1, y: 1, rot: 0 }).ok).toBe(false);
     expect(adjust(f, defs, { kind: 'place', uid: 'ee', x: 0, y: 1, rot: 0 }).ok).toBe(false);
     expect(f.movesLeft).toEqual([2]);
   });
 
   it('gives everyone their adjustments back each round', () => {
-    const f = startFight(board(1, ['ee@0,1']), e, rules);
+    const f = start(1, ['ee@0,1']);
     const r = adjust(f, defs, { kind: 'bench', uid: 'ee' });
     if (!r.ok) throw new Error(r.reason);
-    expect(playRound(r.value, defs, e, rules).fight.movesLeft).toEqual([2]);
+    expect(playRound(r.value, defs, rules).fight.movesLeft).toEqual([2]);
   });
 });

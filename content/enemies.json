@@ -3,336 +3,101 @@
     "id": "brute",
     "name": "Bramble Brute",
     "tier": "normal",
-    "blurb": "Hits hard and often. A first fight: learn to read its intent and build block when it matters.",
+    "blurb": "Hits hard and often. Its Root Snare jams the columns it stands in on your board.",
     "healthPerPlayer": 330,
-    "ramp": 3,
-    "intents": [
-      {
-        "name": "Swipe",
-        "attack": 12
-      },
-      {
-        "name": "Brace",
-        "guard": 14,
-        "attack": 8
-      },
-      {
-        "name": "Root Snare",
-        "jam": {
-          "columns": [
-            3
-          ]
-        },
-        "attack": 12
-      },
-      {
-        "name": "Overreach",
-        "attack": 22,
-        "exposed": true
-      }
-    ]
+    "pieces": 3,
+    "unique": [
+      {"id": "rootsnare", "name": "Root Snare", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 5}]}
+    ],
+    "pool": ["spark", "bellows", "fork", "sparkler", "twinflame", "cinderfall", "hammerfall", "inferno", "zigzag", "breakwater", "flint", "stillwater"]
   },
   {
     "id": "toad",
     "name": "Mire Toad",
     "tier": "normal",
-    "blurb": "Slow and heavy. It guards, then lashes out, and fouls the bottom of the board.",
+    "blurb": "Slow and heavy. It hides behind block, and its Mud Slick jams the rows it stands in on your board.",
     "healthPerPlayer": 320,
-    "ramp": 3,
-    "intents": [
-      {
-        "name": "Gulp",
-        "guard": 12,
-        "attack": 6
-      },
-      {
-        "name": "Tongue Lash",
-        "attack": 15
-      },
-      {
-        "name": "Mud Slick",
-        "jam": {
-          "rows": [
-            "bottom"
-          ]
-        },
-        "attack": 10
-      },
-      {
-        "name": "Belch",
-        "attack": 20,
-        "exposed": true
-      }
-    ]
+    "pieces": 3,
+    "unique": [
+      {"id": "mudslick", "name": "Mud Slick", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "block", "amount": 5}]}
+    ],
+    "pool": ["ripple", "spray", "sluice", "breakwater", "undertow", "seawall", "stillwater", "riptide", "whirlpool", "hammerfall", "spark", "cinderfall", "kindle"]
   },
   {
     "id": "thornling",
     "name": "Thornling",
     "tier": "normal",
-    "blurb": "Covered in spines. Many small hits cost you; a few big ones do not.",
+    "blurb": "Covered in spines. Once its Bristle has fired, every hit you land costs you.",
     "healthPerPlayer": 300,
-    "ramp": 3,
-    "intents": [
-      {
-        "name": "Bristle",
-        "thorns": 1,
-        "attack": 11
-      },
-      {
-        "name": "Lunge",
-        "attack": 16
-      },
-      {
-        "name": "Curl Up",
-        "guard": 18,
-        "attack": 4
-      },
-      {
-        "name": "Needle Rain",
-        "thorns": 2,
-        "attack": 9
-      },
-      {
-        "name": "Tire",
-        "attack": 8,
-        "exposed": true
-      }
-    ]
+    "pieces": 3,
+    "unique": [
+      {"id": "bristle", "name": "Bristle", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 1}, {"kind": "damage", "amount": 2}]}
+    ],
+    "pool": ["gust", "crosswind", "galeblade", "mend", "updraft", "tempest", "lull", "thunderhead", "eddy", "ripple", "stillwater", "cinder", "firebrand", "cinderfall"]
   },
   {
     "id": "shearwing",
     "name": "Shearwing",
     "tier": "normal",
-    "blurb": "Dives through the board and cuts it, so long paths lose their Charge.",
+    "blurb": "Dives through the board. Its Wing Shear cuts your board in two, so long paths lose their Charge.",
     "healthPerPlayer": 310,
-    "ramp": 3,
-    "intents": [
-      {
-        "name": "Dive",
-        "attack": 14
-      },
-      {
-        "name": "Wing Shear",
-        "sever": {
-          "afterColumns": [
-            3
-          ]
-        },
-        "attack": 10
-      },
-      {
-        "name": "Circle",
-        "guard": 12,
-        "attack": 6
-      },
-      {
-        "name": "Cross Cut",
-        "sever": {
-          "afterRows": [
-            "middle"
-          ],
-          "afterColumns": [
-            1
-          ]
-        },
-        "attack": 15
-      }
-    ]
+    "pieces": 3,
+    "unique": [
+      {"id": "wingshear", "name": "Wing Shear", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "cut", "line": "columns"}, {"kind": "damage", "amount": 2, "hits": 2}]}
+    ],
+    "pool": ["gust", "galeblade", "updraft", "tempest", "crosswind", "cinder", "firebrand", "cinderfall", "thunderhead", "eddy", "ripple", "stillwater"]
   },
   {
     "id": "lockjaw",
     "name": "Lockjaw",
     "tier": "elite",
-    "blurb": "Attacks the board itself. It jams columns and rows and cuts the board, so the same arrangement never works twice.",
+    "blurb": "Attacks the board itself. Clamp jams columns and Split cuts across the rows, and it moves them about.",
     "healthPerPlayer": 360,
-    "ramp": 3,
-    "intents": [
-      {
-        "name": "Clamp",
-        "jam": {
-          "columns": [
-            1
-          ]
-        },
-        "attack": 12
-      },
-      {
-        "name": "Shear",
-        "sever": {
-          "afterColumns": [
-            2,
-            5
-          ]
-        },
-        "attack": 14
-      },
-      {
-        "name": "Vice",
-        "jam": {
-          "rows": [
-            "bottom"
-          ],
-          "columns": [
-            4
-          ]
-        },
-        "attack": 14
-      },
-      {
-        "name": "Split",
-        "sever": {
-          "afterRows": [
-            "middle"
-          ],
-          "afterColumns": [
-            3
-          ]
-        },
-        "attack": 18
-      }
-    ]
+    "pieces": 5,
+    "unique": [
+      {"id": "clamp", "name": "Clamp", "cells": [[0, 0], [1, 0], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 1, "side": "S", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "block", "amount": 10}]},
+      {"id": "split", "name": "Split", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "cut", "line": "rows"}, {"kind": "damage", "amount": 6}]}
+    ],
+    "pool": ["spark", "ripple", "flint", "kindle", "breakwater", "undertow", "keystone", "seawall", "hammerfall", "sluice", "twinflame", "bellows"]
   },
   {
     "id": "colossus",
     "name": "Rust Colossus",
     "tier": "elite",
-    "blurb": "A walking wall. It plates itself, shakes pieces loose and punishes a flurry of hits.",
+    "blurb": "A walking wall. Plating blocks and grows thorns, and Quake jams three columns at once.",
     "healthPerPlayer": 380,
-    "ramp": 3,
-    "intents": [
-      {
-        "name": "Stomp",
-        "attack": 18
-      },
-      {
-        "name": "Plate Up",
-        "guard": 30,
-        "attack": 6
-      },
-      {
-        "name": "Quake",
-        "jam": {
-          "columns": [
-            2,
-            5
-          ]
-        },
-        "attack": 13
-      },
-      {
-        "name": "Grind",
-        "sever": {
-          "afterColumns": [
-            1,
-            4
-          ]
-        },
-        "thorns": 1,
-        "attack": 12
-      },
-      {
-        "name": "Overheat",
-        "attack": 24,
-        "exposed": true
-      }
-    ]
+    "pieces": 5,
+    "unique": [
+      {"id": "plating", "name": "Plating", "cells": [[0, 0], [1, 0], [0, 1], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "block", "amount": 18}, {"kind": "thorns", "amount": 2}]},
+      {"id": "quake", "name": "Quake", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 8}]}
+    ],
+    "pool": ["tidalwall", "bulwark", "seawall", "breakwater", "hammerfall", "inferno", "spark", "ripple", "mend", "whirl", "gust", "confluence"]
   },
   {
     "id": "warden",
     "name": "Mirror Warden",
     "tier": "boss",
-    "blurb": "Punishes the wrong kind of chain at the wrong time. Many small hits hurt you while its thorns are up.",
+    "blurb": "Punishes a flurry of small hits. Thorn Mantle turns your hits back on you, and Reflecting Pool jams rows while it heals.",
     "healthPerPlayer": 350,
-    "ramp": 3,
-    "intents": [
-      {
-        "name": "Thorn Mantle",
-        "thorns": 2,
-        "attack": 10
-      },
-      {
-        "name": "Gather",
-        "guard": 22,
-        "attack": 6
-      },
-      {
-        "name": "Shatterstrike",
-        "attack": 26
-      },
-      {
-        "name": "Reflecting Pool",
-        "thorns": 3,
-        "jam": {
-          "rows": [
-            "top"
-          ],
-          "columns": [
-            6
-          ]
-        },
-        "attack": 10
-      },
-      {
-        "name": "Falter",
-        "exposed": true,
-        "attack": 12
-      }
-    ]
+    "pieces": 6,
+    "unique": [
+      {"id": "thornmantle", "name": "Thorn Mantle", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 2}, {"kind": "block", "amount": 8}]},
+      {"id": "reflectingpool", "name": "Reflecting Pool", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "heal", "amount": 6}, {"kind": "damage", "amount": 6}]}
+    ],
+    "pool": ["galeblade", "ripple", "whirl", "eddy", "mend", "undertow", "tidalwall", "tempest", "hammerfall", "cinderfall", "thunderhead", "gust", "updraft", "cinder", "firebrand"]
   },
   {
     "id": "unraveller",
     "name": "The Unraveller",
     "tier": "boss",
-    "blurb": "It picks the board apart: cuts, jams and thorns, a different trouble every round.",
+    "blurb": "It picks the board apart: Pull Thread and Fray cut it, and Snarl jams it.",
     "healthPerPlayer": 360,
-    "ramp": 3,
-    "intents": [
-      {
-        "name": "Pull Thread",
-        "sever": {
-          "afterColumns": [
-            1,
-            3,
-            5
-          ]
-        },
-        "attack": 12
-      },
-      {
-        "name": "Snarl",
-        "jam": {
-          "columns": [
-            0,
-            4
-          ]
-        },
-        "attack": 14
-      },
-      {
-        "name": "Bind",
-        "guard": 24,
-        "thorns": 2,
-        "attack": 8
-      },
-      {
-        "name": "Unravel",
-        "sever": {
-          "afterRows": [
-            "middle"
-          ]
-        },
-        "jam": {
-          "columns": [
-            6
-          ]
-        },
-        "attack": 20
-      },
-      {
-        "name": "Fray",
-        "attack": 14,
-        "exposed": true
-      }
-    ]
+    "pieces": 6,
+    "unique": [
+      {"id": "pullthread", "name": "Pull Thread", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "cut", "line": "columns"}, {"kind": "charge", "amount": 1}]},
+      {"id": "snarl", "name": "Snarl", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 6}]},
+      {"id": "fray", "name": "Fray", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "cut", "line": "rows"}, {"kind": "weaken", "amount": 12}]}
+    ],
+    "pool": ["cinder", "flint", "kindle", "updraft", "eddy", "whirl", "firebrand", "galeblade", "breakwater", "keystone", "thunderhead", "bulwark", "prism", "hammerfall"]
   }
 ]

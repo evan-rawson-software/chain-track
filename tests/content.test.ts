@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dealAll, dealHands, findProblem, generateRare, legalSpots, makeBoard, makeRng, placePiece, rareStrength, resolveChain } from '../src/rules';
-import { contentProblems, defs, pieceList, pieceProblems, pieceStrength, rules, shapeComplexity } from '../src/rules/content';
+import { dealAll, dealHands, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, rareStrength, resolveChain } from '../src/rules';
+import { contentProblems, defs, enemyList, pieceList, pieceProblems, pieceStrength, rules, shapeComplexity, uniqueList } from '../src/rules/content';
 
 describe('content', () => {
   it('has no problems', () => {
@@ -10,6 +10,49 @@ describe('content', () => {
   it('gives every piece a west socket on its handle, so any piece can take the spark at the source', () => {
     for (const p of pieceList) {
       expect(p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
+    }
+  });
+});
+
+describe('the enemies', () => {
+  it('each have at least one piece that only they have, and it jams, cuts or raises thorns', () => {
+    for (const e of enemyList) {
+      expect(e.unique.length).toBeGreaterThan(0);
+      expect(e.unique.some((p) => p.effects.some((x) => x.kind === 'jam' || x.kind === 'cut' || x.kind === 'thorns'))).toBe(true);
+      for (const p of e.unique) expect(defs[p.id].enemy).toBe(e.id);
+    }
+    // No two enemies share one.
+    expect(new Set(uniqueList.map((p) => p.id)).size).toBe(uniqueList.length);
+  });
+
+  it('keep their own pieces out of what is dealt, sold and found', () => {
+    for (const p of uniqueList) expect(pieceList.some((q) => q.id === p.id)).toBe(false);
+    expect(pieceList.every((p) => !p.enemy)).toBe(true);
+  });
+
+  it('build a legal board from their own set for any party, with one of their own pieces on it and every piece on the spark\'s path', () => {
+    for (const e of enemyList) {
+      for (const players of [1, 2, 3, 4]) {
+        const foe = makeFoe(e, defs, rules, players, 4242 + players);
+        expect(findProblem(foe, defs)).toBeNull();
+        expect([foe.width, foe.height]).toEqual([rules.boardWidth, rules.rowsBase + rules.rowsPerPlayer * players]);
+        expect(foe.placed.length).toBe(e.pieces + rules.foe.piecesPerExtraPlayer * (players - 1));
+        expect(new Set(pathOf(foe, defs).map((v) => v.uid)).size).toBe(foe.placed.length);
+        const used = foe.placed.map((p) => foe.pieces[p.uid].def);
+        expect(used.some((id) => defs[id].enemy === e.id)).toBe(true);
+        for (const id of used) expect(foePool(e)).toContain(id);
+      }
+    }
+  });
+
+  it('give every connector in a set somewhere to go: at least two pieces take each shape of tab', () => {
+    for (const e of enemyList) {
+      const set = foePool(e).map((id) => defs[id]);
+      const tabs = new Set(set.flatMap((p) => p.ports.filter((port) => port.kind === 'tab').map((port) => port.type)));
+      for (const type of tabs) {
+        const takers = set.filter((p) => p.ports.some((port) => port.kind === 'socket' && port.type === type));
+        expect(takers.length, `${e.id}: ${type}`).toBeGreaterThanOrEqual(2);
+      }
     }
   });
 });
@@ -59,8 +102,7 @@ describe('loops in the real pieces', () => {
         if (!r.ok) throw new Error(`${big}: ${r.reason}`);
         b = r.value;
       }
-      const calm = { name: '', attack: 0, guard: 0, jammed: [], jamColumns: [], jamRows: [], cuts: [], thorns: 0, exposed: false };
-      expect(resolveChain(b, defs, rules, calm).map((s) => s.uid)).toEqual(['big', 'hook', 'big']);
+      expect(resolveChain(b, defs, rules).map((s) => s.uid)).toEqual(['big', 'hook', 'big']);
     }
   });
 });
@@ -133,7 +175,7 @@ describe('rare pieces', () => {
       const r = placePiece(b, { [p.id]: p }, 'r', source.x, source.y, 0);
       // The only thing that may stop it is one of its own tabs pointing off the board.
       if (!r.ok) expect(r.reason).toMatch(/edge of the board/);
-      else expect(resolveChain(r.value, { [p.id]: p }, rules, { name: '', attack: 0, guard: 0, jammed: [], jamColumns: [], jamRows: [], cuts: [], thorns: 0, exposed: false })).toHaveLength(1);
+      else expect(resolveChain(r.value, { [p.id]: p }, rules)).toHaveLength(1);
     }
     const fits = many.filter((p) => placePiece(makeBoard(rules, [[{ uid: 'r', def: p.id, owner: 0 }]]), { [p.id]: p }, 'r', 0, 1, 0).ok).length;
     // Most fit there outright; the rest have a tab that needs more room above or below.

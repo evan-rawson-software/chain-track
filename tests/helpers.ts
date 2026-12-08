@@ -1,5 +1,5 @@
 import { makeBoard, placePiece } from '../src/rules';
-import type { Board, Defs, Effect, PieceDef, PieceInstance, Port, Rot, Rules, Side } from '../src/rules';
+import type { Board, Defs, Effect, EnemyDef, PieceDef, PieceInstance, Port, Rot, Rules, Side } from '../src/rules';
 
 export const testRules: Rules = {
   boardWidth: 8,
@@ -10,6 +10,9 @@ export const testRules: Rules = {
   chargeSteps: [{ upTo: null, percent: 20 }],
   partyHealthPerPlayer: 30,
   enemyHealthPerExtraPlayerPercent: 0,
+  weakenCap: 75,
+  // The enemy's board stays as it is unless a test asks for changes, so the sums stay simple.
+  foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 0, movePercent: 0 },
   deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
   rare: { percent: 0, perCell: 6, cornerPercent: 8, socketPercent: 40, tabBonusPercent: { '0': 75, '1': 0, '2': -30, '3': -50 }, cap: 120 },
 };
@@ -55,9 +58,32 @@ export const testDefs: Defs = Object.fromEntries(
     piece('amp', ONE, straight(E, E), [{ kind: 'charge', amount: 2 }]),
     piece('anchor', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }], true),
     piece('heal', ONE, straight(E, E), [{ kind: 'heal', amount: 10 }]),
-    piece('weak', ONE, straight(E, E), [{ kind: 'weaken', amount: 10 }]),
+    piece('weak', ONE, straight(E, E), [{ kind: 'weaken', amount: 50 }]),
+    piece('thorn', ONE, straight(E, E), [{ kind: 'thorns', amount: 2 }]),
+    piece('jamc', ONE, straight(E, E), [{ kind: 'jam', line: 'columns' }]),
+    piece('jamr', ONE, straight(E, E), [{ kind: 'jam', line: 'rows' }]),
+    piece('cutc', ONE, straight(E, E), [{ kind: 'cut', line: 'columns' }]),
+    piece('cutr', ONE, straight(E, E), [{ kind: 'cut', line: 'rows' }]),
+    // Two cells across, so it stands in two columns.
+    piece('jamwide', [[0, 0], [1, 0]], [port(0, 0, 'W', E, 'socket'), port(1, 0, 'E', E, 'tab')], [{ kind: 'jam', line: 'columns' }]),
+    // A piece only the test enemy has.
+    { ...piece('own', ONE, straight(E, E), [{ kind: 'jam', line: 'columns' }, { kind: 'block', amount: 5 }]), enemy: 'dummy' },
   ].map((p) => [p.id, p]),
 );
+
+/** An enemy whose own piece is "own" and which builds from a few plain ember pieces. */
+export function testEnemy(healthPerPlayer = 1000, pieces = 3, id = 'dummy', tier?: EnemyDef['tier']): EnemyDef {
+  return {
+    id,
+    name: id,
+    blurb: '',
+    tier,
+    healthPerPlayer,
+    pieces,
+    unique: [{ ...testDefs.own, enemy: id }],
+    pool: ['ee', 'blk', 'bend', 'fork', 'bar', 'end', 'heal'],
+  };
+}
 
 /**
  * Build a board for `players` from entries like "ee@0,1", "bend#2@3,1:1" or "2.tt":

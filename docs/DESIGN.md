@@ -49,11 +49,17 @@ These two come first when other choices conflict with them.
 
 ### Combat
 - **Fights run in rounds.**
-- **The enemy shows an intent each round**, as in Slay the Spire.
-- **Some intents target the arrangement itself.**
+- **The enemy shows what it will do each round**, as in Slay the Spire. Since 2026-12-07 what it shows is its board (below), not a written move.
+- **Some of what the enemy does targets the arrangement itself.**
 - **Players get a few adjustments between rounds.**
 - **No active abilities during playback.** Nothing is pressed while the spark runs.
 - **No summary of what the round will do** (2026-12-07): the players work it out. First the designer had the line about damage to the party removed ("You take nothing", "This loses the fight"), then the whole "If the spark runs now" line, including what the enemy would lose.
+- **Each enemy has a board of its own** (2026-12-07). It is generated from a predefined set of pieces, and that set includes at least one piece that is unique to that enemy.
+- **The enemy's board replaces its list of moves** (2026-12-07, the designer's choice from two options). A spark runs through the enemy's board and its pieces attack and block as the players' do. The written moves are gone.
+- **The unique pieces do the jams and cuts** (2026-12-07, chosen from two options). Each enemy's special piece carries its trick: when it fires it jams or cuts the other side's board. A player who wins that piece uses it against the enemy's board in the same way.
+- **The enemy's board changes each round** (2026-12-07, chosen from three options): it adds or moves a piece, and the players see the new board before they adjust.
+- **Fight rewards come from the same pool of pieces as the enemy** that was beaten (2026-12-07).
+- **Effects trigger as they happen in the chain, not at the end of it** (2026-12-07). The designer's reason: players who do not block early enough in their chain may take damage even if their block is high later in the chain.
 
 ### Carried over from the track, and still wanted unless the designer says otherwise
 These were decided for the track on 2026-12-05. The prototype keeps them in 2D form.
@@ -71,12 +77,14 @@ These were decided for the track on 2026-12-05. The prototype keeps them in 2D f
 - **A TypeScript web app on GitHub Pages**, with the rules kept separate from the screens. It can be played on a phone, and the rules can carry over if the game moves to Godot.
 - **Repository**: https://github.com/evan-rawson-software/chain-track
 - **Prototype changes go straight to `main` and deploy**, without asking first.
+- **There is a single player version** (asked for 2026-12-07).
+- **Multiplayer has a lobby that players join with an invite code** (asked for 2026-12-07). How the prototype does both is under "Playing alone and together in the prototype"; all of that detail is proposed.
 
 ## The prototype
 
 Play it: https://evan-rawson-software.github.io/chain-track/
 
-A short run for 1 to 4 players, all played on one screen: a map of 8 floors and a boss, with fights, events, shops and rests, in either of the two modes. A practice fight against any enemy with a full set of pieces still exists for testing, but the designer had it taken off the menu (2026-12-07); `?practice` in the address shows it. No online play yet. The first question it was built to answer still stands: is arranging the board, then repairing it round by round, fun? The run adds a second: does a collection that outgrows the board make for good choices?
+A short run for one player, or for up to four on a device each with an invite code: a map of 8 floors and a boss, with fights, events, shops and rests, in either of the two modes. Every enemy has a board of its own. The first question it was built to answer still stands: is arranging the board, then repairing it round by round, fun? The run adds a second: does a collection that outgrows the board make for good choices? Enemy boards add a third: is reading the enemy's board, and timing your own against it, a good puzzle?
 
 Everything below was chosen by Claude to make the prototype playable. **All of it is proposed, none of it decided.** The numbers live in `content/*.json`.
 
@@ -92,20 +100,50 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 - **Strength of the written pieces:** set by hand to follow the decided rules, and held there by tests that compare pieces of the same size. Roughly: a plain piece is worth 4, 10, 20 or 28 for 1 to 4 cells; no tab multiplies that by about 1.75, two tabs by 0.7, three by 0.5; a second socket by about 1.4; and an L, T or zigzag outline adds 15% to 30% over a bar or square. The strongest written piece is Cataclysm: 4 cells, two sockets, no tab, 60 damage.
 - **Rare pieces:** each player has a 50% chance per deal of one extra, rare piece, marked with a star. It is generated from the deal's number: a random continuous shape of 5 to 8 cells with no holes, at most 4 by 4, with one to three sockets and up to three tabs. Its strength is worked out, not chosen. It starts at 6 per cell. Then one percentage is added up: 8% for every corner in its outline beyond the 4 of a plain block, 40% for each extra socket, and by tabs +75% for none, nothing for one, -30% for two and -50% for three. The result is capped at 120, twice the strongest written piece. Those numbers are in `content/rules.json`. (At first the bonuses multiplied each other, and one piece came out near 190.)
 - **Charge:** each piece on the path adds 1 for the pieces after it on its branch. Each of the first 4 points adds 20% to a piece's amounts, each of the next 4 adds 10%, and each point after that adds 3%. So Charge 4 is +80%, Charge 8 is +120% and Charge 20 is +156%. (Until 2026-12-06 every point added 20%, which ran away on long paths.) One long path through everybody's pieces is therefore worth more than several short ones, which is the main reason for players to link their pieces together.
-- **Effects:** damage (sometimes several hits), block, heal, weaken (lowers the enemy's attack this round) and extra Charge. One piece is **anchored**: jams do not stop it.
-- **Health:** one shared pool, 30 per player. Block lasts for the round.
-- **Adjustments:** 2 per player per round. One adjustment moves and turns one of your own pieces, or takes it off the board. The screen lets this be set from 1 to 4.
+- **Effects:** damage (sometimes several hits), block, heal, weaken (for the rest of the round the other side's hits do that percent less, to a most of 75%), extra Charge, thorns (for the rest of the round the other side takes that much for every hit it lands), and the jam and the cut described under "Enemy boards in the prototype". A piece means the same on either side's board: damage goes to the other side, and block and healing to its own. One kind of piece can be **anchored**, so jams do not stop it; no written piece is at the moment.
+- **Health:** one shared pool, 40 per player (30 until 2026-12-07; raised because an enemy board lands many small hits and some always get through). Block lasts for the round.
+- **Adjustments:** 2 per player per round. One adjustment moves and turns one of your own pieces, or takes it off the board.
 - **Spare pieces:** every piece not on the board. There is no limit yet.
-- **Deal (practice fight only):** each player gets 7 random written pieces (three of 1 cell, two of 2, one of 3, one of 4), and sometimes a rare piece as well. In a run, pieces come from a starting set and from rewards.
-- **Intents that target the board:**
-  - **Jam** a column or a row: a piece touching a jammed cell does not fire, and the spark leaves it with no Charge. Jams punish big pieces and long paths through the jammed line.
-  - **Cut** between two columns or two rows: Charge resets for a link that crosses the line. One piece lying across the cut is safe, so cuts reward big pieces.
-- **Other intents:** attack, guard (blocks the next chain's damage), thorns (the party takes damage per hit it lands) and exposed (the enemy takes double damage that round).
-- **Enemies:** eight, in three tiers. Ordinary: Bramble Brute (attacks and one jam), Mire Toad (guards, and jams the bottom row), Thornling (thorns, so many small hits cost you), Shearwing (cuts). Hard: Lockjaw (jams or cuts every round), Rust Colossus (heavy guard, jams, a cut with thorns). Bosses: Mirror Warden (thorns, a big telegraphed attack, an exposed round), The Unraveller (a different cut, jam or thorns every round). Each repeats its list of moves and its attacks grow each time round.
-- **Scaling with players:** enemy health and attacks are multiplied by the number of players. Health then gets a further 15% for each player beyond the first, because a bigger party shares longer paths and hits harder than its size alone suggests.
-- **No forecast:** the screen does not say what a round will do to either side (see "Combat" under "Decided so far"). The firing order is still numbered on the board, and each piece shows its amounts at its Charge.
+- **Enemies:** eight, in three tiers, each with a board of its own. See "Enemy boards in the prototype" below.
+- **No forecast:** the screen does not say what a round will do to either side (see "Combat" under "Decided so far"). The firing order is numbered on both boards, and each piece shows its amounts at its Charge. A jam or a cut is not drawn on a board until the piece that causes it fires.
 
-A rough balance check of single practice fights with two automated parties (2 players, 60 deals): one that never adjusts wins about 78% against each ordinary enemy, 43% and 57% against the hard ones and 58% and 43% against the bosses; one that adjusts wins 83% to 88%, 60% and 73%, and 72% and 58%. Fights last 5 to 8 rounds. A late-run four-player board, arranged for power, deals about 380 damage a round against about 2,000 enemy health, so it needs five rounds or more. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 8 of its 14 pieces and does not build loops on purpose.
+A rough check of single fights with two automated parties (`npm run sim`: 2 players, a full deal of 7 pieces each, enemy pieces at 40% strength, 30 deals): one that arranges for the enemy's opening board and never adjusts wins 47% to 97% depending on the enemy; one that also adjusts each round wins 57% to 100%, between 3 and 24 points more. Reacting to the enemy's changing board is worth most against Mire Toad and Mirror Warden. The automated party is poor at arranging a 2D board, so the figures understate what a person can do. It connects about 7 of its 14 pieces and does not build loops on purpose.
+
+### Enemy boards in the prototype (built 2026-12-07)
+
+The designer decided the six points under "Combat" above: a board for each enemy, made from its own set with a unique piece; the board replaces the moves; unique pieces jam and cut; the board changes each round; rewards come from the enemy's set; effects land as they happen. Everything below is how the prototype does that, and is **proposed**.
+
+- **Same size as the party's board.** The enemy's board is 8 wide and as tall as the party's, with the spark entering at the same places. So a column or a row on one board means the same column or row on the other.
+- **Both sparks run at once, a piece at a time.** The party's first piece fires, then the enemy's first, then the party's second, and so on until both paths are done. The party goes first on each beat. Every effect lands the moment its piece fires: block stops only the hits that come after it, and the fight ends the moment either side reaches 0.
+- **Everything ends with the round:** block, weaken, thorns, jams and cuts. Nothing is carried into the next round on either side.
+- **A jam** stops a piece from firing if any of its cells is in a jammed column or row; the spark passes through it with no Charge. **A cut** takes the Charge from a link that crosses it; a piece lying across a cut is safe.
+- **Where a jam or a cut lands** is set by where the piece stands on its own board. A piece that jams columns jams, on the other board, every column it stands in; a piece that jams rows, every row. A piece that cuts columns cuts the other board from top to bottom level with its right edge; one that cuts rows, from side to side level with its bottom edge. So turning or moving such a piece changes what it hits, for the enemy and for a player who has won one.
+- **When it lands** is set by where the piece comes in its side's path: only pieces that have yet to fire are troubled. A jam late in the enemy's path does little; one that fires first stops most of a board. This is the main thing the players read from the enemy's board.
+- **Each enemy's own pieces:** Bramble Brute has Root Snare (jams columns). Mire Toad has Mud Slick (jams rows). Thornling has Bristle (thorns). Shearwing has Wing Shear (cuts columns). Lockjaw has Clamp (jams columns) and Split (cuts rows). Rust Colossus has Plating (block and thorns) and Quake (three cells wide, so it jams three columns). Mirror Warden has Thorn Mantle (thorns and block) and Reflecting Pool (jams rows and heals). The Unraveller has Pull Thread (cuts columns), Snarl (jams columns) and Fray (cuts rows and weakens). Each also does some damage or block. They are in `content/enemies.json` and are never dealt, sold or found in events.
+- **Each enemy's set** is its own pieces plus 12 to 15 ordinary ones that suit it: the Brute's are mostly ember attackers, the Toad's mostly tide blockers, the Thornling's gale pieces with many small hits. A hard enemy's rare piece, made for the fight, joins its set and may be on its board.
+- **Building the board.** The board is grown outwards from the spark's entry from a seed, so every piece on it is reached by the spark. One of the enemy's own pieces is always on it, never two of the same one, and at most two of the same ordinary piece unless nothing else fits. An ordinary enemy starts with 3 pieces against one player, a hard one with 5 and a boss with 6, and 2 more for each further player.
+- **Small pieces early, big ones late.** The enemy reaches for sizes with the same weights that decide rewards by floor, so early boards are mostly one and two cells.
+- **Changing each round.** Before each round after the first the enemy makes one change, or two against three or four players. Half the time it moves a piece that nothing hangs from to another spot; otherwise it adds a piece. If it can do neither it takes the end off a branch and builds it again differently. The pieces that are new or moved are ringed in white, and the players see the board before they adjust.
+- **How strong its pieces are.** An enemy with full-strength pieces would end a party in a round, so its pieces are a percent as strong as written (see "The run in the prototype"). Damage, block, healing and thorns are scaled and never drop below 1; weaken is already a percent and is not scaled. The numbers drawn on the enemy's board are the scaled ones.
+- **Scaling with players:** more pieces on a bigger board, as for the party. Enemy health is multiplied by the number of players and gets a further 15% for each player beyond the first; its pieces are 15% stronger for each player beyond the first, because a bigger party covers for itself better.
+- **Rewards.** Each player is offered three pieces from the beaten enemy's set: first one of the pieces only it has, then two ordinary ones (sizes weighted by floor, as before), or its rare piece in the last place if it had one.
+- **Gone:** the written moves, the guard that lasted into the next round, and the round in which an enemy took double damage. Nothing replaces that last one yet.
+- **The screen.** The enemy's board is drawn above the party's on a phone and beside it on a monitor, in its own colour. Tapping one of its pieces, or resting the mouse on it, says what the piece does and when it fires. During a round the piece that is firing lights up on whichever board it is on.
+- **The practice fight is gone.** It was off the menu already; with fights now needing a run's numbers it was dropped rather than kept in step. `npm run sim` still fights every enemy on its own.
+
+### Playing alone and together in the prototype (built 2026-12-08)
+
+The designer asked for a single player version and for a multiplayer lobby joined by invite code. How they work is **proposed**.
+
+- **Single player** is the first thing on the home screen: one player, one seat, a board of 8 by 4. The run is saved in the browser after every step.
+- **Play together:** one player creates a game and is shown a four-letter invite code. Up to three others choose Play together on their own device, type the code and join. The host sees who has joined, chooses the mode and starts the run.
+- **One device each.** A player moves, turns, sells and frees only their own pieces, chooses only their own reward and buys only for themselves. The purse and the health bar are shared, so any player can spend the party's coins on their own piece or on healing.
+- **Steps that move the whole party on wait for everyone:** choosing where to go, starting a fight, playing a round, an event choice, and leaving a shop or an event. A player asks by pressing the button, and it happens once every connected player has asked for the same thing. Everyone sees who has asked and who is still to agree. Pressing again takes the request back. Any other change to the run clears the requests, so nobody starts a round on a board that has just changed.
+- **The host's device runs the rules.** Everything a player does is sent to the host as a small piece of data (an action); the host applies it with the same rules as a single player run and sends the new run to everyone. Pass the Spark worked this way too.
+- **No server of our own.** The page is static, so devices connect to each other directly (WebRTC). They find each other through PeerJS's free public service, using the invite code. No account is needed. If that service is down, new players cannot join; players already connected are not affected. This is the part most likely to need replacing: it has been tested with two browsers on one machine and a local copy of that service, not yet across the internet or on mobile data.
+- **Dropping out and coming back.** If a player's connection drops, their seat is kept and the others are not held up waiting for them. They rejoin with the same code and get their seat back. The host can leave and carry the game on later from the home screen under the same code; the others then join again. Nobody new can join once a run has started.
+- **Not done:** passing the host's role to another player, a way to see where another player is pointing, chat, and anything to stop a player spending the shared purse against the others' wishes.
+- **For testing**, `?seats=3` in the address plays that many seats on one screen, as the whole prototype did until now, and `?net=local` connects pages in one browser without the network.
 
 ### The run in the prototype (built 2026-12-06)
 
@@ -119,9 +157,8 @@ All of this is proposed. The numbers are in `content/run.json`, the events in `c
   - Seat 2, block: Eddy, Gale Blade, Delta (two tabs), Tidal Wall, Lull (no tab).
   - Seat 3, many hits: Gust, Crosswind (two tabs), Updraft, Tempest, Cinderfall (no tab).
   - Seat 4, support: Prism (two tabs), Mend, Whirl, Whirlpool, Stillwater (no tab).
-  A full practice deal is 14 cells.
-- **Enemies grow by floor.** An enemy's health and attacks are a percent of what is written, rising each floor: ordinary fights start at 30% health and 50% attack and gain 10 and 7 points a floor; hard fights start at 35% and 55%; the boss is at 140% and 116% on floor 9. A written enemy is tuned for a full practice deal, which a party only matches late in a run.
-- **After a fight** (personal offers picked by each player are from Pass the Spark): coins for the party (10 a player, 20 for a hard fight), and each player chooses one of three different pieces or takes none. Bigger pieces are offered more often on later floors. After a hard fight one of the three is a rare piece; after an ordinary fight there is a 10% chance of one.
+- **Enemies grow by floor.** An enemy's health and the strength of its pieces are a percent of what is written, rising each floor. Ordinary fights start at 30% health and 12% strength and gain 8 and 3 points a floor; hard fights start at 34% and 16%; the boss, on floor 9, has 114% health and 42% strength. These are first guesses from the automated party. Below about 25% most small pieces hit for the least a piece can, 1, so early enemies are many hits of 1.
+- **After a fight** (personal offers picked by each player are from Pass the Spark): coins for the party (10 a player, 20 for a hard fight), and each player chooses one of three pieces from the beaten enemy's set or passes. A hard enemy always has a rare piece, and an ordinary one has a 1 in 10 chance of one; it is the last of the three for every player. The boss ends the run.
 - **Events** (the data format, with choices made of small effects, is from Chainwright; several of the scenes are from Pass the Spark and Chain Spell): ten, each with two or three choices. A choice can gain or cost coins, heal or hurt, raise full health, give each player a piece or a rare piece, take a small piece, copy a piece, offer a choice of pieces, or start a fight. Amounts are per player, so events keep their weight in a bigger party. An event never takes the party below 1 health. An event is not repeated until all have been seen. The words describing what a choice does are made from its effects, so they cannot drift from the rules. The ten: The Toll Bridge, The Tinker's Bench, The Wishing Well, The Sleeping Giant, The Spark Shrine, The Lost Courier, The Mirror Pond, The Leech-Keeper, The Rag-and-Bone Cart, The Challenge Post.
 - **Rests** are an event with two choices, as in Slay the Spire: heal 30% of full health, or train for 4 more full health a player.
 - **Shops** (stock of five and prices by rarity are from Pass the Spark and Chainwright): five pieces and one rare piece, priced 12, 20, 32 and 45 coins for 1 to 4 cells and 80 for a rare one. One heal a visit: 25% of full health for 10 coins a player. Any player's piece can be sold for half its price.
@@ -135,19 +172,28 @@ The designer asked for two modes: one where the pieces on the board cannot be mo
 
 - **Pieces can move:** as before. Rearrange freely before every fight, and spend adjustments in a fight to put down, move, turn or take off pieces.
 - **Pieces stay put:** once a fight begins with a piece on the board, that piece stays where it is for the rest of the run. It cannot be moved, turned or taken off. Spare pieces can still be put down, before a fight and as an adjustment during one; a piece put down in a fight can be moved again until the round is played. Fixed pieces are drawn with a pin.
-- **What that changes:** the party cannot step out of a jam or a cut, only build round it, and every placement is a commitment. So enemies in this mode have 70% of their health and 85% of their attack.
+- **What that changes:** the party cannot step out of a jam or a cut, only build round it, and every placement is a commitment. So enemies in this mode have 45% of their usual health and their pieces 65% of their usual strength (70% and 85% before enemy boards; the party can do even less about a board that changes every round).
 - **Freeing a piece:** in this mode a shop will take a fixed piece off the board for 15 coins, rising by 10 each time (Pass the Spark's rising removal fee, put to a new use). A fixed piece cannot be sold until it is freed, and events take spare pieces first and never a fixed one.
 - **Not yet known:** whether "cannot be moved" should instead mean only during a fight, with free rearranging between fights. That would be a small change to make.
 
-### Balance of the run (measured 2026-12-07, with the new starting pieces)
+### Balance of the run (measured 2026-12-08, with enemy boards)
 
-An automated party played whole runs, taking a random path but resting when hurt. Pieces can move: two players won 57% of 100 runs and 91% reached the boss; one player won 47% of 60; four players won 93% of 40. Ordinary fights were won 99% of the time in about 3 rounds, hard fights 92% in 5, the boss 63% in 5.
+An automated party played whole runs, taking a random path but resting when hurt. Before each fight it tries many arrangements against the enemy's opening board and keeps the best; each round it tries adjustments against the enemy's board as it now stands.
 
-With pieces staying put, two players won 59% of 100 runs and four players 85% of 40.
+| Players | Pieces can move | Pieces stay put |
+| --- | --- | --- |
+| 1 | 34% of 100 runs | 20% of 60 |
+| 2 | 40% of 100 | 42% of 60 |
+| 3 | 62% of 60 | not measured |
+| 4 | 63% of 60 | 70% of 40 |
 
-Two things changed when every starting set got a piece with two tabs (before that the figures were 46%, 58% and 60% with pieces free to move, and 8% and 28% with pieces staying put):
-- **Four players became much too safe.** A splitter in each of four sets lets the party link far more of its pieces on the big board. The extra enemy health for each further player (15%) is now too little.
-- **The mode where pieces stay put is no longer the harder one for the automated party.** It used to box its own open tabs in; a second tab in the starting set stops that. With enemies at 70% health and 85% attack in that mode, it now wins as often as when it may rearrange, so that allowance is probably too generous. It was a first guess and has not been retuned.
+With pieces free to move, ordinary fights were won 93% to 98% of the time in 4 or 5 rounds, hard fights 69% to 94% in 6 or 7, and the boss 57% to 78% in 7 to 9. An ordinary fight costs a lone player about 7 of 40 health.
+
+- **These numbers were tuned in one sitting and are first guesses.** The aim was the old shape: cheap early fights, a boss that decides the run, and fights long enough (4 or more rounds) for the enemy's changing board to matter.
+- **Small parties find it harder than before** (one player won 47% and two won 57% under the old rules) **and four players no longer walk through it** (93% before).
+- **Early enemies are flat.** At low strength nearly every enemy hit is for 1, so the number of hits matters more than the percent. Thorns of 1 for each hit the party lands is the costliest thing on the first floors.
+- **A careless arrangement can lose the first fight.** A scripted player who put down three of five pieces and never adjusted lost to a first-floor Thornling in 7 rounds.
+- **Timing is hard for the automated party.** It often leaves its block third or fourth in the path, after the first hits have landed. People may do better or worse.
 
 These are figures for an automated party that arranges poorly, so they are a rough guide only.
 
@@ -175,11 +221,12 @@ A search stood in for a four-player party late in a run: an 8 by 10 board, and a
 5. **Adjustments:** how many per player per round, what counts as one, and whether spare pieces are limited. Spare pieces being free to keep is what lets a collection outgrow the board; a limit would change that.
 6. **Ownership:** can players move each other's pieces, or pass pieces between them?
 7. **Pieces:** shapes, effects, statuses and rarities. How much of Chainwright's 180 cards can be adapted.
-8. **Enemies:** the list of intents, especially the ones that target the board.
+8. **Enemy boards:** whether the enemy's board should be the same size as the party's; whether the party or the enemy should fire first on each beat; whether a jam or a cut should last beyond the round, since one that fires late does little; how fast the enemy's board should grow; and whether weak enemy pieces hitting for 1 feels right.
 9. **Rewards and the map:** a first version is built. Still open: how long a run is (floors and acts), whether pieces can be upgraded, and whether the board should grow, for example a row bought at a shop.
-9. **Choosing together online:** on one screen the party just picks. Online, events and paths need a rule: a vote (as in Pass the Spark), a leader, or taking turns. The purse is shared, so buying needs one too.
+9. **Choosing together online:** as built, the steps that move the party on need every connected player to ask for the same thing, and any player can spend the shared purse on their own piece. Still open: whether that should be a majority or a leader instead, and whether buying needs agreement.
+9. **Connecting players:** the prototype uses a free public service to introduce devices to each other. Whether to keep that, or run a small server of our own, depends on how it holds up in real play.
 9. **The mode where pieces stay put:** whether a piece is fixed for the whole run (as built) or only during a fight, and how much weaker enemies should be.
-10. **Solo play:** confirm it is supported on a smaller board.
+10. **Solo play:** decided on 2026-12-07: there is a single player version. It uses the 8 by 4 board.
 11. **Hidden or shown forecast:** decided on 2026-12-07: hidden. Nothing sums up the round before it is played.
 12. **Health:** one shared pool, or health per player?
 

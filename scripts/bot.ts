@@ -4,21 +4,18 @@
 
 import {
   adjust,
-  chainTotals,
+  clash,
   defOf,
-  intentFor,
   locate,
   makeRng,
   occupancy,
   onBoard,
   OPPOSITE,
   placePiece,
-  resolveChain,
   shapeOf,
-  startFight,
   STEP,
 } from '../src/rules';
-import type { Adjustment, Board, Connector, Defs, EnemyDef, Fight, Rot, Rules, Side } from '../src/rules';
+import type { Adjustment, Board, Connector, Defs, Fight, Rot, Rules, Side } from '../src/rules';
 
 const ROTS: Rot[] = [0, 1, 2, 3];
 
@@ -31,16 +28,16 @@ interface Opening {
 }
 
 export function makeBot(defs: Defs, rules: Rules) {
-  /** How good a board is against this round's intent, for a party at this health. */
-  function score(board: Board, enemy: EnemyDef, fight: Pick<Fight, 'round' | 'party' | 'enemy'>): number {
-    const intent = intentFor(enemy, fight.round, board);
-    const t = chainTotals(resolveChain(board, defs, rules, intent), intent);
-    const damage = Math.min(Math.max(0, t.damage - fight.enemy.block), fight.enemy.health);
-    if (damage >= fight.enemy.health) return 10000 + damage;
-    const incoming = Math.max(0, intent.attack - t.weaken) + t.hits * intent.thorns;
-    const taken = Math.max(0, incoming - t.block);
-    const missing = fight.party.maxHealth - fight.party.health;
-    return damage - 1.5 * taken + 0.8 * Math.min(t.heal, missing) - (taken >= fight.party.health ? 500 : 0);
+  /**
+   * How good a board is against the enemy's board this round: it plays the
+   * round and weighs the damage done against the damage taken.
+   */
+  function score(board: Board, fight: Fight): number {
+    const c = clash({ ...fight, board }, defs, rules);
+    const damage = fight.enemy.health - c.enemyHealth;
+    if (c.result === 'won') return 10000 + damage;
+    const taken = fight.party.health - c.partyHealth;
+    return damage - 1.5 * taken - (c.result === 'lost' ? 500 : 0);
   }
 
   /** Empty cells where a new piece's socket could link on: in front of an open tab, or at a source. */
@@ -99,10 +96,10 @@ export function makeBot(defs: Defs, rules: Rules) {
     return out;
   }
 
-  /** Arrange from scratch: grow outwards from the source many times, keep the best against round 1. */
-  function arrange(board: Board, enemy: EnemyDef, seed: number, party?: { health: number; maxHealth: number }, fixed: string[] = [], keepOpen = false): Board {
+  /** Arrange from scratch for the fight about to start: grow outwards from the source many times, keep the best against round 1. */
+  function arrange(fresh: Fight, seed: number, fixed: string[] = [], keepOpen = false): Board {
     const rng = makeRng(seed);
-    const fresh = startFight(board, enemy, rules, { party });
+    const board = fresh.board;
     // Pieces that cannot be moved stay; the rest are lifted and placed afresh.
     const start: Board = {
       ...board,
@@ -110,7 +107,7 @@ export function makeBot(defs: Defs, rules: Rules) {
       benches: board.benches.map((bench, owner) => [...bench, ...board.placed.filter((p) => !fixed.includes(p.uid) && board.pieces[p.uid].owner === owner).map((p) => p.uid)]),
     };
     let best = board;
-    let bestScore = score(board, enemy, fresh) + (keepOpen ? room(board) : 0);
+    let bestScore = score(board, fresh) + (keepOpen ? room(board) : 0);
     for (let attempt = 0; attempt < 60; attempt++) {
       let b = start;
       let waiting = Object.keys(board.pieces).filter((uid) => !fixed.includes(uid));
@@ -135,7 +132,7 @@ export function makeBot(defs: Defs, rules: Rules) {
         if (!placed && rng.int(4) === 0) break;
       }
       // When pieces cannot be moved later, an arrangement with open tabs to build on is worth more.
-    const s = score(b, enemy, fresh) + (keepOpen ? room(b) : 0);
+      const s = score(b, fresh) + (keepOpen ? room(b) : 0);
       if (s > bestScore) {
         bestScore = s;
         best = b;
@@ -145,7 +142,7 @@ export function makeBot(defs: Defs, rules: Rules) {
   }
 
   /** Every single adjustment open to the party, with the fight it leads to and its score. */
-  function options(f: Fight, enemy: EnemyDef, keepOpen: boolean): { fight: Fight; score: number }[] {
+  function options(f: Fight, keepOpen: boolean): { fight: Fight; score: number }[] {
     const out: { fight: Fight; score: number }[] = [];
     for (const piece of Object.values(f.board.pieces)) {
       if (f.movesLeft[piece.owner] <= 0) continue;
@@ -156,7 +153,7 @@ export function makeBot(defs: Defs, rules: Rules) {
       if (here) ops.push({ kind: 'bench', uid: piece.uid });
       for (const op of ops) {
         const r = adjust(f, defs, op);
-        if (r.ok) out.push({ fight: r.value, score: score(r.value.board, enemy, r.value) + (keepOpen ? room(r.value.board) : 0) });
+        if (r.ok) out.push({ fight: r.value, score: score(r.value.board, r.value) + (keepOpen ? room(r.value.board) : 0) });
       }
     }
     return out.sort((x, y) => y.score - x.score);
@@ -166,17 +163,17 @@ export function makeBot(defs: Defs, rules: Rules) {
    * Spend adjustments: look two changes ahead from the eight most promising
    * first changes, take the best line found, and repeat while it helps.
    */
-  function react(fight: Fight, enemy: EnemyDef, keepOpen = false): Fight {
+  function react(fight: Fight, keepOpen = false): Fight {
     let f = fight;
     for (;;) {
       let best: Fight | null = null;
-      let bestScore = score(f.board, enemy, f) + (keepOpen ? room(f.board) : 0) + 0.01;
-      for (const first of options(f, enemy, keepOpen).slice(0, 8)) {
+      let bestScore = score(f.board, f) + (keepOpen ? room(f.board) : 0) + 0.01;
+      for (const first of options(f, keepOpen).slice(0, 8)) {
         if (first.score > bestScore) {
           bestScore = first.score;
           best = first.fight;
         }
-        const second = options(first.fight, enemy, keepOpen)[0];
+        const second = options(first.fight, keepOpen)[0];
         if (second && second.score > bestScore) {
           bestScore = second.score;
           best = second.fight;

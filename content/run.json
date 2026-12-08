@@ -65,25 +65,25 @@
   "tiers": {
     "normal": {
       "healthPercent": 30,
-      "healthPercentPerFloor": 10,
-      "attackPercent": 50,
-      "attackPercentPerFloor": 7,
+      "healthPercentPerFloor": 8,
+      "strengthPercent": 12,
+      "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 10,
       "rarePercent": 10
     },
     "elite": {
-      "healthPercent": 35,
-      "healthPercentPerFloor": 10,
-      "attackPercent": 55,
-      "attackPercentPerFloor": 7,
+      "healthPercent": 34,
+      "healthPercentPerFloor": 8,
+      "strengthPercent": 16,
+      "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 20,
       "rarePercent": 100
     },
     "boss": {
-      "healthPercent": 60,
-      "healthPercentPerFloor": 10,
-      "attackPercent": 60,
-      "attackPercentPerFloor": 7,
+      "healthPercent": 50,
+      "healthPercentPerFloor": 8,
+      "strengthPercent": 18,
+      "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 0,
       "rarePercent": 0
     }
@@ -144,11 +144,11 @@
   "modes": {
     "free": {
       "healthPercent": 100,
-      "attackPercent": 100
+      "strengthPercent": 100
     },
     "fixed": {
-      "healthPercent": 70,
-      "attackPercent": 85
+      "healthPercent": 45,
+      "strengthPercent": 65
     }
   }
 }

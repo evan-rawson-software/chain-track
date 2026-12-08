@@ -898,6 +898,196 @@ button:disabled {
   font-size: 14.5px;
 }
 
+/* ---- the enemy's board ---- */
+
+/* Smaller than the party's board: it is read, not worked on. */
+.foe-board {
+  width: 100%;
+  margin: 2px auto 0;
+  touch-action: manipulation;
+}
+
+.foe-board .board-svg {
+  border-radius: 12px;
+}
+
+/* A piece the enemy has just added or moved wears a white ring that pulses. */
+.pc .ring {
+  opacity: 0.95;
+  animation: ring 1.3s ease-in-out infinite;
+}
+
+@keyframes ring {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.foe-detail {
+  background: var(--well);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  padding: 8px 12px;
+}
+
+.foe-detail h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.moves-list ul {
+  padding-left: 20px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The running commentary says whose piece it is by colour as well as by name. */
+.ticker.foe {
+  color: #b9f0e6;
+}
+
+/* ---- playing together ---- */
+
+.seat-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink);
+  flex: none;
+}
+
+.seat-strip .away {
+  color: var(--yellow);
+}
+
+.waiting {
+  list-style: none;
+  padding: 8px 12px;
+  background: var(--yellow);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* A step this player has asked for and is waiting on. Pressing it again takes the request back. */
+.actions button.asked,
+.row button.asked,
+.choice-button.asked {
+  background: var(--yellow);
+}
+
+.actions button.asked::before,
+.row button.asked::before {
+  content: '✓ ';
+}
+
+.invite .code {
+  font-size: 54px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-align: center;
+  color: var(--ink);
+  background: var(--yellow);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  padding: 4px 0 4px 0.18em;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.seats {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.seats li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+}
+
+.field input {
+  min-height: 48px;
+  width: 100%;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 17px;
+  color: var(--ink);
+  background: #ffffff;
+}
+
+.field input.code-input {
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  font-weight: 700;
+}
+
+.join {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.join button {
+  min-height: 48px;
+  background: var(--card);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 26px;
+  box-shadow: 0 4px 0 var(--ink);
+  margin-bottom: 4px;
+  padding: 6px 22px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.join button:disabled {
+  background: #e6e6f2;
+  color: #4a4a68;
+  border-color: #4a4a68;
+  box-shadow: none;
+}
+
+.solo,
+.together {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* ---- a run: where the party stands ---- */
 
 .run-strip {

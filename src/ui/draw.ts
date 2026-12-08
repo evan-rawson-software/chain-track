@@ -3,7 +3,7 @@
 // a neck for each tab and a matching cut-out for each socket.
 
 import { onBoard, OPPOSITE, shapeOf, STEP } from '../rules';
-import type { Board, ChainStep, Connector, Defs, EffectResult, Link, PieceDef, Port, ResolvedIntent, Rot, Side } from '../rules';
+import type { Board, ChainStep, Connector, Defs, EffectResult, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
 import { iconAt } from './icons';
 
 export const CELL = 48;
@@ -14,6 +14,9 @@ export const MARGIN = { left: 22, top: 16, right: 14, bottom: 7 };
 const INK = '#14142b';
 /** One colour for each player's pieces. They differ in lightness as well as hue. */
 export const OWNER_COLOR = ['#ffd23f', '#ff8fb8', '#b79cff', '#f4f1e6'];
+/** The colour of every piece on an enemy's board. Pass -1 as the owner to draw a piece in it. */
+export const FOE_COLOR = '#8fd6c9';
+const colorOf = (owner: number): string => (owner < 0 ? FOE_COLOR : OWNER_COLOR[owner]);
 const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#ff5a1f', tide: '#19a7f0', gale: '#1fbf6b' };
 const GOLD = '#ffd23f';
 const BAD = '#f03e5a';
@@ -155,6 +158,9 @@ function connectorMarks(outline: Outline, ports: Port[], cell: number, kind: Por
 
 function fxText(r: EffectResult): string {
   if (r.kind === 'charge') return `+${r.value}`;
+  // A jam or a cut has no number: an arrow shows whether it runs down the board or across it.
+  if (r.kind === 'jam' || r.kind === 'cut') return r.line === 'rows' ? '↔' : '↕';
+  if (r.kind === 'weaken') return `${r.value}%`;
   return r.kind === 'damage' && r.hits > 1 ? `${r.value}×${r.hits}` : `${r.value}`;
 }
 
@@ -175,7 +181,11 @@ function label(results: EffectResult[], cx: number, cy: number, cell: number): s
 }
 
 function baseResults(def: PieceDef): EffectResult[] {
-  return def.effects.map((e) => ({ kind: e.kind, value: e.amount, hits: e.kind === 'damage' ? e.hits ?? 1 : 1 }));
+  return def.effects.map((e) =>
+    e.kind === 'jam' || e.kind === 'cut'
+      ? { kind: e.kind, value: 0, hits: 1, line: e.line }
+      : { kind: e.kind, value: e.amount, hits: e.kind === 'damage' ? e.hits ?? 1 : 1 },
+  );
 }
 
 /** Where to centre the label in the handle cell: nudged away from any socket cut into that cell. */
@@ -196,7 +206,7 @@ export function pieceSvg(def: PieceDef, rot: Rot, owner: number, cell: number, s
   const pad = cell * (DEPTH + 0.1);
   const w = shape.width * cell + pad * 2;
   const h = shape.height * cell + pad * 2;
-  const color = OWNER_COLOR[owner];
+  const color = colorOf(owner);
   const outline = outlineOf(shape.cells, shape.ports, cell);
   const at = labelCentre(shape.ports, shape.handle, cell);
   return (
@@ -213,12 +223,17 @@ export function pieceSvg(def: PieceDef, rot: Rot, owner: number, cell: number, s
 }
 
 export interface BoardView {
-  intent: ResolvedIntent;
+  /** The jams and cuts on this board just now. */
+  marks: Marks;
   steps: ChainStep[];
   links: Link[];
   selected: string | null;
   /** Cells where the selected piece's handle may go. */
   legal: { x: number; y: number }[];
+  /** An enemy's board: every piece is drawn in the enemy's colour. */
+  foe?: boolean;
+  /** Pieces that are new or have just moved. Each is drawn with a bright ring. */
+  fresh?: string[];
   /** The percent a piece gains at this much Charge. */
   chargeBonus: (charge: number) => number;
   /** Pieces that cannot be moved. Each is drawn with a pin through it. */
@@ -229,7 +244,7 @@ export interface BoardView {
 export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   const W = board.width * CELL;
   const H = board.height * CELL;
-  const jammed = new Set(view.intent.jammed);
+  const { jamColumns, jamRows, cuts } = view.marks;
   // A piece in a loop fires twice: keep its first place in the order, and add its firings together.
   const order = new Map<string, { step: ChainStep; n: number; times: number }>();
   view.steps.forEach((s, i) => {
@@ -247,11 +262,11 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
 
   // Column and row numbers.
   for (let x = 0; x < board.width; x++) {
-    const hot = view.intent.jamColumns.includes(x);
+    const hot = jamColumns.includes(x);
     out += `<text class="axis${hot ? ' hot' : ''}" x="${x * CELL + CELL / 2}" y="-5" font-size="11" text-anchor="middle">${x + 1}</text>`;
   }
   for (let y = 0; y < board.height; y++) {
-    const hot = view.intent.jamRows.includes(y);
+    const hot = jamRows.includes(y);
     out += `<text class="axis${hot ? ' hot' : ''}" x="${W + 8}" y="${y * CELL + CELL / 2}" font-size="11" text-anchor="middle" dominant-baseline="central">${y + 1}</text>`;
   }
 
@@ -272,9 +287,10 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     const hit = order.get(p.uid);
     const isJammed = hit !== undefined && !hit.step.fired;
     const shape = shapeOf(p.def, p.placed.rot);
-    const color = OWNER_COLOR[p.owner];
+    const color = view.foe ? FOE_COLOR : OWNER_COLOR[p.owner];
     const outline = outlineOf(shape.cells, shape.ports, CELL);
     const classes = ['pc'];
+    if (view.fresh?.includes(p.uid)) classes.push('fresh');
     if (!hit) classes.push('unreached');
     if (isJammed) classes.push('jammed');
     if (view.selected === p.uid) classes.push('selected');
@@ -284,6 +300,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     // A piece the spark reaches stands up off the board. One it does not reach lies flat and faded.
     if (hit) shadows += `<path d="${outline.d}" transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL + CELL * DROP})" fill="${INK}" pointer-events="none"/>`;
     bodies += `<g class="${classes.join(' ')}" data-uid="${p.uid}" ${move}>`;
+    if (view.fresh?.includes(p.uid)) bodies += `<path class="ring" d="${outline.d}" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>`;
     bodies += `<path class="outline" d="${outline.d}" fill="${color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"${hit ? '' : ' stroke-dasharray="5 4"'}/>`;
     bodies += connectorMarks(outline, shape.ports, CELL, 'socket');
     if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
@@ -324,12 +341,12 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   // Jammed cells and cut lines go over the pieces so they can always be seen.
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x < board.width; x++) {
-      if (jammed.has(y * board.width + x)) {
+      if (jamColumns.includes(x) || jamRows.includes(y)) {
         out += `<rect x="${x * CELL}" y="${y * CELL}" width="${CELL}" height="${CELL}" fill="url(#hatch)" pointer-events="none"/>`;
       }
     }
   }
-  for (const cut of view.intent.cuts) {
+  for (const cut of cuts) {
     const at = (cut.after + 1) * CELL;
     const line = cut.axis === 'v' ? `x1="${at}" y1="-4" x2="${at}" y2="${H + 3}"` : `x1="-4" y1="${at}" x2="${W + 3}" y2="${at}"`;
     // A dashed white line with a dark edge, so it shows on the board and on every colour of piece.

@@ -14,7 +14,6 @@ import {
   choiceCost,
   createRun,
   currentNode,
-  encounterEnemy,
   fightRound,
   finishFight,
   floorOf,
@@ -72,6 +71,9 @@ interface FightNote {
   rounds: number;
   won: boolean;
   lost: number;
+  enemy: string;
+  /** Pieces on the enemy's board when the fight ended. */
+  foe: number;
 }
 
 function playRun(seed: number) {
@@ -87,21 +89,19 @@ function playRun(seed: number) {
       const rest = open.find((i) => next[i].kind === 'rest');
       run = must(travel(run, content, run.health * 2 < run.maxHealth && rest !== undefined ? rest : open[rng.int(open.length)]));
     } else if (run.phase === 'arrange') {
-      const enemy = encounterEnemy(run, content)!;
       const bot = makeBot(defs, content.rules);
-      const board = bot.arrange(run.board, enemy, seed + guard, { health: run.health, maxHealth: run.maxHealth }, run.locked, run.mode === 'fixed');
+      const board = bot.arrange(must(beginFight(run, content)).fight!, seed + guard, run.locked, run.mode === 'fixed');
       run = must(beginFight({ ...run, board }, content));
     } else if (run.phase === 'fight') {
-      const enemy = encounterEnemy(run, content)!;
       const bot = makeBot(defs, content.rules);
       const before = run.health;
       while (run.fight!.result === 'ongoing' && run.fight!.round <= 40) {
-        run = { ...run, fight: bot.react(run.fight!, enemy, run.mode === 'fixed') };
+        run = { ...run, fight: bot.react(run.fight!, run.mode === 'fixed') };
         run = fightRound(run, content).run;
       }
       const f = run.fight!;
       if (f.result === 'ongoing') run = { ...run, fight: { ...f, result: 'lost' } };
-      fights.push({ floor: floorOf(run), kind: currentNode(run)!.kind, rounds: f.round, won: f.result === 'won', lost: before - f.party.health });
+      fights.push({ floor: floorOf(run), kind: currentNode(run)!.kind, rounds: f.round, won: f.result === 'won', lost: before - f.party.health, enemy: f.enemyId, foe: f.foe.placed.length });
       const cells = f.board.placed.reduce((n, p) => n + shapeOf(defs[f.board.pieces[p.uid].def], p.rot).cells.length, 0);
       fill = Math.round((cells * 100) / (f.board.width * f.board.height));
       run = must(finishFight(run, content));
@@ -179,4 +179,17 @@ for (let floor = 1; floor <= boss; floor++) {
 for (const kind of ['fight', 'elite', 'boss']) {
   const here = results.flatMap((r) => r.fights.filter((f) => f.kind === kind));
   if (here.length > 0) console.log(`${kind}: ${here.length} fights, ${Math.round((here.filter((f) => f.won).length * 100) / here.length)}% won, ${avg(here.map((f) => f.rounds))} rounds`);
+}
+console.log('\nenemy            fights  won   rounds  health lost  its pieces at the end');
+for (const enemy of content.enemies) {
+  const here = results.flatMap((r) => r.fights.filter((f) => f.enemy === enemy.id));
+  if (here.length === 0) continue;
+  console.log(
+    enemy.name.padEnd(16),
+    String(here.length).padStart(6),
+    `${Math.round((here.filter((f) => f.won).length * 100) / here.length)}%`.padStart(5),
+    avg(here.map((f) => f.rounds)).padStart(7),
+    avg(here.map((f) => f.lost)).padStart(11),
+    avg(here.map((f) => f.foe)).padStart(8),
+  );
 }

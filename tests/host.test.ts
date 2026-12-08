@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest';
+import { HostCore } from '../src/net/host';
+import { tidyCode } from '../src/net/protocol';
+import type { Action, Content } from '../src/rules';
+import { testDefs, testEnemy, testRules } from './helpers';
+
+const tier = { healthPercent: 100, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerFloor: 0, coinsPerPlayer: 10, rarePercent: 0 };
+const content: Content = {
+  rules: testRules,
+  run: {
+    startingCoinsPerPlayer: 20,
+    starters: [['ee', 'blk'], ['tt', 'et'], ['ee'], ['ee']],
+    map: { floors: 2, nodesMin: 2, nodesMax: 2, fixed: { '1': ['fight'], '2': ['shop'] }, weights: { fight: 1 }, minFloor: {}, noRepeat: [] },
+    tiers: { normal: tier, elite: tier, boss: tier },
+    modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
+    rewards: { offers: 2, sizeWeights: [{ fromFloor: 1, weights: { '1': 1, '2': 1 } }] },
+    shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 } },
+    restEvent: 'rest',
+  },
+  pieces: Object.values(testDefs).filter((p) => !p.enemy),
+  defs: testDefs,
+  enemies: [testEnemy(1000, 1, 'dummy', 'normal'), testEnemy(1000, 1, 'dummy', 'elite'), testEnemy(1000, 1, 'dummy', 'boss')],
+  events: [
+    { id: 'rest', name: 'rest', text: '', choices: [{ label: 'rest', effects: [], outcome: '' }] },
+    { id: 'other', name: 'other', text: '', choices: [{ label: 'go', effects: [], outcome: '' }] },
+  ],
+};
+
+const game = (guests = 1) => {
+  const core = new HostCore(content, 'ABCD', 'host', 'Ann', 'free');
+  for (let i = 0; i < guests; i++) core.join(`g${i + 1}`, `Guest ${i + 1}`);
+  return core;
+};
+const go: Action = { kind: 'travel', index: 0 };
+
+describe('the lobby', () => {
+  it('seats the host first and guests in the order they arrive', () => {
+    const core = game(0);
+    expect(core.join('g1', 'Bo')).toEqual({ ok: true, seat: 1 });
+    expect(core.join('g2', '')).toEqual({ ok: true, seat: 2 });
+    expect(core.lobby.seats.map((s) => s.name)).toEqual(['Ann', 'Bo', 'Player 3']);
+  });
+
+  it('is full at one player for each starting set', () => {
+    const core = game(3);
+    expect(core.join('g4', 'Late')).toEqual({ ok: false, reason: 'That game is full.' });
+  });
+
+  it('gives up the seat of a guest who leaves before the game starts', () => {
+    const core = game(2);
+    core.leave('g1');
+    expect(core.lobby.seats.map((s) => s.id)).toEqual(['host', 'g2']);
+    expect(core.seatOf('g2')).toBe(1);
+  });
+
+  it('starts a run for the players who are there, in the mode the host chose', () => {
+    const core = game(2);
+    core.setMode('fixed');
+    const run = core.start(5);
+    expect([run.players, run.mode, core.lobby.started]).toEqual([3, 'fixed', true]);
+    // Starting again changes nothing, and the mode is settled.
+    core.setMode('free');
+    expect(core.start(99)).toBe(run);
+    expect(core.lobby.mode).toBe('fixed');
+  });
+
+  it('lets nobody new in once the game has started, but keeps a seat for a player who drops out', () => {
+    const core = game(1);
+    core.start(5);
+    expect(core.join('new', 'New')).toEqual({ ok: false, reason: 'That game has already started.' });
+    core.leave('g1');
+    expect(core.lobby.seats[1]).toMatchObject({ id: 'g1', here: false });
+    expect(core.join('g1', 'Guest 1')).toEqual({ ok: true, seat: 1 });
+    expect(core.lobby.seats[1].here).toBe(true);
+  });
+
+  it('can be saved and carried on, with the guests taking their seats back as they return', () => {
+    const core = game(1);
+    core.start(5);
+    core.act(0, go);
+    const again = HostCore.restore(content, JSON.parse(JSON.stringify(core.save())));
+    expect(again.run).toEqual(core.run);
+    expect(again.lobby.seats.map((s) => s.here)).toEqual([true, false]);
+    expect(again.join('g1', 'Guest 1')).toEqual({ ok: true, seat: 1 });
+  });
+
+  it('tidies a typed code', () => {
+    expect(tidyCode(' kx-rp ')).toBe('KXRP');
+    expect(tidyCode('k0xi1rpzz')).toBe('KXRP');
+  });
+});
+
+describe('who may do what', () => {
+  it('refuses anything before the game starts', () => {
+    expect(game().act(0, go)).toEqual({ kind: 'refused', reason: 'The game has not started.' });
+  });
+
+  it('lets a player move only their own pieces', () => {
+    const core = game();
+    const run = core.start(5);
+    const mine = Object.values(run.board.pieces).find((p) => p.owner === 0 && p.def === 'ee')!.uid;
+    const place: Action = { kind: 'arrange', op: { kind: 'place', uid: mine, x: 0, y: run.board.sources[0].y, rot: 0 } };
+    expect(core.act(1, place)).toEqual({ kind: 'refused', reason: 'That belongs to another player.' });
+    expect(core.act(0, place).kind).toBe('done');
+    expect(core.run!.board.placed).toHaveLength(1);
+  });
+
+  it('lets a player choose and buy only for themselves', () => {
+    const core = game();
+    core.start(5);
+    expect(core.act(0, { kind: 'pickReward', player: 1, choice: 0 })).toMatchObject({ kind: 'refused' });
+    expect(core.act(0, { kind: 'buy', index: 0, player: 1 })).toMatchObject({ kind: 'refused' });
+  });
+
+  it('passes on the rules\' own refusal', () => {
+    const core = game();
+    core.start(5);
+    expect(core.act(0, { kind: 'beginFight' })).toEqual({ kind: 'refused', reason: 'There is no fight to start.' });
+    expect(core.votes).toEqual({});
+  });
+});
+
+describe('steps that move the whole party on', () => {
+  it('wait until every player has asked for the same one', () => {
+    const core = game(2);
+    core.start(5);
+    expect(core.act(0, go)).toEqual({ kind: 'waiting', votes: { 'travel:0': [0] } });
+    expect(core.act(2, go)).toEqual({ kind: 'waiting', votes: { 'travel:0': [0, 2] } });
+    expect(core.run!.phase).toBe('map');
+    expect(core.act(1, go).kind).toBe('done');
+    expect(core.run!.phase).toBe('arrange');
+    expect(core.votes).toEqual({});
+  });
+
+  it('take a request back when the player asks again', () => {
+    const core = game();
+    core.start(5);
+    core.act(0, go);
+    expect(core.act(0, go)).toEqual({ kind: 'waiting', votes: {} });
+  });
+
+  it('give each player one request: asking for something else replaces it', () => {
+    const core = game();
+    core.start(5);
+    core.act(0, go);
+    expect(core.act(0, { kind: 'travel', index: 1 })).toEqual({ kind: 'waiting', votes: { 'travel:1': [0] } });
+    // The other player agrees with the first idea, which the first player has dropped.
+    expect(core.act(1, go)).toEqual({ kind: 'waiting', votes: { 'travel:1': [0], 'travel:0': [1] } });
+    expect(core.act(1, { kind: 'travel', index: 1 }).kind).toBe('done');
+  });
+
+  it('happen at once with one player', () => {
+    const core = game(0);
+    core.start(5);
+    expect(core.act(0, go).kind).toBe('done');
+  });
+
+  it('do not wait for a player who has dropped out, and drop that player\'s requests', () => {
+    const core = game(2);
+    core.start(5);
+    core.act(2, go);
+    core.leave('g2');
+    expect(core.votes).toEqual({});
+    core.act(0, go);
+    expect(core.act(1, go).kind).toBe('done');
+  });
+
+  it('are asked afresh once anything changes the run', () => {
+    const core = game();
+    const run = core.start(5);
+    core.act(0, go);
+    const mine = Object.values(run.board.pieces).find((p) => p.owner === 1)!.uid;
+    const spot = { kind: 'place' as const, uid: mine, x: 5, y: 0, rot: 0 as const };
+    expect(core.act(1, { kind: 'arrange', op: spot }).kind).toBe('done');
+    expect(core.votes).toEqual({});
+  });
+
+  it('do not hold up what a player does alone', () => {
+    const core = game();
+    core.start(5);
+    core.act(0, go);
+    core.act(1, go);
+    // In the fight, an adjustment by one player needs nobody else.
+    const run = core.run!;
+    const mine = Object.values(run.board.pieces).find((p) => p.owner === 0 && p.def === 'ee')!.uid;
+    expect(core.act(0, { kind: 'arrange', op: { kind: 'place', uid: mine, x: 0, y: run.board.sources[0].y, rot: 0 } }).kind).toBe('done');
+    expect(core.act(0, { kind: 'beginFight' }).kind).toBe('waiting');
+    expect(core.act(1, { kind: 'beginFight' }).kind).toBe('done');
+    expect(core.act(0, { kind: 'round' }).kind).toBe('waiting');
+    const played = core.act(1, { kind: 'round' });
+    expect(played.kind === 'done' && played.events.length).toBeGreaterThan(0);
+  });
+});

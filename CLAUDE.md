@@ -1,9 +1,9 @@
 # CLAUDE.md
 
 chain-track is a prototype of a co-op roguelite where players arrange shaped pieces on one shared
-board and a spark runs through them by itself. It has a short run (map, fights, events, shop,
-boss). A practice fight against any one enemy is kept for testing but is off the menu at the
-owner's request: add `?practice` to the address to see it. (The name is left over from a first version that
+board and a spark runs through them by itself. Every enemy has a board of its own. It has a short
+run (map, fights, events, shop, boss), played alone or by up to four players on a device each, who
+join with an invite code. (The name is left over from a first version that
 used a track.) **docs/DESIGN.md is the design**: read it before changing rules. It marks
 what the owner has decided and what is only proposed. Do not turn a proposal into a decision.
 
@@ -16,7 +16,7 @@ npm run dev        # Vite dev server
 npm test           # Vitest
 npm run typecheck  # tsc --noEmit
 npm run build      # typecheck + production build to dist/
-npm run sim        # single fights against every enemy, with two automated parties
+npm run sim        # single fights against every enemy, with two automated parties: -- <deals> <players> <enemy strength %>
 npm run sim:run    # whole runs with an automated party: -- <runs> <players> [fixed]
 ```
 
@@ -37,9 +37,14 @@ look at the changed screens at phone width, before pushing.
   change should not need a code change. `contentProblems()` in `src/rules/content.ts` checks the
   files and is run by the tests.
 - **Every rule has a test.** Tests use the small fixed set in `tests/helpers.ts`, not the real
-  content, so tuning does not break them.
-- **The screens hold no rules.** `src/ui/` asks `src/rules` what is legal (`legalSpots`,
-  `adjust`) and what will happen (`resolveChain`, `playRound`), and draws the answer.
+  content, so tuning does not break them. In the tests an enemy's board does not change between
+  rounds unless the test's rules say so, and fights are set up with both boards written out.
+- **The screens hold no rules.** `src/ui/` asks `src/rules` what is legal and what will happen,
+  and draws the answer. The only way a screen changes a run is `dispatch(action)` in `app.ts`,
+  with an `Action` from `src/rules/action.ts`: plain data, so the same call works on one device
+  and across devices.
+- **No forecast.** The owner had the summary of what a round will do removed. Do not add text or
+  marks that work out the round for the players: a jam or a cut is drawn only once its piece fires.
 - **Phone first, and wide screens too.** The owner plays on a phone: check screens at about 390px
   wide. From 900px the screens have two columns (`columns()` in `src/ui/dom.ts` sorts a screen's
   parts into them, and the last section of `style.css` lays them out), so check about 1280px too.
@@ -76,18 +81,52 @@ Strength follows rules the owner set (more inputs stronger, more outputs weaker,
 strongest, complex shapes stronger). Tests in `tests/content.test.ts` enforce them for written
 pieces of the same size, so a new or retuned piece may need its numbers adjusted to pass.
 
-The spark's path (`resolveChain`) is depth-first from each source, in through a socket and out
+The spark's path (`pathOf`, in `board.ts`) is depth-first from each source, in through a socket and out
 through the piece's tabs in the order they are written in content. Each socket takes the spark
 once a round and a piece fires each time one does, so a two-socket piece can appear twice in the
 steps (a loop) and nothing can fire without end. That order is part of the rules: changing it changes
 which branch fires first.
 
+## Fights and the enemy's board
+
+Both sides have a board (`Fight.board`, `Fight.foe`). `clash` in `fight.ts` runs both sparks at
+once: the party's next piece, then the enemy's next, until both paths are done. Every effect lands
+as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
+moment either side reaches 0. Block, weaken, thorns, jams and cuts end with the round. A piece
+means the same on either board: damage goes to the other side. `resolveChain` is one board on its
+own, for drawing and tests.
+
+A jam or a cut is an effect of a piece (`{kind: 'jam' | 'cut', line: 'columns' | 'rows'}`) and
+lands on the other board in the columns or rows where the piece stands on its own. Each enemy has
+at least one piece only it has (`unique` in `content/enemies.json`, marked `enemy` when loaded) and
+a `pool` of ordinary ones. Unique pieces are in `defs` but not in `content.pieces`, so they are
+never dealt, sold or given by events; they are won from that enemy.
+
+`foe.ts` builds an enemy's board from a seed (`makeFoe`) and changes it before each round
+(`changeFoe`: add a piece, move a loose one, or rebuild the end of a branch). Every piece on it is
+on the spark's path. `contentProblems()` checks that every enemy can lay out a board and keep
+changing it for every party size, so a change to a pool can fail the content test. The enemy's
+pieces are a percent as strong as written (`Fight.foePercent`), set by tier, floor, mode and party
+size in `run.ts`. Fight rewards come from the beaten enemy's set (`fightOffers`).
+
+## Playing together
+
+`src/net/` is not rules and not screens. `host.ts` is plain logic with tests: seats, who may do
+what, and the steps that wait for every player (`needsEveryone` in `action.ts`). `link.ts` carries
+messages over PeerJS (WebRTC, found through PeerJS's public broker by invite code) or, with
+`?net=local`, over a BroadcastChannel between pages in one browser. `session.ts` is what `app.ts`
+talks to. The host's device runs the rules; guests send actions and are sent the run.
+
+To check it without the internet: `?net=local` with two pages in one browser context, or a local
+PeerJS server (`npm i peer` somewhere outside the repo) and `?peer=127.0.0.1:9000`. `?seats=3`
+plays three seats on one screen with no network.
+
 ## The run
 
 `src/rules/run.ts` holds a run as plain data (`Run`) and pure functions that each return a new
 run: `createRun`, `travel`, `arrange`, `beginFight`, `fightAdjust`, `fightRound`, `finishFight`,
-`pickReward`, `chooseEvent`, `buy`, `sell`, `buyHeal`, `freePiece`, `leave`. The screens call these
-and nothing else changes a run. A run carries its own fight, so it can be saved at any point and,
+`pickReward`, `chooseEvent`, `buy`, `sell`, `buyHeal`, `freePiece`, `leave`. `applyAction` in
+`action.ts` calls these for the screens and the host, and nothing else changes a run. A run carries its own fight, so it can be saved at any point and,
 later, sent between players. Every function takes a `Content` bundle (rules, run rules, pieces,
 enemies, events); the app passes the real one from `content.ts` and the tests pass a small fixed
 one. Randomness comes from the run's seed and its `draws` counter (`rngOf`), never from elsewhere.

@@ -1,7 +1,10 @@
-// A fight in rounds. Each round: the enemy's intent is known, the players make
-// a few adjustments, the spark runs through the board, then the enemy acts.
+// A fight in rounds. Both sides have a board. Each round the players see the
+// enemy's board and make a few adjustments, then a spark runs through both
+// boards at once, a piece at a time, and every effect lands as its piece fires.
 
-import { benchPiece, linksOf, locate, onBoard, OPPOSITE, placePiece, STEP } from './board';
+import { benchPiece, locate, onBoard, pathOf, placePiece } from './board';
+import type { OnBoard, Visit } from './board';
+import { changeFoe, foePool, makeFoe } from './foe';
 import type {
   Board,
   ChainStep,
@@ -11,64 +14,15 @@ import type {
   EnemyDef,
   Fight,
   FightEvent,
+  Marks,
   OpResult,
-  ResolvedIntent,
   Rot,
-  RowRef,
   Rules,
+  SideName,
 } from './types';
 
-function rowsFor(ref: RowRef, height: number): number[] {
-  if (ref === 'top') return [0];
-  if (ref === 'bottom') return [height - 1];
-  return height % 2 === 0 ? [height / 2 - 1, height / 2] : [(height - 1) / 2];
-}
-
-/** The row a cut sits below: the line through the middle, or just inside the top or bottom row. */
-function cutRowFor(ref: RowRef, height: number): number {
-  if (ref === 'top') return 0;
-  if (ref === 'bottom') return height - 2;
-  return Math.ceil(height / 2) - 1;
-}
-
-const unique = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
-
-/** The enemy's intent for a round, with numbers scaled to the party and cells worked out. */
-export function intentFor(enemy: EnemyDef, round: number, board: Board): ResolvedIntent {
-  const players = board.benches.length;
-  const index = (round - 1) % enemy.intents.length;
-  const cycle = Math.floor((round - 1) / enemy.intents.length);
-  const intent = enemy.intents[index];
-
-  const jamColumns = unique((intent.jam?.columns ?? []).filter((c) => c >= 0 && c < board.width));
-  const jamRows = unique((intent.jam?.rows ?? []).flatMap((r) => rowsFor(r, board.height)));
-  const jammed: number[] = [];
-  for (let y = 0; y < board.height; y++) {
-    for (let x = 0; x < board.width; x++) {
-      if (jamColumns.includes(x) || jamRows.includes(y)) jammed.push(y * board.width + x);
-    }
-  }
-  const cuts: Cut[] = [
-    ...unique((intent.sever?.afterColumns ?? []).filter((c) => c >= 0 && c < board.width - 1)).map(
-      (after): Cut => ({ axis: 'v', after }),
-    ),
-    ...unique((intent.sever?.afterRows ?? []).map((r) => cutRowFor(r, board.height)).filter((r) => r >= 0 && r < board.height - 1)).map(
-      (after): Cut => ({ axis: 'h', after }),
-    ),
-  ];
-  const attack = intent.attack === undefined ? 0 : (intent.attack + enemy.ramp * cycle) * players;
-  return {
-    name: intent.name,
-    attack,
-    guard: (intent.guard ?? 0) * players,
-    jammed,
-    jamColumns,
-    jamRows,
-    cuts,
-    thorns: intent.thorns ?? 0,
-    exposed: intent.exposed ?? false,
-  };
-}
+/** A board nobody has jammed or cut. */
+export const NO_MARKS: Marks = { jamColumns: [], jamRows: [], cuts: [] };
 
 /** The percent that this much Charge adds. Later points are worth less than earlier ones. */
 export function chargeBonus(charge: number, rules: Rules): number {
@@ -88,80 +42,94 @@ export function scaled(amount: number, charge: number, rules: Rules): number {
   return Math.floor((amount * (100 + chargeBonus(charge, rules))) / 100);
 }
 
+/** One board's spark, part way through a round. */
+interface Walk {
+  pieces: Map<string, OnBoard>;
+  path: Visit[];
+  /** The Charge each stop passed on, once it has fired. */
+  out: number[];
+  /** Which stops were jammed. */
+  jammed: boolean[];
+  /** How strong the pieces are, as a percent of what is written. */
+  percent: number;
+}
+
+function walkOf(board: Board, defs: Defs, percent: number): Walk {
+  return { pieces: new Map(onBoard(board, defs).map((p) => [p.uid, p])), path: pathOf(board, defs), out: [], jammed: [], percent };
+}
+
+const crosses = (cuts: Cut[], via: NonNullable<Visit['via']>): boolean =>
+  cuts.some((cut) =>
+    cut.axis === 'v' ? via.dx !== 0 && Math.min(via.x, via.x + via.dx) === cut.after : via.dy !== 0 && Math.min(via.y, via.y + via.dy) === cut.after,
+  );
+
+const unique = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
+
 /**
- * The path of the spark. It enters at each source through a socket, fires the
- * piece there, then leaves through that piece's tabs, in the order they are
- * written, following each branch to its end before starting the next.
- *
- * Each socket takes the spark once a round, and a piece fires every time one of
- * its sockets takes it. So a piece with one socket fires once, and a piece with
- * two sockets fires twice if the spark finds its way back round to the second:
- * that is a loop. The loop then ends, because the sockets beyond it are used up.
- *
- * Each firing adds 1 Charge for the pieces after it on its branch. Pieces the
- * spark never reaches do not appear.
+ * Fire the next stop on a board's path, given the jams and cuts on that board
+ * right now. A jammed piece does nothing and passes the spark on with no
+ * Charge; a link that crosses a cut carries no Charge either.
  */
-export function resolveChain(board: Board, defs: Defs, rules: Rules, intent: ResolvedIntent): ChainStep[] {
-  const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
-  const links = linksOf(board, defs);
-  const jammed = new Set(intent.jammed);
-  const steps: ChainStep[] = [];
-  /** Sockets that have taken the spark this round, as "uid|x,y,side". */
-  const used = new Set<string>();
-
-  const crossesCut = (x: number, y: number, dx: number, dy: number): boolean =>
-    intent.cuts.some((cut) =>
-      cut.axis === 'v' ? dx !== 0 && Math.min(x, x + dx) === cut.after : dy !== 0 && Math.min(y, y + dy) === cut.after,
-    );
-
-  const enter = (uid: string, socket: string, from: string | null, charge: number, broke: ChainStep['broke']): void => {
-    const key = `${uid}|${socket}`;
-    if (used.has(key)) return;
-    used.add(key);
-    const p = pieces.get(uid)!;
-    const isJammed = !p.def.anchor && p.cells.some((c) => jammed.has(c.y * board.width + c.x));
-    let next: number;
-    if (isJammed) {
-      steps.push({ uid, from, fired: false, skipped: 'jam', charge: 0, broke, results: [] });
-      next = 0;
+function fire(walk: Walk, index: number, marks: Marks, rules: Rules): ChainStep {
+  const visit = walk.path[index];
+  const p = walk.pieces.get(visit.uid)!;
+  const cut = visit.via !== null && crosses(marks.cuts, visit.via);
+  const broke: ChainStep['broke'] = cut ? 'cut' : visit.parent >= 0 && walk.jammed[visit.parent] ? 'jam' : undefined;
+  const charge = visit.parent < 0 || cut ? 0 : walk.out[visit.parent];
+  const isJammed = !p.def.anchor && p.cells.some((c) => marks.jamColumns.includes(c.x) || marks.jamRows.includes(c.y));
+  walk.jammed[index] = isJammed;
+  if (isJammed) {
+    walk.out[index] = 0;
+    return { uid: visit.uid, from: visit.from, fired: false, skipped: 'jam', charge: 0, broke, results: [] };
+  }
+  const strength = (amount: number) => Math.max(1, Math.floor((scaled(amount, charge, rules) * walk.percent) / 100));
+  const results: EffectResult[] = [];
+  let extra = 0;
+  for (const effect of p.def.effects) {
+    if (effect.kind === 'charge') {
+      extra += effect.amount;
+      results.push({ kind: 'charge', value: effect.amount, hits: 1 });
+    } else if (effect.kind === 'jam') {
+      const at = unique(p.cells.map((c) => (effect.line === 'columns' ? c.x : c.y)));
+      results.push({ kind: 'jam', value: 0, hits: 1, line: effect.line, at });
+    } else if (effect.kind === 'cut') {
+      const at = [Math.max(...p.cells.map((c) => (effect.line === 'columns' ? c.x : c.y)))];
+      results.push({ kind: 'cut', value: 0, hits: 1, line: effect.line, at });
     } else {
-      const results: EffectResult[] = [];
-      let extra = 0;
-      for (const effect of p.def.effects) {
-        if (effect.kind === 'charge') {
-          extra += effect.amount;
-          results.push({ kind: 'charge', value: effect.amount, hits: 1 });
-        } else {
-          const hits = effect.kind === 'damage' ? effect.hits ?? 1 : 1;
-          results.push({ kind: effect.kind, value: scaled(effect.amount, charge, rules), hits });
-        }
-      }
-      steps.push({ uid, from, fired: true, charge, broke, results });
-      next = charge + 1 + extra;
-    }
-    // Leave through the tabs, in the order the piece lists them.
-    for (const port of p.ports) {
-      if (port.kind !== 'tab') continue;
-      const link = links.find((l) => l.from === uid && l.x === port.x && l.y === port.y && l.side === port.side);
-      if (!link) continue;
-      const { dx, dy } = STEP[port.side];
-      const cut = crossesCut(port.x, port.y, dx, dy);
-      enter(link.to, `${port.x + dx},${port.y + dy},${OPPOSITE[port.side]}`, uid, cut ? 0 : next, cut ? 'cut' : isJammed ? 'jam' : undefined);
-    }
-  };
-
-  for (const source of board.sources) {
-    for (const p of pieces.values()) {
-      if (p.ports.some((port) => port.kind === 'socket' && port.x === source.x && port.y === source.y && port.side === source.side)) {
-        enter(p.uid, `${source.x},${source.y},${source.side}`, null, 0, undefined);
-      }
+      // Weaken is a percent, so it is not scaled down with an enemy's other numbers.
+      const value = effect.kind === 'weaken' ? scaled(effect.amount, charge, rules) : strength(effect.amount);
+      results.push({ kind: effect.kind, value, hits: effect.kind === 'damage' ? effect.hits ?? 1 : 1 });
     }
   }
-  return steps;
+  walk.out[index] = charge + 1 + extra;
+  return { uid: visit.uid, from: visit.from, fired: true, charge, broke, results };
+}
+
+/** Add a piece's jam or cut to the other side's board. Lines that board does not have are dropped. */
+function mark(marks: Marks, r: EffectResult, board: Board): Marks {
+  const at = r.at ?? [];
+  if (r.kind === 'jam') {
+    return r.line === 'columns'
+      ? { ...marks, jamColumns: unique([...marks.jamColumns, ...at.filter((c) => c < board.width)]) }
+      : { ...marks, jamRows: unique([...marks.jamRows, ...at.filter((y) => y < board.height)]) };
+  }
+  const axis = r.line === 'columns' ? 'v' : 'h';
+  const most = r.line === 'columns' ? board.width - 1 : board.height - 1;
+  const fresh = at.filter((n) => n < most && !marks.cuts.some((c) => c.axis === axis && c.after === n)).map((after): Cut => ({ axis, after }));
+  return { ...marks, cuts: [...marks.cuts, ...fresh] };
+}
+
+/**
+ * What a board's spark does on its own, with these jams and cuts on the board
+ * from the start. A fight runs two boards against each other (`playRound`);
+ * this is for showing a board and for the tests.
+ */
+export function resolveChain(board: Board, defs: Defs, rules: Rules, marks: Marks = NO_MARKS, percent = 100): ChainStep[] {
+  const walk = walkOf(board, defs, percent);
+  return walk.path.map((_, i) => fire(walk, i, marks, rules));
 }
 
 export interface ChainTotals {
-  /** Damage before the enemy's block, with double damage already counted when it is exposed. */
   damage: number;
   hits: number;
   block: number;
@@ -169,12 +137,12 @@ export interface ChainTotals {
   weaken: number;
 }
 
-export function chainTotals(steps: ChainStep[], intent: ResolvedIntent): ChainTotals {
+export function chainTotals(steps: ChainStep[]): ChainTotals {
   const totals: ChainTotals = { damage: 0, hits: 0, block: 0, heal: 0, weaken: 0 };
   for (const step of steps) {
     for (const r of step.results) {
       if (r.kind === 'damage') {
-        totals.damage += r.value * r.hits * (intent.exposed ? 2 : 1);
+        totals.damage += r.value * r.hits;
         totals.hits += r.hits;
       } else if (r.kind === 'block') totals.block += r.value;
       else if (r.kind === 'heal') totals.heal += r.value;
@@ -189,21 +157,39 @@ export interface FightOptions {
   party?: { health: number; maxHealth: number };
   /** Pieces on the board cannot be moved once a round begins with them there. */
   fixed?: boolean;
+  /** Decides the enemy's opening board, when none is given, and how it changes. */
+  seed?: number;
+  /** The enemy's opening board, when the party has already been shown it. */
+  foe?: Board;
+  /** The enemy's pieces are this percent as strong as written. */
+  foePercent?: number;
+  /** Pieces the enemy has on top of its own, such as a rare one made for this fight. */
+  extraPool?: string[];
+  /** How likely the enemy is to reach for a piece of each size. A run sets this by floor. */
+  sizes?: Record<string, number>;
 }
 
-export function startFight(board: Board, enemy: EnemyDef, rules: Rules, options: FightOptions = {}): Fight {
+export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: Defs, options: FightOptions = {}): Fight {
   const players = board.benches.length;
   const partyHealth = rules.partyHealthPerPlayer * players;
   const enemyHealth = Math.floor((enemy.healthPerPlayer * players * (100 + rules.enemyHealthPerExtraPlayerPercent * (players - 1))) / 100);
+  const seed = options.seed ?? 1;
+  const pool = foePool(enemy, options.extraPool);
   const fight: Fight = {
     board,
+    foe: options.foe ?? makeFoe(enemy, defs, rules, players, seed, options.extraPool, options.sizes),
+    foeChanged: [],
+    foePercent: options.foePercent ?? 100,
+    foePool: pool,
+    seed,
     enemyId: enemy.id,
     round: 1,
     party: options.party ? { health: options.party.health, maxHealth: options.party.maxHealth } : { health: partyHealth, maxHealth: partyHealth },
-    enemy: { health: enemyHealth, maxHealth: enemyHealth, block: 0 },
+    enemy: { health: enemyHealth, maxHealth: enemyHealth },
     movesLeft: board.benches.map(() => rules.adjustmentsPerRound),
     result: 'ongoing',
   };
+  if (options.sizes) fight.foeSizes = options.sizes;
   if (options.fixed) fight.locked = board.placed.map((p) => p.uid);
   return fight;
 }
@@ -237,77 +223,106 @@ export function adjust(fight: Fight, defs: Defs, op: Adjustment): OpResult<Fight
   return { ok: true, value: { ...fight, board: result.value, movesLeft } };
 }
 
-/** Run the spark, then the enemy's move. Returns the fight after the round and what happened. */
-export function playRound(
-  fight: Fight,
-  defs: Defs,
-  enemy: EnemyDef,
-  rules: Rules,
-): { fight: Fight; events: FightEvent[] } {
-  if (fight.result !== 'ongoing') return { fight, events: [] };
-  const intent = intentFor(enemy, fight.round, fight.board);
-  const steps = resolveChain(fight.board, defs, rules, intent);
+/** How a round comes out, before the enemy changes its board. */
+export interface Clash {
+  events: FightEvent[];
+  partyHealth: number;
+  enemyHealth: number;
+  result: Fight['result'];
+}
+
+/**
+ * Run both sparks at once, a piece at a time: the party's first piece fires,
+ * then the enemy's first, then the party's second, and so on until both paths
+ * are done. Every effect lands when its piece fires, so block only stops the
+ * hits that come after it, and a jam or a cut only troubles the pieces that
+ * have yet to fire. Block, weaken, thorns, jams and cuts all end with the round.
+ */
+export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
+  const walks: Record<SideName, Walk> = { party: walkOf(fight.board, defs, 100), foe: walkOf(fight.foe, defs, fight.foePercent) };
+  const boards: Record<SideName, Board> = { party: fight.board, foe: fight.foe };
+  /** Jams and cuts on each side's own board. */
+  const marks: Record<SideName, Marks> = { party: NO_MARKS, foe: NO_MARKS };
+  const health: Record<SideName, number> = { party: fight.party.health, foe: fight.enemy.health };
+  const most: Record<SideName, number> = { party: fight.party.maxHealth, foe: fight.enemy.maxHealth };
+  const block: Record<SideName, number> = { party: 0, foe: 0 };
+  /** The percent each of this side's hits has lost. */
+  const weak: Record<SideName, number> = { party: 0, foe: 0 };
+  /** What the other side takes for every hit it lands on this side. */
+  const thorns: Record<SideName, number> = { party: 0, foe: 0 };
   const events: FightEvent[] = [];
 
-  let enemyHealth = fight.enemy.health;
-  let enemyBlock = fight.enemy.block;
-  let partyHealth = fight.party.health;
-  let partyBlock = 0;
-  let weaken = 0;
-
-  const hurtParty = (amount: number): number => {
-    const blocked = Math.min(partyBlock, amount);
-    partyBlock -= blocked;
-    partyHealth -= amount - blocked;
-    return blocked;
+  const hurt = (side: SideName, amount: number): void => {
+    const blocked = Math.min(block[side], amount);
+    block[side] -= blocked;
+    health[side] = Math.max(0, health[side] - (amount - blocked));
   };
 
-  for (const step of steps) {
+  const act = (side: SideName, index: number): void => {
+    const other: SideName = side === 'party' ? 'foe' : 'party';
+    const step = fire(walks[side], index, marks[side], rules);
     let dealt = 0;
     let thornsTaken = 0;
     for (const r of step.results) {
       if (r.kind === 'damage') {
-        for (let h = 0; h < r.hits && enemyHealth > 0; h++) {
-          const amount = r.value * (intent.exposed ? 2 : 1);
-          const blocked = Math.min(enemyBlock, amount);
-          enemyBlock -= blocked;
-          enemyHealth = Math.max(0, enemyHealth - (amount - blocked));
+        for (let h = 0; h < r.hits && health[other] > 0 && health[side] > 0; h++) {
+          const amount = Math.floor((r.value * (100 - weak[side])) / 100);
+          hurt(other, amount);
           dealt += amount;
-          if (intent.thorns > 0) {
-            hurtParty(intent.thorns);
-            thornsTaken += intent.thorns;
+          if (thorns[other] > 0) {
+            hurt(side, thorns[other]);
+            thornsTaken += thorns[other];
           }
         }
-      } else if (r.kind === 'block') partyBlock += r.value;
-      else if (r.kind === 'heal') partyHealth = Math.min(fight.party.maxHealth, partyHealth + r.value);
-      else if (r.kind === 'weaken') weaken += r.value;
+      } else if (r.kind === 'block') block[side] += r.value;
+      else if (r.kind === 'heal') health[side] = Math.min(most[side], health[side] + r.value);
+      else if (r.kind === 'weaken') weak[other] = Math.min(rules.weakenCap, weak[other] + r.value);
+      else if (r.kind === 'thorns') thorns[side] += r.value;
+      else if (r.kind === 'jam' || r.kind === 'cut') marks[other] = mark(marks[other], r, boards[other]);
     }
-    partyHealth = Math.max(0, partyHealth);
-    events.push({ type: 'piece', step, dealt, thornsTaken, enemyHealth, enemyBlock, partyHealth, partyBlock });
-    if (enemyHealth <= 0 || partyHealth <= 0) break;
+    events.push({
+      type: 'piece',
+      side,
+      step,
+      dealt,
+      thornsTaken,
+      enemyHealth: health.foe,
+      enemyBlock: block.foe,
+      partyHealth: health.party,
+      partyBlock: block.party,
+      partyMarks: marks.party,
+      foeMarks: marks.foe,
+    });
+  };
+
+  const over = () => health.foe <= 0 || health.party <= 0;
+  const beats = Math.max(walks.party.path.length, walks.foe.path.length);
+  for (let beat = 0; beat < beats && !over(); beat++) {
+    if (beat < walks.party.path.length) act('party', beat);
+    if (!over() && beat < walks.foe.path.length) act('foe', beat);
   }
 
-  let result: Fight['result'] = 'ongoing';
-  if (enemyHealth <= 0) result = 'won';
-  else if (partyHealth <= 0) result = 'lost';
-
-  if (result === 'ongoing') {
-    const attack = Math.max(0, intent.attack - weaken);
-    const blocked = hurtParty(attack);
-    partyHealth = Math.max(0, partyHealth);
-    // The enemy's old block is gone; a guard lasts through the next chain.
-    enemyBlock = intent.guard;
-    events.push({ type: 'enemy', intent, attack, blocked, damage: attack - blocked, partyHealth, enemyBlock });
-    if (partyHealth <= 0) result = 'lost';
-  }
+  const result: Fight['result'] = health.foe <= 0 ? 'won' : health.party <= 0 ? 'lost' : 'ongoing';
   if (result !== 'ongoing') events.push({ type: 'result', result });
+  return { events, partyHealth: health.party, enemyHealth: health.foe, result };
+}
 
+/** Play a round, then let the enemy change its board for the next one. */
+export function playRound(fight: Fight, defs: Defs, rules: Rules): { fight: Fight; events: FightEvent[] } {
+  if (fight.result !== 'ongoing') return { fight, events: [] };
+  const { events, partyHealth, enemyHealth, result } = clash(fight, defs, rules);
+  const players = fight.board.benches.length;
+  const changed =
+    result === 'ongoing'
+      ? changeFoe(fight.foe, defs, fight.foePool, rules, players, fight.seed, fight.round, fight.foeSizes)
+      : { board: fight.foe, changed: [] };
   const next: Fight = {
-    board: fight.board,
-    enemyId: fight.enemyId,
+    ...fight,
+    foe: changed.board,
+    foeChanged: changed.changed,
     round: result === 'ongoing' ? fight.round + 1 : fight.round,
     party: { health: partyHealth, maxHealth: fight.party.maxHealth },
-    enemy: { health: enemyHealth, maxHealth: fight.enemy.maxHealth, block: enemyBlock },
+    enemy: { health: enemyHealth, maxHealth: fight.enemy.maxHealth },
     movesLeft: fight.board.benches.map(() => rules.adjustmentsPerRound),
     result,
   };

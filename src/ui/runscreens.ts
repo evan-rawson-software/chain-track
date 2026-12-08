@@ -1,26 +1,8 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import {
-  buy,
-  buyHeal,
-  chargeBonus,
-  choiceCost,
-  chooseEvent,
-  floorOf,
-  freeCost,
-  freePiece,
-  healCost,
-  leave,
-  linksOf,
-  pickReward,
-  reachable,
-  resolveChain,
-  sell,
-  sellPrice,
-  travel,
-} from '../rules';
-import type { Content, Defs, NodeKind, OpResult, ResolvedIntent, Run } from '../rules';
+import { chargeBonus, choiceCost, floorOf, freeCost, healCost, linksOf, NO_MARKS, reachable, resolveChain, sellPrice } from '../rules';
+import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, OWNER_COLOR, pieceSvg } from './draw';
 import { iconAt, ICONS } from './icons';
@@ -34,7 +16,19 @@ export interface RunCtx {
   /** The player the shop is selling to. */
   buyer: number;
   message: string | null;
-  act(fn: (run: Run) => OpResult<Run>): void;
+  /**
+   * The seat this device plays, when each player has their own device. Null
+   * when every seat is played on this screen.
+   */
+  seat: number | null;
+  /** What each player is called. */
+  names: string[];
+  /** A line saying which steps players have asked for and who is still to agree. Null when nothing is waiting. */
+  waiting: HTMLElement | null;
+  /** True when this device's player has asked for this step and is waiting for the others. */
+  asked(action: Action): boolean;
+  /** Ask the rules to do something to the run. */
+  act(action: Action): void;
   setBuyer(player: number): void;
   home(): void;
   newRun(): void;
@@ -59,7 +53,6 @@ const INK = '#14142b';
 const KIND_ICON: Record<NodeKind, 'damage' | 'thorns' | 'shop' | 'rest' | 'boss' | null> = { fight: 'damage', elite: 'thorns', event: null, shop: 'shop', rest: 'rest', boss: 'boss' };
 
 /** No enemy move: what the board does when nothing is jammed or cut. */
-export const NOTHING: ResolvedIntent = { name: '', attack: 0, guard: 0, jammed: [], jamColumns: [], jamRows: [], cuts: [], thorns: 0, exposed: false };
 
 const icon = (name: keyof typeof ICONS, cls = '') => h('span', { class: `icon ${cls}`, html: ICONS[name] });
 
@@ -176,14 +169,14 @@ function piecesPanel(ctx: RunCtx): HTMLElement {
 }
 
 function mapScreen(ctx: RunCtx): HTMLElement[] {
-  const { run, content } = ctx;
+  const { run } = ctx;
   const open = reachable(run.map, run.path);
   const wrap = h('div', {
     class: 'map-wrap',
     html: mapSvg(run),
     onclick: (e: Event) => {
       const node = (e.target as Element).closest('.node.open');
-      if (node) ctx.act((r) => travel(r, content, Number(node.getAttribute('data-index'))));
+      if (node) ctx.act({ kind: 'travel', index: Number(node.getAttribute('data-index')) });
     },
   });
   const kinds = [...new Set(run.map.floors.flat().map((n) => n.kind))];
@@ -207,8 +200,9 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
       'div',
       { class: 'dock' },
       ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
+      ctx.waiting,
       ctx.workbench?.detail ?? null,
-      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, 'Leave for now')),
+      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, ctx.seat === null ? 'Leave for now' : 'Leave the game')),
     ),
   ];
 }
@@ -217,20 +211,20 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
 
 function boardPeek(ctx: RunCtx): HTMLElement {
   const { run, defs, content } = ctx;
-  const steps = resolveChain(run.board, defs, content.rules, NOTHING);
+  const steps = resolveChain(run.board, defs, content.rules);
   return h(
     'details',
     { class: 'panel board-panel peek', open: isWide() },
     h('summary', {}, run.players > 1 ? 'Look at the party\'s board' : 'Look at your board'),
     h('div', {
       class: 'board-wrap',
-      html: boardSvg(run.board, defs, { intent: NOTHING, steps, links: linksOf(run.board, defs), selected: null, legal: [], chargeBonus: (c) => chargeBonus(c, content.rules), locked: run.locked }),
+      html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, legal: [], chargeBonus: (c) => chargeBonus(c, content.rules), locked: run.locked }),
     }),
   );
 }
 
 function rewardScreen(ctx: RunCtx): HTMLElement[] {
-  const { run, defs, content } = ctx;
+  const { run, defs } = ctx;
   return [
     h('header', { class: 'top' }, h('h1', {}, run.players > 1 ? 'A piece each' : 'Choose a piece')),
     statusStrip(run),
@@ -238,14 +232,16 @@ function rewardScreen(ctx: RunCtx): HTMLElement[] {
       h(
         'section',
         { class: 'panel reward', style: `--pc:${OWNER_COLOR[player]}` },
-        h('h2', {}, run.players > 1 ? `Player ${player + 1}` : 'Take one, or none'),
+        h('h2', {}, run.players > 1 ? ctx.names[player] : 'Take one, or none'),
         list === null
           ? h('p', { class: 'fine' }, 'Has chosen.')
+          : ctx.seat !== null && ctx.seat !== player
+          ? h('p', { class: 'fine' }, `Choosing from ${list.map((def) => defs[def].name).join(', ')}.`)
           : [
               ...list.map((def, i) =>
-                pieceCard(defs[def], player, h('button', { type: 'button', class: 'primary', onclick: () => ctx.act((r) => pickReward(r, content, player, i)) }, 'Take')),
+                pieceCard(defs[def], player, h('button', { type: 'button', class: 'primary', onclick: () => ctx.act({ kind: 'pickReward', player, choice: i }) }, 'Take')),
               ),
-              h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => ctx.act((r) => pickReward(r, content, player, null)) }, 'Take none')),
+              h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => ctx.act({ kind: 'pickReward', player, choice: null }) }, 'Take none')),
             ],
       ),
     ),
@@ -261,7 +257,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
   const { run, defs, content } = ctx;
   const event = content.events.find((e) => e.id === run.event!.id)!;
   const chosen = run.event!.chosen;
-  const who = (player: number) => (run.players > 1 ? `Player ${player + 1}` : 'You');
+  const who = (player: number) => (run.players > 1 ? ctx.names[player] : 'You');
   const body =
     chosen === null
       ? h(
@@ -272,7 +268,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
             const short = cost > run.coins;
             return h(
               'button',
-              { type: 'button', class: 'choice-button', disabled: short, onclick: () => ctx.act((r) => chooseEvent(r, content, i)) },
+              { type: 'button', class: `choice-button${ctx.asked({ kind: 'chooseEvent', index: i }) ? ' asked' : ''}`, disabled: short, onclick: () => ctx.act({ kind: 'chooseEvent', index: i }) },
               h('strong', {}, choice.label),
               h('span', {}, effectsText(choice.effects, run)),
               short ? h('span', { class: 'bad' }, `You have ${run.coins} coins.`) : null,
@@ -311,7 +307,8 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
       'div',
       { class: 'dock' },
       ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
-      chosen !== null ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', onclick: () => ctx.act((r) => leave(r, content)) }, 'Move on')) : null,
+      ctx.waiting,
+      chosen !== null ? h('div', { class: 'actions' }, h('button', { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, onclick: () => ctx.act({ kind: 'leave' }) }, 'Move on')) : null,
     ),
   ];
 }
@@ -321,7 +318,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
 function shopScreen(ctx: RunCtx): HTMLElement[] {
   const { run, defs, content } = ctx;
   const shop = run.shop!;
-  const buyer = Math.min(ctx.buyer, run.players - 1);
+  const buyer = ctx.seat ?? Math.min(ctx.buyer, run.players - 1);
   const heal = healCost(run, content);
   const healBy = Math.floor((run.maxHealth * content.run.shop.heal.percent) / 100);
   const fee = freeCost(run, content);
@@ -333,7 +330,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
       'section',
       { class: 'panel shop', style: `--pc:${OWNER_COLOR[buyer]}` },
       h('h2', {}, 'Pieces for sale'),
-      run.players > 1
+      run.players > 1 && ctx.seat === null
         ? h(
             'div',
             { class: 'choice' },
@@ -356,7 +353,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
               buyer,
               h(
                 'button',
-                { type: 'button', class: 'primary price', disabled: item.price > run.coins, onclick: () => ctx.act((r) => buy(r, content, i, buyer)) },
+                { type: 'button', class: 'primary price', disabled: item.price > run.coins, onclick: () => ctx.act({ kind: 'buy', index: i, player: buyer }) },
                 icon('coin'),
                 String(item.price),
               ),
@@ -373,7 +370,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
         h('span', {}, shop.healed ? 'The shop has no more to give.' : run.health >= run.maxHealth ? 'The party is at full health.' : `Heal ${Math.min(healBy, run.maxHealth - run.health)} health.`),
         h(
           'button',
-          { type: 'button', class: 'price', disabled: shop.healed || run.health >= run.maxHealth || heal > run.coins, onclick: () => ctx.act((r) => buyHeal(r, content)) },
+          { type: 'button', class: 'price', disabled: shop.healed || run.health >= run.maxHealth || heal > run.coins, onclick: () => ctx.act({ kind: 'buyHeal' }) },
           icon('coin'),
           String(heal),
         ),
@@ -390,7 +387,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
         h(
           'div',
           { class: 'owned-block', style: `--pc:${OWNER_COLOR[owner]}` },
-          run.players > 1 ? h('div', { class: 'fine' }, `Player ${owner + 1}`) : null,
+          run.players > 1 ? h('div', { class: 'fine' }, ctx.names[owner]) : null,
           h(
             'div',
             { class: 'sell-list' },
@@ -400,9 +397,11 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
                 { class: 'sell-item' },
                 h('span', { 'data-def': p.def.id, html: pieceSvg(p.def, 0, owner, 14) }),
                 h('span', { class: 'sell-name' }, p.def.rare ? `★ ${p.def.name}` : p.def.name, h('span', { class: 'fine' }, p.locked ? ' fixed' : p.placed ? ' on the board' : ' spare')),
-                p.locked
-                  ? h('button', { type: 'button', class: 'price', disabled: fee > run.coins, onclick: () => ctx.act((r) => freePiece(r, content, p.uid)) }, 'Free ', icon('coin'), String(fee))
-                  : h('button', { type: 'button', class: 'price', onclick: () => ctx.act((r) => sell(r, content, p.uid)) }, 'Sell +', String(sellPrice(p.def, content))),
+                ctx.seat !== null && ctx.seat !== owner
+                  ? null
+                  : p.locked
+                  ? h('button', { type: 'button', class: 'price', disabled: fee > run.coins, onclick: () => ctx.act({ kind: 'freePiece', uid: p.uid }) }, 'Free ', icon('coin'), String(fee))
+                  : h('button', { type: 'button', class: 'price', onclick: () => ctx.act({ kind: 'sell', uid: p.uid }) }, 'Sell +', String(sellPrice(p.def, content))),
               ),
             ),
           ),
@@ -414,7 +413,8 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
       'div',
       { class: 'dock' },
       ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
-      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', onclick: () => ctx.act((r) => leave(r, content)) }, 'Leave the shop')),
+      ctx.waiting,
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, onclick: () => ctx.act({ kind: 'leave' }) }, 'Leave the shop')),
     ),
   ];
 }
@@ -438,7 +438,7 @@ function endScreen(ctx: RunCtx): HTMLElement[] {
           ? `You finished with ${run.health} of ${run.maxHealth} health, ${run.coins} coins and ${Object.keys(run.board.pieces).length} pieces, after ${run.fightsWon} fights.`
           : `It was ${node ? (node.kind === 'boss' ? 'the boss' : node.kind === 'elite' ? 'a hard fight' : 'a fight') : 'a fight'}. You had won ${run.fightsWon} fight${run.fightsWon === 1 ? '' : 's'} and owned ${Object.keys(run.board.pieces).length} pieces.`,
       ),
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: ctx.newRun }, 'New run'), h('button', { type: 'button', onclick: ctx.home }, 'Home')),
+      h('div', { class: 'row' }, ctx.seat === null ? h('button', { type: 'button', class: 'primary', onclick: ctx.newRun }, 'New run') : null, h('button', { type: 'button', onclick: ctx.home }, 'Home')),
     ),
     h('section', { class: 'panel map-panel' }, h('div', { class: 'map-wrap', html: mapSvg(run) })),
   ];

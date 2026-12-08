@@ -185,6 +185,63 @@ export function linksOf(board: Board, defs: Defs): Link[] {
   return scan(board, defs).links;
 }
 
+/** One stop on the spark's path: it enters one socket of one piece. */
+export interface Visit {
+  uid: string;
+  /** The piece the spark came from, or null when it came from a source. */
+  from: string | null;
+  /** The stop it came from, as an index into the path. -1 when it came from a source. */
+  parent: number;
+  /** The cell it left and the way it went, for telling whether it crossed a cut. */
+  via: { x: number; y: number; dx: number; dy: number } | null;
+}
+
+/**
+ * The path of the spark. It enters at each source through a socket, fires the
+ * piece there, then leaves through that piece's tabs, in the order they are
+ * written, following each branch to its end before starting the next.
+ *
+ * Each socket takes the spark once a round, and a piece fires every time one of
+ * its sockets takes it. So a piece with one socket fires once, and a piece with
+ * two sockets fires twice if the spark finds its way back round to the second:
+ * that is a loop. The loop then ends, because the sockets beyond it are used up.
+ *
+ * Jams and cuts do not change the path, only what happens along it. Pieces the
+ * spark never reaches do not appear.
+ */
+export function pathOf(board: Board, defs: Defs): Visit[] {
+  const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
+  const links = linksOf(board, defs);
+  const path: Visit[] = [];
+  /** Sockets that have taken the spark this round, as "uid|x,y,side". */
+  const used = new Set<string>();
+
+  const enter = (uid: string, socket: string, from: string | null, parent: number, via: Visit['via']): void => {
+    const key = `${uid}|${socket}`;
+    if (used.has(key)) return;
+    used.add(key);
+    const index = path.length;
+    path.push({ uid, from, parent, via });
+    // Leave through the tabs, in the order the piece lists them.
+    for (const port of pieces.get(uid)!.ports) {
+      if (port.kind !== 'tab') continue;
+      const link = links.find((l) => l.from === uid && l.x === port.x && l.y === port.y && l.side === port.side);
+      if (!link) continue;
+      const { dx, dy } = STEP[port.side];
+      enter(link.to, `${port.x + dx},${port.y + dy},${OPPOSITE[port.side]}`, uid, index, { x: port.x, y: port.y, dx, dy });
+    }
+  };
+
+  for (const source of board.sources) {
+    for (const p of pieces.values()) {
+      if (p.ports.some((port) => port.kind === 'socket' && port.x === source.x && port.y === source.y && port.side === source.side)) {
+        enter(p.uid, `${source.x},${source.y},${source.side}`, null, -1, null);
+      }
+    }
+  }
+  return path;
+}
+
 function cloneBoard(board: Board): Board {
   return {
     ...board,

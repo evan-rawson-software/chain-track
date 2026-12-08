@@ -6,7 +6,8 @@ import eventsJson from '../../content/events.json';
 import piecesJson from '../../content/pieces.json';
 import rulesJson from '../../content/rules.json';
 import runJson from '../../content/run.json';
-import { STEP } from './board';
+import { findProblem, STEP } from './board';
+import { changeFoe, foePool, makeFoe } from './foe';
 import { cornersOf } from './generate';
 import type { NodeKind } from './map';
 import type { Content, EventDef, RunRules } from './run';
@@ -19,7 +20,12 @@ export const enemyList: EnemyDef[] = enemiesJson as EnemyDef[];
 export const runRules: RunRules = runJson as RunRules;
 export const eventList: EventDef[] = eventsJson as EventDef[];
 
-export const defs: Defs = Object.fromEntries(pieceList.map((p) => [p.id, p]));
+/** The pieces only one enemy has, each marked with that enemy. They are won from it and never dealt or sold. */
+export const uniqueList: PieceDef[] = enemyList.flatMap((e) => e.unique.map((p) => ({ ...p, enemy: e.id })));
+for (const e of enemyList) e.unique = uniqueList.filter((p) => p.enemy === e.id);
+
+/** Every written piece: the ordinary ones and the enemies' own. */
+export const defs: Defs = Object.fromEntries([...pieceList, ...uniqueList].map((p) => [p.id, p]));
 export const enemies: Record<string, EnemyDef> = Object.fromEntries(enemyList.map((e) => [e.id, e]));
 
 /** Everything a run reads. */
@@ -31,7 +37,15 @@ export const content: Content = { rules, run: runRules, pieces: pieceList, defs,
  * written, and a point of extra Charge counts as 4.
  */
 export function pieceStrength(p: PieceDef): number {
-  return p.effects.reduce((n, e) => n + (e.kind === 'damage' ? e.amount * (e.hits ?? 1) : e.kind === 'charge' ? e.amount * 4 : e.amount), 0);
+  return p.effects.reduce((n, e) => {
+    if (e.kind === 'damage') return n + e.amount * (e.hits ?? 1);
+    if (e.kind === 'charge') return n + e.amount * 4;
+    // Weaken is a percent: three points of it count as one.
+    if (e.kind === 'weaken') return n + Math.floor(e.amount / 3);
+    if (e.kind === 'thorns') return n + e.amount * 4;
+    if (e.kind === 'jam' || e.kind === 'cut') return n + 6;
+    return n + e.amount;
+  }, 0);
 }
 
 /** How complex a piece's outline is: the number of corners in it. */
@@ -72,7 +86,9 @@ export function pieceProblems(p: PieceDef): string[] {
   }
   if (p.effects.length === 0) out.push(`${p.id}: no effect.`);
   for (const e of p.effects) {
-    if (!Number.isInteger(e.amount) || e.amount <= 0) out.push(`${p.id}: effect amount must be a whole number above 0.`);
+    if (e.kind === 'jam' || e.kind === 'cut') {
+      if (e.line !== 'columns' && e.line !== 'rows') out.push(`${p.id}: a jam or a cut must say columns or rows.`);
+    } else if (!Number.isInteger(e.amount) || e.amount <= 0) out.push(`${p.id}: effect amount must be a whole number above 0.`);
   }
   if (!p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')) {
     out.push(`${p.id}: there must be a socket on the west side of [0, 0].`);
@@ -93,13 +109,10 @@ export function contentProblems(): string[] {
     const have = pieceList.filter((p) => !p.rare && p.cells.length === Number(size)).length;
     if (have < count) out.push(`The deal wants ${count} pieces of ${size} cells but the pool has ${have}.`);
   }
-  for (const e of enemyList) {
-    if (e.intents.length === 0) out.push(`${e.id}: no intents.`);
-    for (const i of e.intents) {
-      for (const c of [...(i.jam?.columns ?? []), ...(i.sever?.afterColumns ?? [])]) {
-        if (c < 0 || c >= rules.boardWidth) out.push(`${e.id}: "${i.name}" names a column off the board.`);
-      }
-    }
+  for (const p of uniqueList) {
+    if (ids.has(p.id)) out.push(`Piece id ${p.id} is used twice.`);
+    ids.add(p.id);
+    out.push(...pieceProblems(p));
   }
   out.push(...runProblems(content));
   return out;
@@ -130,7 +143,36 @@ export function runProblems(c: Content): string[] {
     if (!c.enemies.some((e) => (e.tier ?? 'normal') === tier)) out.push(`There is no ${tier} enemy.`);
     if (!run.tiers[tier]) out.push(`The run has no numbers for ${tier} enemies.`);
   }
-  for (const e of c.enemies) if (e.tier !== undefined && !TIERS.includes(e.tier)) out.push(`${e.id}: unknown tier.`);
+  for (const e of c.enemies) {
+    if (e.tier !== undefined && !TIERS.includes(e.tier)) out.push(`${e.id}: unknown tier.`);
+    if (e.unique.length === 0) out.push(`${e.id}: an enemy needs at least one piece of its own.`);
+    for (const p of e.unique) if (c.defs[p.id]?.enemy !== e.id) out.push(`${e.id}: its piece ${p.id} is not marked as its own.`);
+    for (const id of e.pool) {
+      if (!c.defs[id]) out.push(`${e.id}: its set names an unknown piece, ${id}.`);
+      else if (c.defs[id].enemy || c.defs[id].rare) out.push(`${e.id}: ${id} is not an ordinary piece.`);
+    }
+    if (new Set(e.pool).size !== e.pool.length) out.push(`${e.id}: a piece is in its set twice.`);
+    if (e.pool.length < c.run.rewards.offers) out.push(`${e.id}: its set is too small to choose a reward from.`);
+    if (!whole(e.pieces)) out.push(`${e.id}: it needs at least one piece on its board.`);
+    // Every enemy must be able to lay out a full board with one of its own pieces on it, for any party.
+    for (let players = 1; players <= c.run.starters.length; players++) {
+      const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
+      for (let seed = 1; seed <= 10; seed++) {
+        const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919);
+        const own = foe.placed.some((p) => c.defs[foe.pieces[p.uid].def].enemy === e.id);
+        if (foe.placed.length < want || !own || findProblem(foe, c.defs)) {
+          out.push(`${e.id}: could not lay out its board for ${players} player${players > 1 ? 's' : ''} (seed ${seed * 7919}).`);
+        }
+        // And it must find something to change before each of the next few rounds.
+        let board = foe;
+        for (let round = 1; round <= 6; round++) {
+          const next = changeFoe(board, c.defs, foePool(e), c.rules, players, seed * 7919, round);
+          if (next.changed.length === 0) out.push(`${e.id}: its board stopped changing in round ${round} for ${players} (seed ${seed * 7919}).`);
+          board = next.board;
+        }
+      }
+    }
+  }
 
   const map = run.map;
   if (!whole(map.floors) || !whole(map.nodesMin) || map.nodesMax < map.nodesMin) out.push('The map needs at least one floor and one place on each.');

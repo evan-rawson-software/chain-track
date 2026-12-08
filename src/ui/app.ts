@@ -3,76 +3,75 @@
 // draw the answer.
 
 import {
-  adjust,
-  arrange,
-  beginFight as beginRunFight,
-  benchPiece,
+  applyAction,
   chargeBonus,
   createRun,
-  dealAll,
   defOf,
   encounterEnemy,
-  fightAdjust,
-  fightRound,
-  finishFight,
   floorOf,
   handleOf,
-  intentFor,
   linksOf,
   locate,
-  makeBoard,
+  NO_MARKS,
   occupancy,
-  placePiece,
-  playRound,
   resolveChain,
   runDefs,
   shapeOf,
-  startFight,
 } from '../rules';
-import type { Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, Mode, OpResult, ResolvedIntent, Rot, Rules, Run } from '../rules';
-import { content, defs as writtenDefs, enemies, enemyList, pieceList, rules as baseRules } from '../rules/content';
+import type { Action, Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, Marks, Mode, Rot, Run } from '../rules';
+import { actionKey } from '../rules';
+import { forgetHost, hostSession, joinSession, savedGuest, savedHost, savedName, saveName } from '../net/session';
+import type { Session, SessionEvents } from '../net/session';
+import { CODE_LENGTH, tidyCode } from '../net/protocol';
+import type { Votes } from '../net/protocol';
+import { content, defs as writtenDefs, rules as baseRules } from '../rules/content';
 import { columns, h, sleep } from './dom';
 import { connChips, pieceNotes } from './parts';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
-import { KIND_NAME, NOTHING, runScreen, statusStrip } from './runscreens';
-import { effectText, intentLines } from './text';
+import { KIND_NAME, runScreen, statusStrip } from './runscreens';
+import { effectText, list } from './text';
 
 /** 'run' covers the screens of a run that are not a fight: map, reward, event, shop and the end. */
-type Screen = 'setup' | 'arrange' | 'fight' | 'run';
+type Screen = 'setup' | 'lobby' | 'arrange' | 'fight' | 'run';
 
 interface State {
   screen: Screen;
-  /** The run being played, or null in a practice fight. Its board and fight are mirrored below. */
+  /** The run being played, or null on the home screen. Its board and fight are mirrored below. */
   run: Run | null;
   /** Whether pieces on the board can be moved once a fight has begun with them there. */
   mode: Mode;
   /** The player a shop is selling to. */
   buyer: number;
-  enemyId: string;
+  /** How many seats are played on this one screen. One, unless the address asks for more (?seats=3), which is for testing. */
   players: number;
-  adjustments: number;
-  seed: number;
   board: Board | null;
   fight: Fight | null;
   selected: string | null;
+  /** The piece on the enemy's board that was tapped, to show what it does. */
+  foeSelected: string | null;
   /** How the selected piece is turned, before it is put down. */
   rot: Rot;
   message: string | null;
+  /** The name and invite code typed on the home screen. */
+  name: string;
+  code: string;
+  /** True while a game is being opened or joined. */
+  connecting: boolean;
   playing: boolean;
   skip: boolean;
   speed: 1 | 2;
   lastRound: string[];
 }
 
-const SETUP_KEY = 'chain-prototype-setup-v2';
-const RUN_KEY = 'chain-run-v1';
+const SETUP_KEY = 'chain-prototype-setup-v3';
+const RUN_KEY = 'chain-run-v2';
 
 function loadRun(): Run | null {
   try {
     const raw = localStorage.getItem(RUN_KEY);
     const saved = raw ? (JSON.parse(raw) as Run) : null;
-    return saved && saved.version === 1 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
+    return saved && saved.version === 2 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
   } catch {
     return null;
   }
@@ -93,11 +92,6 @@ function loadSetup(): Partial<State> {
     if (!raw) return {};
     const saved = JSON.parse(raw) as Partial<State>;
     const out: Partial<State> = {};
-    if (typeof saved.enemyId === 'string' && enemies[saved.enemyId]) out.enemyId = saved.enemyId;
-    if (typeof saved.players === 'number' && saved.players >= 1 && saved.players <= 4) out.players = saved.players;
-    if (typeof saved.adjustments === 'number' && saved.adjustments >= 1 && saved.adjustments <= 4) {
-      out.adjustments = saved.adjustments;
-    }
     if (saved.speed === 1 || saved.speed === 2) out.speed = saved.speed;
     if (saved.mode === 'free' || saved.mode === 'fixed') out.mode = saved.mode;
     return out;
@@ -114,15 +108,16 @@ export function startApp(root: HTMLElement): void {
     run: null,
     mode: 'free',
     buyer: 0,
-    enemyId: enemyList[0].id,
-    players: 2,
-    adjustments: baseRules.adjustmentsPerRound,
-    seed: newSeed(),
+    players: 1,
     board: null,
     fight: null,
     selected: null,
+    foeSelected: null,
     rot: 0,
     message: null,
+    name: savedName(),
+    code: savedGuest()?.code ?? '',
+    connecting: false,
     playing: false,
     skip: false,
     speed: 1,
@@ -133,8 +128,8 @@ export function startApp(root: HTMLElement): void {
   /** The written pieces, plus any rare pieces generated for the current deal. */
   let defs: Defs = writtenDefs;
 
-  const rules = (): Rules => (state.run ? baseRules : { ...baseRules, adjustmentsPerRound: state.adjustments });
-  const enemy = (): EnemyDef => (state.run ? encounterEnemy(state.run, content) : null) ?? enemies[state.enemyId];
+  const rules = () => baseRules;
+  const enemy = (): EnemyDef => encounterEnemy(state.run!, content)!;
   /** A run left unfinished last time, offered on the home screen. */
   let saved: Run | null = loadRun();
 
@@ -151,12 +146,119 @@ export function startApp(root: HTMLElement): void {
 
   function saveSetup(): void {
     try {
-      const { enemyId, players, adjustments, speed, mode } = state;
-      localStorage.setItem(SETUP_KEY, JSON.stringify({ enemyId, players, adjustments, speed, mode }));
+      const { speed, mode } = state;
+      localStorage.setItem(SETUP_KEY, JSON.stringify({ speed, mode }));
     } catch {
       // Storage can be unavailable; the choices just won't be remembered.
     }
   }
+
+  // ---- playing together ---------------------------------------------------
+  //
+  // With a session, each player has their own device and their own seat. The
+  // host's device runs the rules; this device sends what its player asks for
+  // and shows what comes back. Without one, every seat is played here.
+
+  let session: Session | null = null;
+  /** The steps that need everyone, and who has asked for each. */
+  let votes: Votes = {};
+  /** Runs that arrived while a round was still being shown. */
+  const queued: { run: Run; events: FightEvent[] }[] = [];
+
+  const seat = (): number | null => (session ? session.seat() : null);
+  /** True when this device plays that seat. */
+  const mine = (owner: number): boolean => !session || session.seat() === owner;
+  const nameOf = (player: number): string => session?.lobby().seats[player]?.name ?? `Player ${player + 1}`;
+  const asked = (action: Action): boolean => session !== null && (votes[actionKey(action)] ?? []).includes(session.seat());
+
+  /** In plain words, the step a key stands for. */
+  function stepName(key: string): string {
+    const run = state.run;
+    const [kind, n] = key.split(':');
+    if (kind === 'travel' && run) {
+      const node = run.map.floors[run.path.length]?.[Number(n)];
+      return node ? `go to the ${KIND_NAME[node.kind].toLowerCase()}${run.map.floors[run.path.length].length > 1 ? ` (${Number(n) + 1} from the left)` : ''}` : 'move on';
+    }
+    if (kind === 'chooseEvent' && run?.event) {
+      const choice = content.events.find((e) => e.id === run.event!.id)?.choices[Number(n)];
+      return choice ? `choose "${choice.label}"` : 'choose';
+    }
+    return kind === 'beginFight' ? 'start the fight' : kind === 'round' ? 'play the round' : 'move on';
+  }
+
+  /** Who has asked for what, and who is still to agree. Null when nothing is waiting. */
+  function waitingLine(): HTMLElement | null {
+    if (!session) return null;
+    const here = session.lobby().seats.map((s, i) => (s.here ? i : -1)).filter((i) => i >= 0);
+    const lines = Object.entries(votes).map(([key, seats]) => {
+      const who = seats.map(nameOf);
+      const rest = here.filter((i) => !seats.includes(i)).map(nameOf);
+      return h('li', {}, `${list2(who)} ${who.length > 1 ? 'want' : 'wants'} to ${stepName(key)}. Waiting for ${list2(rest)}.`);
+    });
+    return lines.length > 0 ? h('ul', { class: 'waiting', role: 'status' }, lines) : null;
+  }
+
+  const netEvents: SessionEvents = {
+    lobby: () => {
+      if (!state.playing) render();
+    },
+    run: (run, events, now) => {
+      votes = now;
+      receive(run, events);
+    },
+    votes: (now) => {
+      votes = now;
+      if (!state.playing) render();
+    },
+    refused: (reason) => {
+      state.message = reason;
+      if (!state.playing) render();
+    },
+    ended: (reason) => {
+      session = null;
+      votes = {};
+      queued.length = 0;
+      state.playing = false;
+      toSetup();
+      state.message = reason;
+      render();
+    },
+  };
+
+  /** Take a run from the host: show the round first if one was played. */
+  function receive(run: Run, events: FightEvent[]): void {
+    if (state.playing) {
+      queued.push({ run, events });
+      return;
+    }
+    if (events.length > 0 && state.run?.fight) void playBack(state.run, run, events);
+    else setRun(run);
+  }
+
+  async function connect(open: () => Promise<Session>): Promise<void> {
+    if (state.connecting) return;
+    state.connecting = true;
+    state.message = null;
+    saveName(state.name.trim());
+    render();
+    try {
+      session = await open();
+      votes = {};
+      // A game already under way puts the right screen up: the host has the run, and a guest is sent it. Otherwise wait in the lobby.
+      const run = session.run();
+      if (run) receive(run, []);
+      else if (!state.run) state.screen = 'lobby';
+    } catch (err) {
+      session = null;
+      state.message = (err as Error).message;
+    }
+    state.connecting = false;
+    render();
+  }
+
+  const createGame = () => connect(() => hostSession(content, state.name.trim(), state.mode, netEvents));
+  const resumeGame = () => connect(() => hostSession(content, state.name.trim(), state.mode, netEvents, savedHost() ?? undefined));
+  const joinGame = () => connect(() => joinSession(tidyCode(state.code), state.name.trim(), netEvents));
 
   // ---- a run -------------------------------------------------------------
 
@@ -169,8 +271,12 @@ export function startApp(root: HTMLElement): void {
     state.fight = run.fight;
     state.screen = run.phase === 'arrange' ? 'arrange' : run.phase === 'fight' ? 'fight' : 'run';
     state.selected = null;
-    storeRun(run);
-    saved = null;
+    state.foeSelected = null;
+    // A game played together is kept by its host, not as this device's own run.
+    if (!session) {
+      storeRun(run);
+      saved = null;
+    }
     const moved = before !== `${run.phase}:${run.path.length}`;
     if (moved) {
       state.lastRound = [];
@@ -183,21 +289,30 @@ export function startApp(root: HTMLElement): void {
     else window.scrollTo(0, 0);
   }
 
-  /** Do something to the run. A refusal is shown as a message. */
-  function act(fn: (run: Run) => OpResult<Run>): void {
+  /** Do something to the run. A refusal is shown as a message. A round that was played is shown piece by piece first. */
+  function dispatch(action: Action): void {
     if (!state.run || state.playing) return;
-    const result = fn(state.run);
-    if (!result.ok) {
-      state.message = result.reason;
+    if (session) {
+      state.message = null;
+      session.act(action);
+      return;
+    }
+    const done = applyAction(state.run, content, action);
+    if (!done.ok) {
+      state.message = done.reason;
       render();
       return;
     }
     state.message = null;
-    setRun(result.value);
+    if (done.value.events.length > 0) void playBack(state.run, done.value.run, done.value.events);
+    else setRun(done.value.run);
   }
 
   /** A run number in the address (?run=1234) is used for the first run, so a map can be shared. */
   let askedRun = Number(new URLSearchParams(window.location.search).get('run'));
+  /** For testing a bigger party on one screen: ?seats=3 in the address. Players are otherwise one to a device. */
+  const askedSeats = Number(new URLSearchParams(window.location.search).get('seats'));
+  if (Number.isInteger(askedSeats) && askedSeats >= 1 && askedSeats <= 4) state.players = askedSeats;
 
   function startRun(): void {
     const asked = Number.isInteger(askedRun) && askedRun > 0;
@@ -225,59 +340,9 @@ export function startApp(root: HTMLElement): void {
 
   // ---- actions -----------------------------------------------------------
 
-  /** A deal number in the address (?deal=1234) is used for the first deal, so a deal can be shared. */
-  /** One fight with a full deal against any enemy. Off the menu; ?practice or ?deal=N in the address brings it back, for testing. */
-  const practiceShown = new URLSearchParams(window.location.search).has('practice') || new URLSearchParams(window.location.search).has('deal');
-  let askedFor = Number(new URLSearchParams(window.location.search).get('deal'));
-
-  function deal(seed = newSeed()): void {
-    if (Number.isInteger(askedFor) && askedFor > 0) seed = askedFor;
-    askedFor = 0;
-    state.seed = seed;
-    const dealt = dealAll(pieceList, baseRules, state.players, seed);
-    defs = { ...writtenDefs, ...dealt.generated };
-    state.board = makeBoard(baseRules, dealt.hands);
-    state.fight = null;
-    state.screen = 'arrange';
-    state.selected = null;
-    state.lastRound = [];
-    state.message = null;
-    saveSetup();
-    render();
-  }
-
   /** Apply a change to the board: free while arranging, one adjustment in a fight. */
   function change(op: Adjustment): void {
-    if (state.playing) return;
-    if (state.run) {
-      const run = state.run;
-      const done = state.screen === 'fight' ? fightAdjust(run, content, op) : arrange(run, content, op);
-      if (!done.ok) {
-        state.message = done.reason;
-        render();
-        return;
-      }
-      state.message = null;
-      setRun(done.value);
-      return;
-    }
-    let result: OpResult<Board | Fight>;
-    if (state.screen === 'fight') result = adjust(state.fight!, defs, op);
-    else if (op.kind === 'place') result = placePiece(state.board!, defs, op.uid, op.x, op.y, op.rot);
-    else result = benchPiece(state.board!, defs, op.uid);
-    if (!result.ok) {
-      state.message = result.reason;
-      render();
-      return;
-    }
-    if (state.screen === 'fight') {
-      state.fight = result.value as Fight;
-    } else {
-      state.board = result.value as Board;
-    }
-    state.message = null;
-    state.selected = null;
-    render();
+    dispatch({ kind: state.screen === 'fight' ? 'adjust' : 'arrange', op });
   }
 
   // ---- dragging a piece ---------------------------------------------------
@@ -314,7 +379,7 @@ export function startApp(root: HTMLElement): void {
 
   function mayDrag(uid: string): boolean {
     const piece = board().pieces[uid];
-    if (!piece || state.playing || lockedNow().includes(uid)) return false;
+    if (!piece || state.playing || lockedNow().includes(uid) || !mine(piece.owner)) return false;
     if (arranging()) return true;
     return state.screen === 'fight' && state.fight!.result === 'ongoing' && canAct(piece.owner);
   }
@@ -548,8 +613,9 @@ export function startApp(root: HTMLElement): void {
   }
 
   function tipContent(el: Element): HTMLElement | null {
-    const b = state.board;
     const uid = el.getAttribute('data-uid');
+    if (uid && el.closest('.foe-board')) return foeTip(uid);
+    const b = state.board;
     const piece = uid && b ? b.pieces[uid] : undefined;
     const def = piece ? defs[piece.def] : defs[el.getAttribute('data-def') ?? ''];
     if (!def) return null;
@@ -561,10 +627,42 @@ export function startApp(root: HTMLElement): void {
     return h(
       'div',
       { class: 'tooltip', role: 'tooltip' },
-      h('div', { class: 'detail-head' }, h('h3', {}, def.rare ? `★ ${def.name}` : def.name), h('span', { class: 'fine' }, piece ? `Player ${piece.owner + 1} · ${size}` : size)),
+      h('div', { class: 'detail-head' }, h('h3', {}, def.rare ? `★ ${def.name}` : def.name), h('span', { class: 'fine' }, piece ? `${nameOf(piece.owner)} · ${size}` : size)),
       connChips(def),
-      h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), facts),
+      h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), ownNote(def), facts),
     );
+  }
+
+  /** A line for a piece that only one enemy has. */
+  function ownNote(def: Defs[string]): HTMLElement | null {
+    const from = def.enemy ? content.enemies.find((e) => e.id === def.enemy) : undefined;
+    return from ? h('li', {}, `Only ${from.name} has this piece. Beat it for a chance to win one.`) : null;
+  }
+
+  /** The enemy's board on screen, with its spark's steps, kept for the tooltip and for playback. */
+  let shownFoe: { board: Board; steps: ChainStep[]; percent: number } | null = null;
+
+  /** What one of the enemy's pieces does, and when it fires on the enemy's board. */
+  function foeFacts(uid: string): { name: string; body: HTMLElement } | null {
+    const foe = shownFoe;
+    const piece = foe?.board.pieces[uid];
+    const def = piece ? defs[piece.def] : undefined;
+    if (!foe || !def) return null;
+    const nth = (i: number) => `${i + 1}${i > 2 && i < 20 ? 'th' : ['st', 'nd', 'rd'][i % 10] ?? 'th'}`;
+    const firings = foe.steps
+      .map((step, i) => ({ step, i }))
+      .filter((x) => x.step.uid === uid)
+      .map(({ step, i }) => h('li', {}, `On its board it fires ${nth(i)}${step.charge > 0 ? `, at Charge ${step.charge}` : ''}: ${step.results.map((r) => resultText(r)).join(', ')}.`));
+    return {
+      name: def.rare ? `★ ${def.name}` : def.name,
+      body: h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), ownNote(def), firings),
+    };
+  }
+
+  function foeTip(uid: string): HTMLElement | null {
+    const facts = foeFacts(uid);
+    if (!facts) return null;
+    return h('div', { class: 'tooltip', role: 'tooltip' }, h('div', { class: 'detail-head' }, h('h3', {}, facts.name), h('span', { class: 'fine' }, `${enemy().name}'s piece`)), facts.body);
   }
 
   /** Beside the pointer, and turned back inside the window where it would run off the edge. */
@@ -633,20 +731,16 @@ export function startApp(root: HTMLElement): void {
   }
 
   function beginFight(): void {
-    if (state.run) {
-      act((run) => beginRunFight(run, content));
-      return;
-    }
-    state.fight = startFight(state.board!, enemy(), rules(), { fixed: state.mode === 'fixed' });
-    state.screen = 'fight';
-    state.selected = null;
-    state.lastRound = [];
-    state.message = null;
-    window.scrollTo(0, 0);
-    render();
+    dispatch({ kind: 'beginFight' });
   }
 
   function toSetup(): void {
+    if (session) {
+      session.leave();
+      session = null;
+      votes = {};
+      queued.length = 0;
+    }
     state.screen = 'setup';
     state.run = null;
     defs = writtenDefs;
@@ -654,13 +748,16 @@ export function startApp(root: HTMLElement): void {
     state.board = null;
     state.fight = null;
     state.selected = null;
+    state.foeSelected = null;
     state.message = null;
     render();
   }
 
   // ---- playback ----------------------------------------------------------
 
+  /** What one effect came to, in a few words. Lines on a board are counted from 1, as the board numbers them. */
   function resultText(r: EffectResult): string {
+    const lines = (word: string) => `${word}${(r.at ?? []).length > 1 ? 's' : ''} ${list((r.at ?? []).map((n) => n + 1))}`;
     switch (r.kind) {
       case 'damage':
         return r.hits > 1 ? `hits ${r.hits} times for ${r.value}` : `hits for ${r.value}`;
@@ -669,26 +766,26 @@ export function startApp(root: HTMLElement): void {
       case 'heal':
         return `heals ${r.value}`;
       case 'weaken':
-        return `weakens the attack by ${r.value}`;
+        return `the other side's hits do ${r.value}% less`;
       case 'charge':
         return `+${r.value} extra Charge`;
+      case 'thorns':
+        return `raises thorns of ${r.value}`;
+      case 'jam':
+        return `jams ${lines(r.line === 'rows' ? 'row' : 'column')} on the other board`;
+      case 'cut':
+        return `cuts the other board after ${lines(r.line === 'rows' ? 'row' : 'column')}`;
     }
   }
 
-  function describe(ev: FightEvent, b: Board): string {
+  function describe(ev: FightEvent, f: Fight): string {
     if (ev.type === 'piece') {
-      const name = defOf(b, defs, ev.step.uid).name;
+      const ours = ev.side === 'party';
+      const name = `${ours ? '' : `${enemy().name}'s `}${defOf(ours ? f.board : f.foe, defs, ev.step.uid).name}`;
       if (!ev.step.fired) return `${name} is jammed and does not fire.`;
       const charge = ev.step.charge > 0 ? ` (Charge ${ev.step.charge})` : '';
-      const thorns = ev.thornsTaken > 0 ? ` Thorns cost you ${ev.thornsTaken}.` : '';
+      const thorns = ev.thornsTaken > 0 ? ` Thorns cost ${ours ? 'you' : 'it'} ${ev.thornsTaken}.` : '';
       return `${name}${charge}: ${ev.step.results.map(resultText).join(', ')}.${thorns}`;
-    }
-    if (ev.type === 'enemy') {
-      const e = enemy().name;
-      const guard = ev.intent.guard > 0 ? ` It guards for ${ev.intent.guard}.` : '';
-      if (ev.intent.attack === 0) return `${e} does not attack.${guard}`;
-      if (ev.attack === 0) return `${e}'s attack is weakened to nothing.${guard}`;
-      return `${e} attacks for ${ev.attack}: ${ev.blocked} blocked, you take ${ev.damage}.${guard}`;
     }
     return ev.result === 'won' ? 'The enemy is defeated.' : 'The party is defeated.';
   }
@@ -715,56 +812,66 @@ export function startApp(root: HTMLElement): void {
     setTimeout(() => el.remove(), 900);
   }
 
-  function show(ev: FightEvent, before: { enemy: number; party: number }, f: Fight): void {
+  /** Draws a board again with new jams and cuts on it, during playback. Set when the board is drawn. */
+  const redraw: { party: ((marks: Marks) => void) | null; foe: ((marks: Marks) => void) | null } = { party: null, foe: null };
+
+  function show(ev: FightEvent, before: { enemy: number; party: number; partyMarks: string; foeMarks: string }, f: Fight): void {
     const ticker = root.querySelector<HTMLElement>('#ticker');
-    if (ticker) ticker.textContent = describe(ev, f.board);
-    root.querySelectorAll('.pc.firing').forEach((el) => el.classList.remove('firing'));
-    if (ev.type === 'piece') {
-      root.querySelector(`.board-svg [data-uid="${ev.step.uid}"]`)?.classList.add(ev.step.fired ? 'firing' : 'fizzled');
-      setBar('enemy-health', ev.enemyHealth, f.enemy.maxHealth);
-      setChip('enemy-block', ev.enemyBlock);
-      setBar('party-health', ev.partyHealth, f.party.maxHealth);
-      setChip('party-block', ev.partyBlock);
-      if (ev.dealt > 0) float('enemy-health', `-${before.enemy - ev.enemyHealth}`, 'hurt');
-      if (ev.partyHealth < before.party) float('party-health', `-${before.party - ev.partyHealth}`, 'hurt');
-      if (ev.partyHealth > before.party) float('party-health', `+${ev.partyHealth - before.party}`, 'mend');
-    } else if (ev.type === 'enemy') {
-      root.querySelector('.enemy')?.classList.add('acting');
-      setBar('party-health', ev.partyHealth, f.party.maxHealth);
-      setChip('party-block', 0);
-      setChip('enemy-block', ev.enemyBlock);
-      if (ev.damage > 0) float('party-health', `-${ev.damage}`, 'hurt');
+    if (ticker) {
+      ticker.textContent = describe(ev, f);
+      ticker.className = `ticker${ev.type === 'piece' ? ` ${ev.side}` : ''}`;
     }
+    root.querySelectorAll('.pc.firing').forEach((el) => el.classList.remove('firing'));
+    if (ev.type !== 'piece') return;
+    // A jam or a cut shows on the board it lands on from the moment its piece fires.
+    if (JSON.stringify(ev.partyMarks) !== before.partyMarks) redraw.party?.(ev.partyMarks);
+    if (JSON.stringify(ev.foeMarks) !== before.foeMarks) redraw.foe?.(ev.foeMarks);
+    const where = ev.side === 'party' ? '.board-panel' : '.foe-board';
+    root.querySelector(`${where} [data-uid="${ev.step.uid}"]`)?.classList.add(ev.step.fired ? 'firing' : 'fizzled');
+    setBar('enemy-health', ev.enemyHealth, f.enemy.maxHealth);
+    setChip('enemy-block', ev.enemyBlock);
+    setBar('party-health', ev.partyHealth, f.party.maxHealth);
+    setChip('party-block', ev.partyBlock);
+    if (ev.enemyHealth < before.enemy) float('enemy-health', `-${before.enemy - ev.enemyHealth}`, 'hurt');
+    if (ev.enemyHealth > before.enemy) float('enemy-health', `+${ev.enemyHealth - before.enemy}`, 'mend');
+    if (ev.partyHealth < before.party) float('party-health', `-${before.party - ev.partyHealth}`, 'hurt');
+    if (ev.partyHealth > before.party) float('party-health', `+${ev.partyHealth - before.party}`, 'mend');
   }
 
-  async function play(): Promise<void> {
+  function play(): void {
     if (state.playing || !state.fight || state.fight.result !== 'ongoing') return;
-    const fight = state.fight;
-    const after = state.run ? fightRound(state.run, content) : null;
-    const { fight: next, events } = after ? { fight: after.run.fight!, events: after.events } : playRound(fight, defs, enemy(), rules());
+    dispatch({ kind: 'round' });
+  }
+
+  /** Show a round that has been played, a piece at a time on both boards, then move on to the run as it now stands. */
+  async function playBack(from: Run, to: Run, events: FightEvent[]): Promise<void> {
+    const fight = from.fight!;
     state.playing = true;
     state.skip = false;
     state.selected = null;
+    state.foeSelected = null;
     state.message = null;
     render();
-    root.querySelector('.board-panel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    root.querySelector('.enemy')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 
-    const before = { enemy: fight.enemy.health, party: fight.party.health };
+    const before = { enemy: fight.enemy.health, party: fight.party.health, partyMarks: JSON.stringify(NO_MARKS), foeMarks: JSON.stringify(NO_MARKS) };
     for (const ev of events) {
       if (state.skip) break;
       show(ev, before, fight);
       if (ev.type === 'piece') {
         before.enemy = ev.enemyHealth;
         before.party = ev.partyHealth;
+        before.partyMarks = JSON.stringify(ev.partyMarks);
+        before.foeMarks = JSON.stringify(ev.foeMarks);
       }
-      await sleep((ev.type === 'piece' ? 520 : 1100) / state.speed);
+      await sleep((ev.type === 'piece' ? 480 : 1100) / state.speed);
     }
 
-    state.lastRound = events.map((ev) => describe(ev, fight.board));
-    state.fight = next;
+    state.lastRound = events.map((ev) => describe(ev, fight));
     state.playing = false;
-    if (after) setRun(after.run);
-    else render();
+    setRun(to);
+    const next = queued.shift();
+    if (next) receive(next.run, next.events);
   }
 
   // ---- views -------------------------------------------------------------
@@ -783,33 +890,63 @@ export function startApp(root: HTMLElement): void {
   const chip = (id: string, value: number, label: string) =>
     h('span', { class: `chip block-chip${value === 0 ? ' zero' : ''}`, id, title: label }, icon('block'), h('span', { class: 'n' }, String(value)));
 
-  function enemyView(f: Fight, intent: ResolvedIntent, b: Board): HTMLElement {
+  /** The enemy: its health, and its board, which the players read to see what is coming. */
+  function enemyView(f: Fight, steps: ChainStep[]): HTMLElement {
     const e = enemy();
-    const heading = state.screen === 'fight' ? `Round ${f.round}: ${intent.name}` : `Opening move: ${intent.name}`;
-    const all = e.intents.map((_, i) => {
-      const it = intentFor({ ...e, ramp: 0 }, i + 1, b);
-      return h('li', {}, h('strong', {}, it.name), ' ', intentLines(it).map((l) => l.text).join(' '));
+    const foe = f.foe;
+    const inFight = state.screen === 'fight';
+    const changed = f.foeChanged.filter((uid) => foe.pieces[uid]).map((uid) => defOf(foe, defs, uid).name);
+    const note =
+      changed.length > 0
+        ? `New or moved since last round, ringed in white: ${list2(changed)}.`
+        : inFight
+          ? 'It adds or moves a piece before every round.'
+          : 'This is its board for the first round. It adds or moves a piece before every round after that.';
+    const draw = (marks: Marks) =>
+      boardSvg(foe, defs, { marks, steps, links: linksOf(foe, defs), selected: state.foeSelected, legal: [], chargeBonus: (c) => chargeBonus(c, rules()), foe: true, fresh: f.foeChanged });
+    const wrap = h('div', {
+      class: 'board-wrap foe-board',
+      style: `--ratio:${((foe.width * CELL + MARGIN.left + MARGIN.right) / (foe.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3)}`,
+      html: draw(NO_MARKS),
+      // A finger has no hover: tapping one of its pieces shows what the piece does.
+      onclick: (ev: Event) => {
+        if (state.playing) return;
+        const uid = (ev.target as Element).closest('.pc')?.getAttribute('data-uid') ?? null;
+        state.foeSelected = uid === state.foeSelected ? null : uid;
+        render();
+      },
     });
+    redraw.foe = (marks) => {
+      wrap.innerHTML = draw(marks);
+    };
+    const picked = state.foeSelected ? foeFacts(state.foeSelected) : null;
     return h(
       'section',
       { class: 'enemy panel' },
-      h('div', { class: 'who' }, h('h2', {}, e.name), chip('enemy-block', f.enemy.block, 'Enemy block')),
+      h('div', { class: 'who' }, h('h2', {}, e.name), chip('enemy-block', 0, 'Enemy block')),
       barView('enemy-health', f.enemy.health, f.enemy.maxHealth, 'enemy-bar'),
-      h(
-        'div',
-        { class: 'intent' },
-        h('div', { class: 'intent-name' }, heading),
-        h('ul', {}, intentLines(intent).map((l) => h('li', { class: `il il-${l.icon}` }, icon(l.icon), h('span', {}, l.text)))),
-      ),
+      h('div', { class: 'intent' }, h('div', { class: 'intent-name' }, inFight ? `Round ${f.round}: its board` : 'Its board'), h('p', { class: 'fine' }, note)),
+      wrap,
+      picked ? h('div', { class: 'foe-detail' }, h('h3', {}, picked.name), picked.body) : null,
       h(
         'details',
         { class: 'moves-list' },
-        h('summary', {}, 'All of its moves, in order'),
-        h('ol', {}, all),
-        h('p', { class: 'fine' }, `It repeats the list. Each time round, its attacks grow by ${e.ramp * b.benches.length}.`),
+        h('summary', {}, 'How its board works'),
+        h(
+          'ul',
+          {},
+          h('li', {}, 'A spark runs through its board as one runs through yours. Each beat, your next piece fires, then its next piece.'),
+          h('li', {}, 'Its pieces do to you what yours do to it: damage comes your way, and block and healing are its own.'),
+          h('li', {}, `Here its pieces are ${f.foePercent}% as strong as they would be on your board. The numbers on its board already allow for that.`),
+          e.unique.map((p) => h('li', {}, h('strong', {}, p.name), ', which only it has: ', p.effects.map((x) => effectText(x)).join('. '), '.')),
+          h('li', {}, 'Win the fight and each player may take one of the pieces it builds from.'),
+        ),
       ),
     );
   }
+
+  /** "a", "a and b", "a, b and c" */
+  const list2 = (words: string[]): string => (words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 
   /** The party's health and block. Nothing here says what the round will do: the owner wants players to work that out. */
   function partyView(f: Fight): HTMLElement {
@@ -822,17 +959,19 @@ export function startApp(root: HTMLElement): void {
   }
 
   function canAct(owner: number): boolean {
-    return state.screen !== 'fight' || state.fight!.movesLeft[owner] > 0;
+    return mine(owner) && (state.screen !== 'fight' || state.fight!.movesLeft[owner] > 0);
   }
 
-  function boardView(b: Board, intent: ResolvedIntent, steps: ChainStep[]): HTMLElement {
+  function boardView(b: Board, steps: ChainStep[]): HTMLElement {
     const sel = state.selected;
     const locked = lockedNow();
+    const draw = (marks: Marks) =>
+      boardSvg(b, defs, { marks, steps, links: linksOf(b, defs), selected: sel, legal: [], chargeBonus: (c) => chargeBonus(c, rules()), locked });
     const wrap = h('div', {
       class: 'board-wrap',
       // The board's shape, so that a wide screen can size it to fit the height of the window.
       style: `--ratio:${((b.width * CELL + MARGIN.left + MARGIN.right) / (b.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3)}`,
-      html: boardSvg(b, defs, { intent, steps, links: linksOf(b, defs), selected: sel, legal: [], chargeBonus: (c) => chargeBonus(c, rules()), locked }),
+      html: draw(NO_MARKS),
       onpointerdown: (e: Event) => {
         const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
         if (uid) watchForDrag(e as PointerEvent, uid);
@@ -856,6 +995,9 @@ export function startApp(root: HTMLElement): void {
         tapCell(x, y);
       },
     });
+    redraw.party = (marks) => {
+      wrap.innerHTML = draw(marks);
+    };
     const onBoardCount = b.placed.length;
     const reached = new Set(steps.map((s) => s.uid)).size;
     const loops = steps.length - reached;
@@ -870,7 +1012,7 @@ export function startApp(root: HTMLElement): void {
     return h(
       'section',
       { class: 'board-panel panel' },
-      h('div', { class: 'chain-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, state.run ? `Run ${state.run.seed}` : `Deal ${state.seed}`)),
+      h('div', { class: 'chain-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Run ${state.run!.seed}`)),
       h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
       locked.length > 0 ? h('p', { class: 'fine status' }, 'A piece with a pin cannot be moved. You can still put spare pieces down.') : null,
       wrap,
@@ -892,7 +1034,7 @@ export function startApp(root: HTMLElement): void {
           h(
             'div',
             { class: 'bench-head' },
-            h('span', {}, `Player ${owner + 1}'s spare pieces`),
+            h('span', {}, session && mine(owner) ? 'Your spare pieces' : `${nameOf(owner)}'s spare pieces`),
             left !== null ? h('span', { class: `moves${left === 0 ? ' none' : ''}` }, `${left} adjustment${left === 1 ? '' : 's'} left`) : null,
           ),
           h(
@@ -943,14 +1085,12 @@ export function startApp(root: HTMLElement): void {
     if (tabs === 0) notes.push(h('li', {}, 'No tabs: this branch of the spark ends here.'));
     if (tabs > 1) notes.push(h('li', {}, 'Several tabs: the spark splits and carries on out of each one.'));
     if (def.anchor) notes.push(h('li', {}, 'Anchored: a jam does not stop it.'));
-    if (step && !step.fired) notes.push(h('li', { class: 'bad' }, 'Jammed this round: it will not fire, and the spark leaves it with no Charge.'));
-    else if (step) {
+    if (step) {
       for (const { s, i } of firings) {
         notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${chargeBonus(s.charge, rules())}%` : ''}.`));
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
-    if (step?.broke === 'cut') notes.push(h('li', { class: 'bad' }, 'The link into it crosses a cut, so Charge was reset.'));
     return notes;
   }
 
@@ -967,11 +1107,13 @@ export function startApp(root: HTMLElement): void {
     const notes = pieceFacts(b, steps, uid);
 
     const hint = pinned
-      ? state.run && !inFight
+      ? !inFight
         ? 'Fixed: it has been through a fight on the board, so it stays where it is. A shop can free it.'
         : 'Fixed: it was on the board when the round began, so it stays where it is.'
       : !able
-      ? `Player ${owner + 1} has no adjustments left this round.`
+      ? !mine(owner)
+        ? `This is ${nameOf(owner)}'s piece.`
+        : `${session ? 'You have' : `Player ${owner + 1} has`} no adjustments left this round.`
       : `Drag it to where it should go, or tap a cell. The white dot on the piece lands on that cell.${inFight ? ' Moving or turning it costs 1 adjustment.' : ''}`;
 
     return h(
@@ -984,7 +1126,7 @@ export function startApp(root: HTMLElement): void {
         h(
           'div',
           { class: 'detail-text' },
-          h('div', { class: 'detail-head' }, h('h3', {}, def.name), h('span', { class: 'fine' }, `Player ${owner + 1} · ${def.cells.length} cell${def.cells.length > 1 ? 's' : ''}${def.rare ? ' · rare' : ''}`)),
+          h('div', { class: 'detail-head' }, h('h3', {}, def.name), h('span', { class: 'fine' }, `${nameOf(owner)} · ${def.cells.length} cell${def.cells.length > 1 ? 's' : ''}${def.rare ? ' · rare' : ''}`)),
           h(
             'p',
             { class: 'conns' },
@@ -997,7 +1139,7 @@ export function startApp(root: HTMLElement): void {
               ),
             ),
           ),
-          h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), notes),
+          h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), ownNote(def), notes),
         ),
       ),
       h('p', { class: 'fine hint' }, hint),
@@ -1025,26 +1167,7 @@ export function startApp(root: HTMLElement): void {
 
   function resultView(f: Fight): HTMLElement {
     const won = f.result === 'won';
-    if (state.run) {
-      const boss = state.run.encounter?.tier === 'boss';
-      return h(
-        'section',
-        { class: `result panel ${won ? 'won' : 'lost'}` },
-        h('h2', {}, won ? 'Victory' : 'Defeat'),
-        h(
-          'p',
-          {},
-          won
-            ? `${enemy().name} fell in round ${f.round} with the party on ${f.party.health} of ${f.party.maxHealth} health.`
-            : `The party fell in round ${f.round}. ${enemy().name} had ${f.enemy.health} of ${f.enemy.maxHealth} health left.`,
-        ),
-        h(
-          'div',
-          { class: 'row' },
-          h('button', { type: 'button', class: 'primary', onclick: () => act((run) => finishFight(run, content)) }, won ? (boss ? 'Finish the run' : 'Take the winnings') : 'See how the run went'),
-        ),
-      );
-    }
+    const boss = state.run!.encounter?.tier === 'boss';
     return h(
       'section',
       { class: `result panel ${won ? 'won' : 'lost'}` },
@@ -1059,23 +1182,7 @@ export function startApp(root: HTMLElement): void {
       h(
         'div',
         { class: 'row' },
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'primary',
-            onclick: () => {
-              state.board = f.board;
-              state.fight = null;
-              state.screen = 'arrange';
-              state.lastRound = [];
-              render();
-            },
-          },
-          'Same pieces again',
-        ),
-        h('button', { type: 'button', onclick: () => deal() }, 'New deal'),
-        h('button', { type: 'button', onclick: toSetup }, 'Change enemy'),
+        h('button', { type: 'button', class: 'primary', onclick: () => dispatch({ kind: 'finishFight' }) }, won ? (boss ? 'Finish the run' : 'Take the winnings') : 'See how the run went'),
       ),
     );
   }
@@ -1083,13 +1190,17 @@ export function startApp(root: HTMLElement): void {
   function playScreen(): HTMLElement[] {
     const b = board();
     const inFight = state.screen === 'fight';
-    const run = state.run;
-    const f = inFight ? state.fight! : startFight(b, enemy(), rules(), run ? { party: { health: run.health, maxHealth: run.maxHealth } } : {});
+    const run = state.run!;
+    // Before the fight starts, show the fight as it would begin: the enemy's opening board and its health.
+    const opening = inFight ? null : applyAction(run, content, { kind: 'beginFight' });
+    const f = inFight ? state.fight! : opening && opening.ok ? opening.value.run.fight! : null;
+    if (!f) return [h('section', { class: 'panel' }, h('p', {}, 'There is no fight here.'), h('button', { type: 'button', onclick: toSetup }, 'Home'))];
     const over = f.result !== 'ongoing';
-    const intent = intentFor(enemy(), f.round, b);
-    const shown: ResolvedIntent = over ? { ...intent, jammed: [], jamColumns: [], jamRows: [], cuts: [] } : intent;
-    const steps = resolveChain(b, defs, rules(), shown);
+    // Nothing is jammed or cut until a piece does it in the round, so the board is drawn clear.
+    const steps = resolveChain(b, defs, rules());
+    const foeSteps = resolveChain(f.foe, defs, rules(), NO_MARKS, f.foePercent);
     shownSteps = steps;
+    shownFoe = { board: f.foe, steps: foeSteps, percent: f.foePercent };
 
     const actions = state.playing
       ? [h('button', { type: 'button', onclick: () => (state.skip = true) }, 'Skip')]
@@ -1110,32 +1221,27 @@ export function startApp(root: HTMLElement): void {
                 },
                 `Speed ${state.speed}×`,
               ),
-              h('button', { type: 'button', class: 'primary', onclick: () => void play() }, 'Play round'),
+              h('button', { type: 'button', class: `primary${asked({ kind: 'round' }) ? ' asked' : ''}`, onclick: play }, 'Play round'),
             ]
-        : run
-          ? [
-              h('button', { type: 'button', onclick: toSetup }, 'Leave for now'),
-              h('button', { type: 'button', class: 'primary', disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
-            ]
-          : [
-              h('button', { type: 'button', onclick: toSetup }, 'Back'),
-              h('button', { type: 'button', onclick: () => deal() }, 'New deal'),
-              h('button', { type: 'button', class: 'primary', disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
-            ];
+        : [
+            h('button', { type: 'button', onclick: toSetup }, session ? 'Leave the game' : 'Leave for now'),
+            h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
+          ];
 
     return [
       h(
         'header',
         { class: 'top' },
         h('h1', {}, inFight ? 'Fight' : 'Arrange the board'),
-        run ? h('span', { class: 'fine' }, KIND_NAME[run.encounter?.tier === 'boss' ? 'boss' : run.encounter?.tier === 'elite' ? 'elite' : 'fight']) : null,
+        h('span', { class: 'fine' }, KIND_NAME[run.encounter?.tier === 'boss' ? 'boss' : run.encounter?.tier === 'elite' ? 'elite' : 'fight']),
       ),
-      run ? statusStrip(run, false) : null,
+      seatStrip(),
+      statusStrip(run, false),
       inFight && over ? resultView(f) : null,
-      enemyView(f, intent, b),
+      enemyView(f, foeSteps),
       over ? null : partyView(f),
-      h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The spark runs…' : ''),
-      boardView(b, shown, steps),
+      h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The sparks run…' : ''),
+      boardView(b, steps),
       benchesView(b),
       state.lastRound.length > 0 && !state.playing
         ? h('details', { class: 'last-round panel' }, h('summary', {}, 'What happened last round'), h('ol', {}, state.lastRound.map((l) => h('li', {}, l))))
@@ -1144,48 +1250,92 @@ export function startApp(root: HTMLElement): void {
         'div',
         { class: 'dock' },
         state.message ? h('div', { class: 'message', role: 'status' }, state.message) : null,
+        state.playing ? null : waitingLine(),
         state.playing ? null : detailView(b, steps),
         actions.length > 0 ? h('div', { class: 'actions' }, actions) : null,
       ),
     ].filter((x): x is HTMLElement => x !== null);
   }
 
-  function choice<T extends string | number>(label: string, options: { value: T; text: string }[], current: T, set: (v: T) => void): HTMLElement {
+  const MODES: { value: Mode; name: string; about: string }[] = [
+    { value: 'free', name: 'Pieces can move', about: 'Rearrange the board before every fight, and spend adjustments in a fight to move, turn or take off pieces.' },
+    { value: 'fixed', name: 'Pieces stay put', about: 'Once a fight begins with a piece on the board, it stays where it is. You can only add spare pieces. Enemies are weaker to make up for it.' },
+  ];
+
+  function modePick(current: Mode, set: ((mode: Mode) => void) | null): HTMLElement {
     return h(
       'div',
-      { class: 'choice' },
-      h('span', { class: 'choice-label' }, label),
-      h(
-        'div',
-        { class: 'segmented', role: 'group', 'aria-label': label },
-        options.map((o) =>
-          h(
-            'button',
-            {
-              type: 'button',
-              class: o.value === current ? 'on' : '',
-              'aria-pressed': String(o.value === current),
-              onclick: () => {
-                set(o.value);
-                saveSetup();
-                render();
-              },
-            },
-            o.text,
-          ),
+      { class: 'enemy-pick' },
+      MODES.map((m) =>
+        h(
+          'button',
+          { type: 'button', class: m.value === current ? 'on' : '', 'aria-pressed': String(m.value === current), disabled: set === null && m.value !== current, onclick: () => set?.(m.value) },
+          h('strong', {}, m.name),
+          h('span', {}, m.about),
         ),
       ),
     );
   }
 
-  function setupScreen(): HTMLElement[] {
-    const numbers = [1, 2, 3, 4].map((n) => ({ value: n, text: String(n) }));
-    const modes: { value: Mode; name: string; about: string }[] = [
-      { value: 'free', name: 'Pieces can move', about: 'Rearrange the board before every fight, and spend adjustments in a fight to move, turn or take off pieces.' },
-      { value: 'fixed', name: 'Pieces stay put', about: 'Once a fight begins with a piece on the board, it stays where it is. You can only add spare pieces. Enemies are weaker to make up for it.' },
+  /** A line on every screen of a game played together: which game this is, and which player you are. */
+  function seatStrip(): HTMLElement | null {
+    if (!session) return null;
+    const lobby = session.lobby();
+    const away = lobby.seats.filter((s) => !s.here).map((s) => s.name);
+    return h(
+      'div',
+      { class: 'seat-strip' },
+      h('span', { class: 'swatch', style: `background:${OWNER_COLOR[session.seat()]}` }),
+      h('span', {}, `Game ${lobby.code}. You are ${nameOf(session.seat())}.`),
+      away.length > 0 ? h('span', { class: 'away' }, `Not connected: ${list2(away)}.`) : null,
+    );
+  }
+
+  function lobbyScreen(): HTMLElement[] {
+    const lobby = session!.lobby();
+    const host = session!.role === 'host';
+    return [
+      h('header', { class: 'top' }, h('h1', {}, 'Play together'), h('span', { class: 'fine' }, host ? 'You are the host' : 'Waiting for the host')),
+      h(
+        'section',
+        { class: 'panel invite' },
+        h('h2', {}, 'Invite code'),
+        h('div', { class: 'code', 'aria-label': `Invite code ${lobby.code.split('').join(' ')}` }, lobby.code),
+        h('p', { class: 'fine' }, host ? `Give this code to the other players. They choose Play together on their own device and type it in. Up to ${content.run.starters.length} can play. Keep this page open: the game runs on your device.` : 'You are in. The host starts the run when everyone has joined.'),
+      ),
+      h(
+        'section',
+        { class: 'panel' },
+        h('h2', {}, `Players (${lobby.seats.length} of ${content.run.starters.length})`),
+        h(
+          'ul',
+          { class: 'seats' },
+          lobby.seats.map((s, i) =>
+            h('li', {}, h('span', { class: 'swatch', style: `background:${OWNER_COLOR[i]}` }), h('strong', {}, s.name), h('span', { class: 'fine' }, [i === 0 ? 'host' : '', i === session!.seat() ? 'you' : ''].filter(Boolean).join(', '))),
+          ),
+        ),
+      ),
+      h('section', { class: 'panel' }, h('h2', {}, 'Game'), modePick(lobby.mode, host ? (mode) => session!.setMode(mode) : null), host ? null : h('p', { class: 'fine' }, 'The host chooses.')),
+      h(
+        'div',
+        { class: 'dock' },
+        state.message ? h('div', { class: 'message', role: 'status' }, state.message) : null,
+        h(
+          'div',
+          { class: 'actions' },
+          h('button', { type: 'button', onclick: toSetup }, host ? 'Close the game' : 'Leave'),
+          host ? h('button', { type: 'button', class: 'primary', onclick: () => session!.start() }, lobby.seats.length > 1 ? `Start the run with ${lobby.seats.length} players` : 'Start the run alone') : null,
+        ),
+      ),
     ];
+  }
+
+  function setupScreen(): HTMLElement[] {
+    const hosted = savedHost();
+    const code = tidyCode(state.code);
     return [
       h('header', { class: 'top' }, h('h1', {}, 'Chain game'), h('span', { class: 'fine' }, 'Prototype')),
+      state.message ? h('div', { class: 'message', role: 'status' }, state.message) : null,
       saved
         ? h(
             'section',
@@ -1194,81 +1344,97 @@ export function startApp(root: HTMLElement): void {
             h(
               'p',
               { class: 'fine' },
-              `${saved.players} player${saved.players > 1 ? 's' : ''}, ${saved.mode === 'fixed' ? 'pieces stay put' : 'pieces can move'}. ${floorOf(saved) === 0 ? 'Not yet set out' : `Floor ${floorOf(saved)} of ${saved.map.floors.length}`}, ${saved.health} of ${saved.maxHealth} health, ${saved.coins} coins.`,
+              `${saved.players > 1 ? `${saved.players} players, ` : ''}${saved.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move'}. ${floorOf(saved) === 0 ? 'Not yet set out' : `Floor ${floorOf(saved)} of ${saved.map.floors.length}`}, ${saved.health} of ${saved.maxHealth} health, ${saved.coins} coins.`,
             ),
             h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: resumeRun }, 'Carry on')),
           )
         : null,
       h(
         'section',
-        { class: 'panel' },
-        h('h2', {}, 'Game'),
-        h(
-          'div',
-          { class: 'enemy-pick' },
-          modes.map((m) =>
-            h(
-              'button',
-              {
-                type: 'button',
-                class: m.value === state.mode ? 'on' : '',
-                'aria-pressed': String(m.value === state.mode),
-                onclick: () => {
-                  state.mode = m.value;
-                  saveSetup();
-                  render();
-                },
-              },
-              h('strong', {}, m.name),
-              h('span', {}, m.about),
-            ),
-          ),
-        ),
-        choice('Players (all played on this screen)', numbers, state.players, (v) => (state.players = v)),
-      ),
-      h(
-        'section',
-        { class: 'panel' },
-        h('h2', {}, 'A run'),
+        { class: 'panel solo' },
+        h('h2', {}, 'Single player'),
         h(
           'p',
           { class: 'fine' },
-          `Travel a map of fights, events, shops and rests to a boss, ${content.run.map.floors + 1} floors away. Health, coins, pieces and the board carry on from place to place. You start with a few pieces and win more, until the board is too small for all of them.`,
+          `Travel a map of fights, events, shops and rests to a boss, ${content.run.map.floors + 1} floors away. Every enemy has a board of its own. Health, coins, pieces and your board carry on from place to place.`,
         ),
+        modePick(state.mode, (mode) => {
+          state.mode = mode;
+          saveSetup();
+          render();
+        }),
+        state.players > 1 ? h('p', { class: 'fine' }, `Testing: ${state.players} seats are played on this screen.`) : null,
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: startRun }, saved ? 'Start a new run' : 'Start a run')),
         saved ? h('p', { class: 'fine' }, 'Starting a new run replaces the one that is waiting.') : null,
       ),
-      // The practice fight is not on the menu. It is kept for testing: add ?practice to the address.
-      practiceShown
-        ? h(
-          'details',
-          { class: 'panel practice' },
-          h('summary', {}, 'Practice: one fight with a full set of pieces'),
-          h(
-            'div',
-            { class: 'enemy-pick' },
-            enemyList.map((e) =>
+      h(
+        'section',
+        { class: 'panel together' },
+        h('h2', {}, 'Play together'),
+        h('p', { class: 'fine' }, `Up to ${content.run.starters.length} players, each on their own phone or computer, on one shared board. One player creates a game and gives the others its invite code.`),
+        h(
+          'label',
+          { class: 'field' },
+          h('span', {}, 'Your name'),
+          h('input', {
+            type: 'text',
+            maxlength: 16,
+            autocomplete: 'nickname',
+            placeholder: 'Player',
+            value: state.name,
+            oninput: (e: Event) => (state.name = (e.target as HTMLInputElement).value),
+          }),
+        ),
+        hosted && hosted.run
+          ? h(
+              'div',
+              { class: 'row' },
+              h('button', { type: 'button', class: 'primary', disabled: state.connecting, onclick: () => void resumeGame() }, `Carry on game ${hosted.lobby.code}`),
               h(
                 'button',
                 {
                   type: 'button',
-                  class: e.id === state.enemyId ? 'on' : '',
-                  'aria-pressed': String(e.id === state.enemyId),
                   onclick: () => {
-                    state.enemyId = e.id;
-                    saveSetup();
+                    forgetHost();
                     render();
                   },
                 },
-                h('strong', {}, e.name),
-                h('span', {}, e.blurb),
+                'Forget it',
               ),
-            ),
+            )
+          : null,
+        h('div', { class: 'row' }, h('button', { type: 'button', class: hosted?.run ? '' : 'primary', disabled: state.connecting, onclick: () => void createGame() }, 'Create a game')),
+        h(
+          'div',
+          { class: 'join' },
+          h(
+            'label',
+            { class: 'field' },
+            h('span', {}, 'Invite code'),
+            h('input', {
+              type: 'text',
+              class: 'code-input',
+              maxlength: CODE_LENGTH,
+              autocomplete: 'off',
+              autocapitalize: 'characters',
+              spellcheck: 'false',
+              placeholder: 'ABCD',
+              value: state.code,
+              oninput: (e: Event) => {
+                const input = e.target as HTMLInputElement;
+                state.code = input.value = tidyCode(input.value);
+                const join = root.querySelector<HTMLButtonElement>('#join');
+                if (join) join.disabled = state.code.length < CODE_LENGTH || state.connecting;
+              },
+              onkeydown: (e: Event) => {
+                if ((e as KeyboardEvent).key === 'Enter' && tidyCode(state.code).length === CODE_LENGTH) void joinGame();
+              },
+            }),
           ),
-          choice('Adjustments each per round', numbers, state.adjustments, (v) => (state.adjustments = v)),
-          h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => deal() }, 'Deal pieces')),
-        )
-        : null,
+          h('button', { type: 'button', id: 'join', disabled: code.length < CODE_LENGTH || state.connecting, onclick: () => void joinGame() }, 'Join'),
+        ),
+        state.connecting ? h('p', { class: 'fine', role: 'status' }, 'Connecting…') : null,
+      ),
       h(
         'details',
         { class: 'panel how' },
@@ -1282,10 +1448,14 @@ export function startApp(root: HTMLElement): void {
           h('li', {}, 'Many pieces have two or three tabs, which split the spark into branches. Some have no tabs: they end a branch and hit harder for it. Some big pieces have two sockets and fire once for each one the spark enters: feed both from two branches, or bring the spark back round in a loop. Each socket takes the spark once a round, so nothing fires without end.'),
           h('li', {}, 'Each piece on the path adds 1 Charge, and Charge makes the pieces after it stronger: 20% a point at first, then less for each extra point. So a long path through everyone\'s pieces is worth more than several short ones.'),
           h('li', {}, 'A rare piece is marked with a star: a big odd shape made up on the spot. The more awkward its shape and connectors, the harder it hits.'),
-          h('li', {}, 'Each round the enemy shows what it will do. Some moves jam part of the board or cut across it.'),
-          h('li', {}, 'Before the spark runs, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
+          h('li', {}, 'The enemy has a board too, built from its own set of pieces, and a spark runs through it the same way. You can see its board before every round. It adds or moves a piece each round.'),
+          h('li', {}, 'In a round both sparks run at once: your first piece fires, then the enemy\'s first, then your second, and so on. Everything a piece does happens the moment it fires. So block only stops the hits that come after it: block that fires late in your path does nothing about the hits that have already landed.'),
+          h('li', {}, 'Every enemy has at least one piece that only it has. These jam or cut the other side\'s board, or raise thorns. A jam or a cut lands in the columns or rows where the piece stands on its own board, and lasts for the rest of the round. A jammed piece does not fire and passes the spark on with no Charge; a link that crosses a cut carries no Charge.'),
+          h('li', {}, 'Win a fight and each player may take one piece from the set that enemy builds from, including the pieces only it has. On your board they do the same to the enemy.'),
+          h('li', {}, 'Before the sparks run, each player may make a few adjustments: put a spare piece down, or move, turn or take off one of their pieces. When pieces stay put, only the first of those is allowed.'),
           h('li', {}, 'Drag a piece to where you want it, or drag it back to your spare pieces to take it off. To turn a piece, tap it and press Turn. With a mouse, rest the pointer on a piece to see what it does, right-click while dragging to turn the piece, and right-click a piece on the board to take it off. You can also tap a piece and then tap the cell it should go to. Nothing marks where a piece fits: that is for you to work out, and a piece that does not fit says why.'),
-          h('li', {}, 'In a run, each player wins a new piece after a fight, and the party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
+          h('li', {}, 'The party shares one purse and one health bar. Spare pieces cost nothing to keep, so take what might fit later.'),
+          h('li', {}, 'Playing together, each player moves only their own pieces. The steps that move the whole party on, such as where to go, starting a fight and playing a round, happen once every player has asked for the same one.'),
         ),
       ),
     ].filter((x): x is HTMLElement => x !== null);
@@ -1296,39 +1466,59 @@ export function startApp(root: HTMLElement): void {
     const run = state.screen === 'run' ? state.run : null;
     // On the map the party can arrange its board, so the map screen gets the real board, not a picture of it.
     const onMap = run?.phase === 'map';
-    const mapSteps = run ? resolveChain(run.board, defs, rules(), NOTHING) : [];
+    const mapSteps = run ? resolveChain(run.board, defs, rules()) : [];
     if (run) shownSteps = mapSteps;
     hideTip();
+    // Typing in a field must survive a redraw: put the cursor back where it was.
+    const active = document.activeElement instanceof HTMLInputElement && root.contains(document.activeElement) ? document.activeElement : null;
+    const focus = active ? { selector: active.className ? `input.${active.className}` : 'input[type="text"]', at: active.selectionStart } : null;
     const screen =
       state.screen === 'setup'
-        ? columns(setupScreen(), ['practice', 'how'])
-        : run
-          ? columns(
-              runScreen({
-                run,
-                content,
-                defs,
-                buyer: state.buyer,
-                message: state.message,
-                act,
-                setBuyer: (player) => {
-                  state.buyer = player;
-                  render();
-                },
-                home: toSetup,
-                newRun: startRun,
-                workbench: onMap
-                  ? {
-                      board: [boardView(run.board, NOTHING, mapSteps), benchesView(run.board)],
-                      detail: detailView(run.board, mapSteps),
-                    }
-                  : undefined,
-              }),
-              run.phase === 'won' || run.phase === 'lost' ? ['map-panel'] : onMap ? ['legend', 'board-panel', 'benches'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
-            )
-          : columns(playScreen(), ['result', 'enemy', 'forecast', 'ticker'], true);
+        ? columns(setupScreen(), ['how'])
+        : state.screen === 'lobby' && session
+          ? lobbyScreen()
+          : run
+            ? columns(
+                [
+                  ...runScreen({
+                    run,
+                    content,
+                    defs,
+                    buyer: state.buyer,
+                    message: state.message,
+                    seat: seat(),
+                    names: run.board.benches.map((_, player) => nameOf(player)),
+                    waiting: waitingLine(),
+                    asked,
+                    act: dispatch,
+                    setBuyer: (player) => {
+                      state.buyer = player;
+                      render();
+                    },
+                    home: toSetup,
+                    newRun: startRun,
+                    workbench: onMap
+                      ? {
+                          board: [boardView(run.board, mapSteps), benchesView(run.board)],
+                          detail: detailView(run.board, mapSteps),
+                        }
+                      : undefined,
+                  }),
+                ],
+                run.phase === 'won' || run.phase === 'lost' ? ['map-panel'] : onMap ? ['legend', 'board-panel', 'benches'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
+              )
+            : columns(playScreen(), ['result', 'enemy', 'forecast', 'ticker'], true);
     root.replaceChildren(...screen);
+    if (run) {
+      const strip = seatStrip();
+      if (strip) root.querySelector('header.top')?.after(strip);
+    }
     root.className = `screen-${state.screen}${state.playing ? ' playing' : ''}`;
+    if (focus) {
+      const input = root.querySelector<HTMLInputElement>(focus.selector);
+      input?.focus();
+      if (input && focus.at !== null) input.setSelectionRange(focus.at, focus.at);
+    }
     window.scrollTo(0, scroll);
   }
 

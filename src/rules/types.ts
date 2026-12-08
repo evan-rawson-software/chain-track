@@ -9,15 +9,28 @@ export const SIDES: Side[] = ['N', 'E', 'S', 'W'];
 /** 0 is as written in content; each step turns the piece a quarter turn clockwise. */
 export type Rot = 0 | 1 | 2 | 3;
 
-/** What a piece does when it fires. Amounts are scaled by Charge unless noted. */
+/** Whether a jam or a cut runs down the board (columns) or across it (rows). */
+export type Line = 'columns' | 'rows';
+
+/**
+ * What a piece does when it fires. A piece means the same on either side's
+ * board: damage goes to the other side, block and heal to its own. Amounts are
+ * scaled by Charge unless noted.
+ */
 export type Effect =
   | { kind: 'damage'; amount: number; hits?: number }
   | { kind: 'block'; amount: number }
   | { kind: 'heal'; amount: number }
-  /** Lowers the enemy's attack this round. */
+  /** For the rest of the round, every hit the other side lands does this percent less. */
   | { kind: 'weaken'; amount: number }
   /** Adds extra Charge for the pieces after this one. Not scaled. */
-  | { kind: 'charge'; amount: number };
+  | { kind: 'charge'; amount: number }
+  /** For the rest of the round, the other side takes this much for every hit it lands. */
+  | { kind: 'thorns'; amount: number }
+  /** Jams, on the other side's board, every column or row this piece stands in, for the rest of the round. */
+  | { kind: 'jam'; line: Line }
+  /** Cuts the other side's board along this piece's right edge (columns) or bottom edge (rows), for the rest of the round. */
+  | { kind: 'cut'; line: Line };
 
 /** A tab sticks out of a piece; a socket is the notch a tab fits into. */
 export type PortKind = 'tab' | 'socket';
@@ -43,6 +56,8 @@ export interface PieceDef {
   anchor?: boolean;
   /** A rare piece: an odd shape of 5 to 8 cells, generated for the deal and dealt only now and then. */
   rare?: boolean;
+  /** The enemy this piece belongs to. It is won from that enemy and found nowhere else. */
+  enemy?: string;
 }
 
 export interface Rules {
@@ -66,6 +81,19 @@ export interface Rules {
   enemyHealthPerExtraPlayerPercent: number;
   /** How many ordinary pieces of each size (cell count) a player is dealt. */
   deal: Record<string, number>;
+  /** Weaken adds up, but a side's hits never lose more than this percent. */
+  weakenCap: number;
+  /** How an enemy builds and changes its board. */
+  foe: {
+    /** Pieces it adds to its opening board for every player beyond the first. */
+    piecesPerExtraPlayer: number;
+    /** Its pieces are this percent stronger for every player beyond the first: a bigger party covers for itself better. */
+    strengthPerExtraPlayerPercent: number;
+    /** Each round it changes its board this many times, plus one for every two players beyond the first. */
+    changesPerRound: number;
+    /** The chance, in percent, that a change moves a piece instead of adding one. */
+    movePercent: number;
+  };
   /** Rare pieces are generated: a random shape, with a strength worked out from what came up. */
   rare: {
     /** The chance, in percent, that a player is also dealt one rare piece. */
@@ -118,23 +146,6 @@ export interface Board {
 
 export type Defs = Record<string, PieceDef>;
 
-export type RowRef = 'top' | 'middle' | 'bottom';
-
-/** An enemy move as written in content. Attack and guard are per player. */
-export interface Intent {
-  name: string;
-  attack?: number;
-  guard?: number;
-  /** Whole columns (0-based) or rows that are jammed this round. */
-  jam?: { columns?: number[]; rows?: RowRef[] };
-  /** Lines across the board. Charge resets for a link that crosses one. */
-  sever?: { afterColumns?: number[]; afterRows?: RowRef[] };
-  /** The party takes this much damage for every hit it lands this round. */
-  thorns?: number;
-  /** The enemy takes double damage this round. */
-  exposed?: boolean;
-}
-
 /** Where an enemy turns up in a run. An enemy with no tier is an ordinary one. */
 export type Tier = 'normal' | 'elite' | 'boss';
 
@@ -144,10 +155,12 @@ export interface EnemyDef {
   blurb: string;
   tier?: Tier;
   healthPerPlayer: number;
-  /** Played in order, then repeated. */
-  intents: Intent[];
-  /** Each time the list repeats, attacks grow by this much per player. */
-  ramp: number;
+  /** How many pieces are on its board in round 1, against one player. */
+  pieces: number;
+  /** Pieces only this enemy has. At least one is always on its board. */
+  unique: PieceDef[];
+  /** The ordinary pieces it also builds its board from, by id. */
+  pool: string[];
 }
 
 /** A line between two columns ('v') or two rows ('h'): after column or row `after`. */
@@ -156,28 +169,33 @@ export interface Cut {
   after: number;
 }
 
-/** An intent with its numbers worked out for this fight and round. */
-export interface ResolvedIntent {
-  name: string;
-  attack: number;
-  guard: number;
-  /** Jammed cells, as y * width + x. */
-  jammed: number[];
+/** What the other side has done to a board so far this round. */
+export interface Marks {
   jamColumns: number[];
   jamRows: number[];
   cuts: Cut[];
-  thorns: number;
-  exposed: boolean;
 }
 
 export type FightResult = 'ongoing' | 'won' | 'lost';
 
 export interface Fight {
   board: Board;
+  /** The enemy's board. Its pieces all belong to seat 0 and it keeps no spares. */
+  foe: Board;
+  /** The pieces the enemy added or moved before this round. */
+  foeChanged: string[];
+  /** The enemy's pieces are this percent as strong as written. */
+  foePercent: number;
+  /** The pieces the enemy builds from. */
+  foePool: string[];
+  /** How likely the enemy is to reach for a piece of each size when it adds one. Unset: every size alike. */
+  foeSizes?: Record<string, number>;
+  /** Decides how the enemy changes its board each round. */
+  seed: number;
   enemyId: string;
   round: number;
   party: { health: number; maxHealth: number };
-  enemy: { health: number; maxHealth: number; block: number };
+  enemy: { health: number; maxHealth: number };
   /** Adjustments left this round, per player. */
   movesLeft: number[];
   result: FightResult;
@@ -192,9 +210,12 @@ export interface Fight {
 /** What one effect of a piece came to once Charge was applied. */
 export interface EffectResult {
   kind: Effect['kind'];
-  /** Amount per hit, after Charge. */
+  /** Amount per hit, after Charge. 0 for a jam or a cut. */
   value: number;
   hits: number;
+  /** A jam or a cut: which way it runs, and the columns or rows it names on the other board. */
+  line?: Line;
+  at?: number[];
 }
 
 /** One firing: the spark entering one socket of a piece. A piece with two sockets can appear twice. */
@@ -212,27 +233,25 @@ export interface ChainStep {
   results: EffectResult[];
 }
 
+/** Whose piece fired. */
+export type SideName = 'party' | 'foe';
+
 export type FightEvent =
   | {
       type: 'piece';
+      side: SideName;
       step: ChainStep;
-      /** Damage that reached the enemy's health or block from this piece. */
+      /** Damage this piece sent at the other side, before block. */
       dealt: number;
+      /** Damage this piece's side took from thorns for landing its hits. */
       thornsTaken: number;
       enemyHealth: number;
       enemyBlock: number;
       partyHealth: number;
       partyBlock: number;
-    }
-  | {
-      type: 'enemy';
-      intent: ResolvedIntent;
-      /** Attack after weaken. */
-      attack: number;
-      blocked: number;
-      damage: number;
-      partyHealth: number;
-      enemyBlock: number;
+      /** Jams and cuts on each board once this piece has fired. */
+      partyMarks: Marks;
+      foeMarks: Marks;
     }
   | { type: 'result'; result: FightResult };
 
