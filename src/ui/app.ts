@@ -811,23 +811,13 @@ export function startApp(root: HTMLElement): void {
     );
   }
 
-  function forecastView(f: Fight, after: Fight): HTMLElement {
-    // Only what the board does to the enemy is worked out for the players. Whether the enemy's move
-    // will get through their block is left for them to work out, at the owner's request.
-    const dealt = f.enemy.health - after.enemy.health;
-    const verdict = after.result === 'won' ? h('strong', { class: 'good' }, 'This wins the fight.') : null;
+  /** The party's health and block. Nothing here says what the round will do: the owner wants players to work that out. */
+  function partyView(f: Fight): HTMLElement {
     return h(
       'section',
       { class: 'forecast panel' },
       h('div', { class: 'who' }, h('h2', {}, 'Party'), chip('party-block', 0, 'Party block')),
       barView('party-health', f.party.health, f.party.maxHealth, 'party-bar'),
-      h(
-        'p',
-        { class: 'forecast-line' },
-        h('span', { class: 'fine' }, 'If the spark runs now: '),
-        `enemy loses ${dealt} (${f.enemy.health} → ${after.enemy.health}). `,
-        verdict,
-      ),
     );
   }
 
@@ -1100,7 +1090,6 @@ export function startApp(root: HTMLElement): void {
     const shown: ResolvedIntent = over ? { ...intent, jammed: [], jamColumns: [], jamRows: [], cuts: [] } : intent;
     const steps = resolveChain(b, defs, rules(), shown);
     shownSteps = steps;
-    const after = over ? f : playRound(f, defs, enemy(), rules()).fight;
 
     const actions = state.playing
       ? [h('button', { type: 'button', onclick: () => (state.skip = true) }, 'Skip')]
@@ -1144,7 +1133,7 @@ export function startApp(root: HTMLElement): void {
       run ? statusStrip(run, false) : null,
       inFight && over ? resultView(f) : null,
       enemyView(f, intent, b),
-      over ? null : forecastView(f, after),
+      over ? null : partyView(f),
       h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The spark runs…' : ''),
       boardView(b, shown, steps),
       benchesView(b),
