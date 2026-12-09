@@ -62,6 +62,8 @@ look at the changed screens at phone width, before pushing.
 - **Keep tooltips short.** The owner has had lines removed that repeat what the piece already
   shows: its place in the firing order, that tabs split the spark or that none ends it, and which
   enemy a piece belongs to. Say what a piece does and what that comes to where it stands.
+- **In a fight the party's board has no heading and no status line.** The owner had "Your board"
+  and "The spark reaches..." removed from the fight screen. They are still shown while arranging.
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
   the bottom.

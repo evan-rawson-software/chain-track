@@ -1097,8 +1097,9 @@ export function startApp(root: HTMLElement): void {
     return h(
       'section',
       { class: 'board-panel panel' },
-      h('div', { class: 'chain-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Run ${state.run!.seed}`)),
-      h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
+      // In a fight the board speaks for itself: the owner had its heading and the line about what the spark reaches removed there.
+      state.screen === 'fight' ? null : h('div', { class: 'chain-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Run ${state.run!.seed}`)),
+      state.screen === 'fight' ? null : h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
       locked.length > 0 ? h('p', { class: 'fine status' }, 'A piece with a pin cannot be moved. You can still put spare pieces down.') : null,
       wrap,
     );
