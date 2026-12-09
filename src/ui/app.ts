@@ -18,7 +18,7 @@ import {
   runDefs,
   shapeOf,
 } from '../rules';
-import type { Action, Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, Marks, Mode, Rot, Run } from '../rules';
+import type { Action, Adjustment, Board, ChainStep, Defs, EffectResult, EnemyDef, Fight, FightEvent, Marks, Mode, Rot, Run, SideName } from '../rules';
 import { actionKey } from '../rules';
 import { forgetHost, hostSession, joinSession, savedGuest, savedHost, savedName, saveName } from '../net/session';
 import type { Session, SessionEvents } from '../net/session';
@@ -900,30 +900,85 @@ export function startApp(root: HTMLElement): void {
   /** Draws a board again with new jams and cuts on it, during playback. Set when the board is drawn. */
   const redraw: { party: ((marks: Marks) => void) | null; foe: ((marks: Marks) => void) | null } = { party: null, foe: null };
 
-  function show(ev: FightEvent, before: { enemy: number; party: number; partyMarks: string; foeMarks: string }, f: Fight): void {
-    const ticker = root.querySelector<HTMLElement>('#ticker');
-    if (ticker) {
-      ticker.textContent = describe(ev, f);
-      ticker.className = `ticker${ev.type === 'piece' ? ` ${ev.side}` : ''}`;
+  type PieceEvent = Extract<FightEvent, { type: 'piece' }>;
+
+  /**
+   * The pieces lit during playback. Several are lit at once now that both sparks run by distance, and a board
+   * is drawn again when a jam or a cut lands on it, so each is remembered here and lit again where it had got to.
+   */
+  const lit = new Map<string, { side: SideName; uid: string; fired: boolean; from: number; lasts: number }>();
+  const dimming = new Set<ReturnType<typeof setTimeout>>();
+
+  function pieceOn(side: SideName, uid: string): SVGElement | null {
+    return root.querySelector<SVGElement>(`${side === 'party' ? '.board-panel' : '.foe-board'} [data-uid="${uid}"]`);
+  }
+
+  function light(key: string): void {
+    const entry = lit.get(key);
+    if (!entry) return;
+    const piece = pieceOn(entry.side, entry.uid);
+    if (!piece) return;
+    if (!entry.fired) {
+      piece.classList.add('fizzled');
+      return;
     }
-    root.querySelectorAll('.pc.firing').forEach((el) => el.classList.remove('firing'));
-    if (ev.type !== 'piece') return;
+    const gone = performance.now() - entry.from;
+    if (gone >= entry.lasts) return;
+    // The bar across a piece fills in the time the spark takes to cross it: what follows it fires as the bar ends.
+    piece.style.setProperty('--beat', `${Math.round(entry.lasts)}ms`);
+    piece.style.setProperty('--since', `${-Math.round(gone)}ms`);
+    piece.classList.remove('firing');
+    void piece.getBoundingClientRect();
+    piece.classList.add('firing');
+  }
+
+  function unlight(): void {
+    dimming.forEach((t) => clearTimeout(t));
+    dimming.clear();
+    lit.clear();
+  }
+
+  /** Show everything that fires at one moment of a round: the pieces the two sparks reach at the same time. */
+  function show(moment: PieceEvent[], before: { enemy: number; party: number; partyMarks: string; foeMarks: string }, f: Fight): void {
+    const ticker = root.querySelector<HTMLElement>('#ticker');
+    ticker?.replaceChildren(...moment.map((ev) => h('div', { class: ev.side }, describe(ev, f))));
+    const last = moment[moment.length - 1];
     // A jam or a cut shows on the board it lands on from the moment its piece fires.
-    if (JSON.stringify(ev.partyMarks) !== before.partyMarks) redraw.party?.(ev.partyMarks);
-    if (JSON.stringify(ev.foeMarks) !== before.foeMarks) redraw.foe?.(ev.foeMarks);
-    const where = ev.side === 'party' ? '.board-panel' : '.foe-board';
-    const piece = root.querySelector<SVGElement>(`${where} [data-uid="${ev.step.uid}"]`);
-    // The bar across a piece that has fired fills in the time until the next piece fires.
-    piece?.style.setProperty('--beat', `${Math.round(PIECE_BEAT / state.speed)}ms`);
-    piece?.classList.add(ev.step.fired ? 'firing' : 'fizzled');
-    setBar('enemy-health', ev.enemyHealth, f.enemy.maxHealth);
-    setChip('enemy-block', ev.enemyBlock);
-    setBar('party-health', ev.partyHealth, f.party.maxHealth);
-    setChip('party-block', ev.partyBlock);
-    if (ev.enemyHealth < before.enemy) float('enemy-health', `-${before.enemy - ev.enemyHealth}`, 'hurt');
-    if (ev.enemyHealth > before.enemy) float('enemy-health', `+${ev.enemyHealth - before.enemy}`, 'mend');
-    if (ev.partyHealth < before.party) float('party-health', `-${before.party - ev.partyHealth}`, 'hurt');
-    if (ev.partyHealth > before.party) float('party-health', `+${ev.partyHealth - before.party}`, 'mend');
+    if (JSON.stringify(last.partyMarks) !== before.partyMarks) {
+      redraw.party?.(last.partyMarks);
+      for (const [key, entry] of lit) if (entry.side === 'party') light(key);
+    }
+    if (JSON.stringify(last.foeMarks) !== before.foeMarks) {
+      redraw.foe?.(last.foeMarks);
+      for (const [key, entry] of lit) if (entry.side === 'foe') light(key);
+    }
+    for (const ev of moment) {
+      const key = `${ev.side} ${ev.step.uid}`;
+      const entry = { side: ev.side, uid: ev.step.uid, fired: ev.step.fired, from: performance.now(), lasts: (ev.takes * PIECE_BEAT) / state.speed };
+      lit.set(key, entry);
+      light(key);
+      if (!ev.step.fired) continue;
+      const timer = setTimeout(() => {
+        dimming.delete(timer);
+        if (lit.get(key) !== entry) return;
+        lit.delete(key);
+        pieceOn(entry.side, entry.uid)?.classList.remove('firing');
+      }, entry.lasts);
+      dimming.add(timer);
+    }
+    setBar('enemy-health', last.enemyHealth, f.enemy.maxHealth);
+    setChip('enemy-block', last.enemyBlock);
+    setBar('party-health', last.partyHealth, f.party.maxHealth);
+    setChip('party-block', last.partyBlock);
+    // One number for each side for the moment, so that two hits at once do not print over each other.
+    if (last.enemyHealth < before.enemy) float('enemy-health', `-${before.enemy - last.enemyHealth}`, 'hurt');
+    if (last.enemyHealth > before.enemy) float('enemy-health', `+${last.enemyHealth - before.enemy}`, 'mend');
+    if (last.partyHealth < before.party) float('party-health', `-${before.party - last.partyHealth}`, 'hurt');
+    if (last.partyHealth > before.party) float('party-health', `+${last.partyHealth - before.party}`, 'mend');
+    before.enemy = last.enemyHealth;
+    before.party = last.partyHealth;
+    before.partyMarks = JSON.stringify(last.partyMarks);
+    before.foeMarks = JSON.stringify(last.foeMarks);
   }
 
   function play(): void {
@@ -931,10 +986,14 @@ export function startApp(root: HTMLElement): void {
     dispatch({ kind: 'round' });
   }
 
-  /** How long a piece has the stage in a round played back at normal speed, in milliseconds. */
+  /** How long the spark takes to cross one cell of a piece in a round played back at normal speed, in milliseconds. */
   const PIECE_BEAT = 480;
 
-  /** Show a round that has been played, a piece at a time on both boards, then move on to the run as it now stands. */
+  /**
+   * Show a round that has been played, then move on to the run as it now stands. Both sparks run at once and
+   * the playback keeps their time: pieces reached at the same moment fire together, and the wait before the
+   * next ones is the time a spark takes to reach them.
+   */
   async function playBack(from: Run, to: Run, events: FightEvent[]): Promise<void> {
     const fight = from.fight!;
     state.playing = true;
@@ -946,17 +1005,29 @@ export function startApp(root: HTMLElement): void {
     root.querySelector('.enemy')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 
     const before = { enemy: fight.enemy.health, party: fight.party.health, partyMarks: JSON.stringify(NO_MARKS), foeMarks: JSON.stringify(NO_MARKS) };
-    for (const ev of events) {
-      if (state.skip) break;
-      show(ev, before, fight);
-      if (ev.type === 'piece') {
-        before.enemy = ev.enemyHealth;
-        before.party = ev.partyHealth;
-        before.partyMarks = JSON.stringify(ev.partyMarks);
-        before.foeMarks = JSON.stringify(ev.foeMarks);
+    let i = 0;
+    let ends = 0;
+    while (i < events.length && !state.skip) {
+      const first = events[i];
+      if (first.type !== 'piece') {
+        root.querySelector<HTMLElement>('#ticker')?.replaceChildren(describe(first, fight));
+        i += 1;
+        await sleep(1100 / state.speed);
+        continue;
       }
-      await sleep((ev.type === 'piece' ? PIECE_BEAT : 1100) / state.speed);
+      const moment: PieceEvent[] = [];
+      for (let ev = events[i]; ev && ev.type === 'piece' && ev.time === first.time; ev = events[i]) {
+        moment.push(ev);
+        i += 1;
+      }
+      show(moment, before, fight);
+      ends = Math.max(ends, ...moment.map((ev) => ev.time + ev.takes));
+      // Wait for the next pieces to be reached; after the last ones, for the sparks to finish crossing them.
+      const next = events[i];
+      const beats = next?.type === 'piece' ? next.time - first.time : next ? 1 : ends - first.time;
+      await sleep((beats * PIECE_BEAT) / state.speed);
     }
+    unlight();
 
     state.lastRound = events.map((ev) => describe(ev, fight));
     state.playing = false;

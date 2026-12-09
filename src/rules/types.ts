@@ -280,6 +280,10 @@ export type FightEvent =
       type: 'piece';
       side: SideName;
       step: ChainStep;
+      /** When in the round the spark reached this piece, in beats: one beat for each cell it had crossed on its way. */
+      time: number;
+      /** How many beats the spark takes to cross this piece: one for each of its cells. What follows it fires then. */
+      takes: number;
       /** Damage this piece sent at the other side, before block. */
       dealt: number;
       /** Damage this piece's side took from thorns for landing its hits. */

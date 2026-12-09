@@ -65,8 +65,10 @@ look at the changed screens at phone width, before pushing.
   spark or that none ends it, and which
   enemy a piece belongs to. Say what a piece does and what that comes to where it stands.
 - **A piece that fires fills from left to right like a progress bar** until the next piece fires
-  (the owner's request). It is the `.wipe` path in `boardSvg`, animated in `style.css` over the
-  `--beat` that `show` in `app.ts` sets from `PIECE_BEAT` and the playback speed.
+  (the owner's request): the bar lasts as long as the spark takes to cross the piece. Several
+  pieces fill at once, and a board is drawn again when a jam or cut lands, so `lit` in `app.ts`
+  remembers them. It is the `.wipe` path in `boardSvg`, animated in `style.css` over the
+  `--beat` that `light` in `app.ts` sets from `PIECE_BEAT` and the playback speed.
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
   board works" list and the sentence naming its new or moved pieces removed; those pieces are
   ringed on the board instead.
@@ -118,7 +120,10 @@ which branch fires first.
 ## Fights and the enemy's board
 
 Both sides have a board (`Fight.board`, `Fight.foe`). `clash` in `fight.ts` runs both sparks at
-once: the party's next piece, then the enemy's next, until both paths are done. Every effect lands
+once, by distance (the owner's choice): a spark takes a beat to cross each cell of a piece, a piece
+fires when its spark reaches it (`reachedAt`), every branch of a split runs at once, and the party
+fires first when both sides are reached together. How distance is counted is a proposal. Piece
+events carry `time` and `takes`, which the playback in `app.ts` uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
 moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round. A piece
 means the same on either board: damage goes to the other side. `resolveChain` is one board on its

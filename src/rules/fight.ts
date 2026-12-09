@@ -1,6 +1,7 @@
 // A fight in rounds. Both sides have a board. Each round the players see the
 // enemy's board and make a few adjustments, then a spark runs through both
-// boards at once, a piece at a time, and every effect lands as its piece fires.
+// boards at once, each piece firing as its spark reaches it, and every effect
+// lands as its piece fires.
 
 import { benchPiece, locate, occupancy, onBoard, pathOf, placePiece, STEP } from './board';
 import type { OnBoard, Visit } from './board';
@@ -153,6 +154,21 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
   return { uid: visit.uid, from: visit.from, fired: true, charge, broke, results };
 }
 
+/**
+ * When the spark reaches each stop on a path, in beats. It reaches the first
+ * piece at 0 and takes a beat to cross each cell of a piece, so a stop is
+ * reached once the piece before it has been crossed. A piece that does not
+ * fire is crossed all the same. After a split every branch sets off at once.
+ */
+function reachedAt(walk: Walk): number[] {
+  const at: number[] = [];
+  // A stop's parent always comes before it on the path, so its time is already known.
+  walk.path.forEach((visit, i) => {
+    at[i] = visit.parent < 0 ? 0 : at[visit.parent] + walk.pieces.get(walk.path[visit.parent].uid)!.cells.length;
+  });
+  return at;
+}
+
 /** Add a piece's jam or cut to the other side's board. Columns and rows that board does not have are dropped. */
 function mark(marks: Marks, r: EffectResult, board: Board): Marks {
   const at = (r.at ?? []).filter((n) => n < (r.line === 'columns' ? board.width : board.height));
@@ -273,9 +289,9 @@ export interface Clash {
 }
 
 /**
- * Run both sparks at once, a piece at a time: the party's first piece fires,
- * then the enemy's first, then the party's second, and so on until both paths
- * are done. Every effect lands when its piece fires, so block only stops the
+ * Run both sparks at once. They set off together and each piece fires when
+ * its spark reaches it, which is once every cell before it on its path has
+ * been crossed, a beat a cell. Every effect lands when its piece fires, so block only stops the
  * hits that come after it, and a jam or a cut only troubles the pieces that
  * have yet to fire. Block, weaken, thorns, wards, burn, jams and cuts all end
  * with the round.
@@ -286,6 +302,8 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
     foe: walkOf(fight.foe, defs, fight.foePercent, fight.round),
   };
   const boards: Record<SideName, Board> = { party: fight.board, foe: fight.foe };
+  /** When each stop on each side's path is reached. */
+  const times: Record<SideName, number[]> = { party: reachedAt(walks.party), foe: reachedAt(walks.foe) };
   /** Jams and cuts on each side's own board. */
   const marks: Record<SideName, Marks> = { party: NO_MARKS, foe: NO_MARKS };
   const health: Record<SideName, number> = { party: fight.party.health, foe: fight.enemy.health };
@@ -395,6 +413,8 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
       type: 'piece',
       side,
       step,
+      time: times[side][index],
+      takes: walks[side].pieces.get(fired.uid)!.cells.length,
       dealt,
       thornsTaken,
       warded,
@@ -408,10 +428,13 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
     });
   };
 
-  const beats = Math.max(walks.party.path.length, walks.foe.path.length);
-  for (let beat = 0; beat < beats && !over(); beat++) {
-    if (beat < walks.party.path.length) act('party', beat);
-    if (!over() && beat < walks.foe.path.length) act('foe', beat);
+  // Both sparks set off together, and a piece fires when its spark reaches it (the owner's choice: by distance).
+  // Two pieces reached at the same moment fire party first, and on one board in the order of its path.
+  const order = (['party', 'foe'] as SideName[]).flatMap((side) => times[side].map((time, index) => ({ side, index, time })));
+  order.sort((a, b) => a.time - b.time || (a.side === b.side ? a.index - b.index : a.side === 'party' ? -1 : 1));
+  for (const next of order) {
+    if (over()) break;
+    act(next.side, next.index);
   }
 
   const result: Fight['result'] = health.foe <= 0 ? 'won' : health.party <= 0 ? 'lost' : 'ongoing';

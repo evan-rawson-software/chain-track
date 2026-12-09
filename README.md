@@ -8,7 +8,7 @@ The party shares one board and arranges shaped pieces on it, as in an inventory-
 Pieces are jigsaw-style: a tab on one fits a socket of the same shape on the next. A spark enters at the
 edge of the board and runs along the links by itself, firing each piece it reaches. The enemy has a
 board of its own, built from its own set of pieces. Fights run in rounds: the players read the
-enemy's board, each makes a few adjustments, then both sparks run at once, a piece at a time.
+enemy's board, each makes a few adjustments, then both sparks run at once, each piece firing as its spark reaches it.
 
 The design, with what is decided and what is still open: [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -50,8 +50,10 @@ the board, and the party can only add spare pieces.
   set of pieces, and a spark runs through it the same way. It is shown before every round, and it
   adds or moves a piece each round. Its pieces do to the party what the party's do to it, at a
   percent of their written strength.
-- **A round.** Both sparks run at once: the party's first piece fires, then the enemy's first, then
-  the party's second, and so on. Every effect lands as its piece fires, so block only stops the
+- **A round.** Both sparks run at once and fire by distance: a spark takes a beat to cross each cell
+  of a piece, and a piece fires when its spark reaches it. So what sits behind a long piece fires
+  later, and the branches after a split fire side by side. When both boards are reached together
+  the party's piece goes first. Every effect lands as its piece fires, so block only stops the
   hits that come after it.
 - **Jams, cuts and thorns.** Every enemy has at least one piece that only it has. These **jam**
   the other board (a piece in a jammed column or row does not fire, and the spark leaves it with
@@ -143,10 +145,11 @@ offered), `run.json` (the map, enemy scaling, rewards, shop prices, the two mode
 | 3 players | 60% | not measured |
 | 4 players | 72% | 50% |
 
-That table is from before classes and from when pieces and shops could heal. Now, one
-player with pieces free to move wins 29% as a Stoker, 41% as a Keeper, 27% as a Skirmisher and
-36% as a Weaver, two players about 40%, and a party of one of each class 50% of 40 runs. With
-pieces staying put, two players win 13%. Nothing has been retuned for the loss of healing.
+That table is from before classes, from when pieces and shops could heal, and from when the two
+boards took turns. Now, with the sparks firing by distance, one player with pieces free to move
+wins 45% as a Stoker, 54% as a Keeper, 26% as a Skirmisher and 49% as a Weaver, two players 63%,
+and a party of one of each class 70% of 40 runs. With pieces staying put, two players win 55%.
+Nothing has been retuned for the loss of healing or for the new firing order.
 
 Ordinary fights last 3 to 5 rounds, hard fights 6 to 8, the boss 4 to 8. Nothing was retuned
 after the boards grew a row and 32 pieces were added. These numbers were set

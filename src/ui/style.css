@@ -592,6 +592,9 @@ button:disabled {
 
 .ticker {
   min-height: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 15px;
   font-weight: 700;
   color: var(--yellow);
@@ -600,6 +603,11 @@ button:disabled {
 
 #app:not(.playing) .ticker:empty {
   display: none;
+}
+
+/* Both boards fire at once, so there is usually a line for each: keep room for two so the boards stay put. */
+#app.playing .ticker {
+  min-height: 46px;
 }
 
 .result.won {
@@ -678,8 +686,10 @@ button:disabled {
 }
 
 /*
- * The bar that fills a piece from left to right once it has fired: full just as
- * the next piece fires. The app sets --beat on the piece to the time that takes.
+ * The bar that fills a piece from left to right once it has fired: full when the
+ * spark has crossed it, which is when what follows it fires. The app sets --beat
+ * on the piece to the time that takes, and --since when a board is drawn again
+ * part-way through so the bar carries on from where it was.
  */
 .pc .wipe {
   fill: #ffffff;
@@ -689,6 +699,7 @@ button:disabled {
 
 .pc.firing .wipe {
   animation: wipe var(--beat, 480ms) linear forwards;
+  animation-delay: var(--since, 0ms);
 }
 
 @keyframes wipe {
@@ -990,7 +1001,7 @@ button:disabled {
 
 
 /* The running commentary says whose piece it is by colour as well as by name. */
-.ticker.foe {
+.ticker .foe {
   color: #b9f0e6;
 }
 

@@ -202,9 +202,39 @@ describe('two boards', () => {
     expect(r.fight.party.health).toBe(30 - 22);
   });
 
-  it('fires a piece from each board in turn, the party first', () => {
+  it('fires each piece when its spark reaches it: both sparks set off together and take a beat to cross each cell', () => {
+    // The party's bar is two cells, so the piece behind it is reached at 2. The enemy's one-cell pieces are reached at 0, 1 and 2.
+    const r = play(fight(['bar@0,1', 'ee@2,1'], ['ee@0,1', 'ee#2@1,1', 'ee#3@2,1']));
+    expect(pieces(r.events).map((ev) => `${ev.side} ${ev.step.uid} at ${ev.time}, takes ${ev.takes}`)).toEqual([
+      'party bar at 0, takes 2',
+      'foe ee at 0, takes 1',
+      'foe ee#2 at 1, takes 1',
+      'party ee at 2, takes 1',
+      'foe ee#3 at 2, takes 1',
+    ]);
+  });
+
+  it('fires the party\'s piece first when both sides are reached at the same moment', () => {
     const r = play(fight(ROW.slice(0, 2), ['ee@0,1', 'ee#2@1,1', 'ee#3@2,1']));
     expect(pieces(r.events).map((ev) => `${ev.side} ${ev.step.uid}`)).toEqual(['party ee', 'foe ee', 'party ee#2', 'foe ee#2', 'foe ee#3']);
+  });
+
+  it('holds back what follows a long piece, so block behind a bar is late for a hit that block behind one cell stops', () => {
+    // The enemy hits for 12 at beat 1.
+    expect(play(fight(['ee@0,1', 'blk@1,1'], ['blk@0,1', 'ee@1,1'])).fight.party.health).toBe(30);
+    expect(play(fight(['bar@0,1', 'blk@2,1'], ['blk@0,1', 'ee@1,1'])).fight.party.health).toBe(30 - 12);
+  });
+
+  it('sends the spark down every branch of a split at once, each piece keeping the Charge of its own branch', () => {
+    // On the path the upper branch comes first: fork, se, ee, then ne, ee#2. In time the two branches keep step.
+    const r = play(fight(['fork@0,1', 'se@0,0', 'ee@1,0', 'ne@0,2', 'ee#2@1,2'], []));
+    expect(pieces(r.events).map((ev) => `${ev.step.uid} at ${ev.time}, Charge ${ev.step.charge}`)).toEqual([
+      'fork at 0, Charge 0',
+      'se at 1, Charge 1',
+      'ne at 1, Charge 1',
+      'ee at 2, Charge 2',
+      'ee#2 at 2, Charge 2',
+    ]);
   });
 
   it('lands every effect as its piece fires, so block only stops the hits that come after it', () => {
