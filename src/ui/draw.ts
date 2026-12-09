@@ -252,7 +252,7 @@ export interface BoardView {
   locked?: string[];
 }
 
-/** The whole board: cells, jams, cuts, spark sources, pieces, links and firing order. */
+/** The whole board: cells, jams, cuts, spark sources, pieces and links. */
 export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   const W = board.width * CELL;
   const H = board.height * CELL;
@@ -319,15 +319,10 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     bodies += connectorMarks(outline, shape.ports, CELL, 'socket');
     if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
     if (isJammed) bodies += iconAt('jam', at.x - 9, at.y - 4, 18, INK);
-    else bodies += label(baseResults(p.def), at.x, at.y + (hit ? 5 : 0), CELL);
-    if (hit) {
-      const bx = shape.handle.x * CELL + 12;
-      const by = shape.handle.y * CELL + 12;
-      // The place in the firing order: the one number a piece carries, drawn large enough to read.
-      bodies += `<circle cx="${bx}" cy="${by}" r="10" fill="${isJammed ? BAD : '#ffffff'}" stroke="${INK}" stroke-width="1.8"/><text x="${bx}" y="${by + 0.5}" font-size="13" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="${isJammed ? '#ffffff' : INK}">${hit.n}</text>`;
-    }
+    // No number for the firing order: the owner had it removed. The order is read by following the spark from piece to piece.
+    else bodies += label(baseResults(p.def), at.x, at.y, CELL);
     if (view.locked?.includes(p.uid)) {
-      // A pin in the corner of the handle cell below the firing number, clear of the label.
+      // A pin in the corner of the handle cell, clear of the label.
       const px = shape.handle.x * CELL + 10;
       const py = shape.handle.y * CELL + CELL - 9;
       bodies += `<circle cx="${px}" cy="${py}" r="5" fill="#ffffff" stroke="${INK}" stroke-width="1.6"/><circle cx="${px}" cy="${py}" r="1.9" fill="${INK}"/>`;

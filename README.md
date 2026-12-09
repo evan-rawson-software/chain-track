@@ -120,7 +120,7 @@ For testing: `?seats=3` plays three seats on one screen, and `?net=local` connec
 same browser without the network.
 
 Simplifications, to be replaced later: one act; the host cannot be changed; any player can spend
-the shared purse; the firing order is always numbered on the board.
+the shared purse.
 
 A piece shows an icon for each kind of thing it does and no amounts. Rest the pointer on a piece,
 or tap it, to see the numbers.

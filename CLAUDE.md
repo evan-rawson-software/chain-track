@@ -45,7 +45,8 @@ look at the changed screens at phone width, before pushing.
   and across devices.
 - **No forecast.** The owner had the summary of what a round will do removed. Do not add text or
   marks that work out the round for the players: a jam or a cut is drawn only once its piece fires.
-- **No numbers on pieces, except the firing order.** The owner found them too small to read. A
+- **No numbers on pieces, not even the firing order.** The owner found amounts too small to read
+  and later had the order numbers removed as well: players follow the spark to read the order. A
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
   the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `app.ts`).
 - **The main menu is four options and nothing else:** Single player, Multiplayer, Settings, Exit.
@@ -60,7 +61,8 @@ look at the changed screens at phone width, before pushing.
   piece in hand follows the pointer and a faint copy shows the cell it would land on. Do not mark
   the cells a piece fits: the owner wants players to work that out.
 - **Keep tooltips short.** The owner has had lines removed that repeat what the piece already
-  shows: its place in the firing order, that tabs split the spark or that none ends it, and which
+  shows or that players are meant to work out: its place in the firing order, that tabs split the
+  spark or that none ends it, and which
   enemy a piece belongs to. Say what a piece does and what that comes to where it stands.
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
   and "The spark reaches..." removed from the fight screen. They are still shown while arranging.

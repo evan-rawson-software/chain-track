@@ -705,7 +705,7 @@ export function startApp(root: HTMLElement): void {
     const piece = foe?.board.pieces[uid];
     const def = piece ? defs[piece.def] : undefined;
     if (!foe || !def) return null;
-    // An enemy's pieces are weaker than written, so this line has the real amounts. Its place in the order is on the piece.
+    // An enemy's pieces are weaker than written, so this line has the real amounts. Its place in the order is not said: the owner wants that left to the players.
     const firings = foe.steps
       .filter((step) => step.uid === uid && step.results.length > 0)
       .map((step) => h('li', {}, `${step.charge > 0 ? `Here, at Charge ${step.charge}: ` : 'Here: '}${step.results.map((r) => resultText(r)).join(', ')}.`));
@@ -1092,7 +1092,7 @@ export function startApp(root: HTMLElement): void {
         : reached === onBoardCount
           ? onBoardCount === 1
             ? 'The spark reaches the one piece on the board.'
-            : `The spark reaches all ${onBoardCount} pieces on the board. The numbers show the order.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`
+            : `The spark reaches all ${onBoardCount} pieces on the board.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`
           : `The spark reaches ${reached} of ${onBoardCount} pieces. Faded pieces are not connected, so they will not fire.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`;
     return h(
       'section',
@@ -1169,7 +1169,7 @@ export function startApp(root: HTMLElement): void {
     if (def.anchor) notes.push(h('li', {}, 'Anchored: it cannot be jammed or staggered.'));
     if (step) {
       // The numbers are not drawn on the piece, so this is where they are: what it comes to where it stands now.
-      // Its place in the order is on the piece, and with no Charge a plain piece does just what is written above.
+      // Its place in the order is not said, and with no Charge a plain piece does just what is written above.
       const moves = def.effects.some((e) => (e.kind === 'damage' || e.kind === 'block') && ((e.grow ?? 0) > 0 || (e.near ?? 0) > 0));
       for (const { s } of firings) {
         if (!s.fired || s.results.length === 0 || (s.charge === 0 && !moves)) continue;
