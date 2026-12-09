@@ -26,7 +26,7 @@ import { CODE_LENGTH, tidyCode } from '../net/protocol';
 import type { Votes } from '../net/protocol';
 import { content, defs as writtenDefs, rules as baseRules } from '../rules/content';
 import { columns, h, sleep } from './dom';
-import { connChips, pieceNotes } from './parts';
+import { connChips, menuButton, pieceNotes } from './parts';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
 import { KIND_NAME, runScreen, statusStrip } from './runscreens';
@@ -692,14 +692,8 @@ export function startApp(root: HTMLElement): void {
       { class: 'tooltip', role: 'tooltip' },
       h('div', { class: 'detail-head' }, h('h3', {}, def.rare ? `★ ${def.name}` : def.name), h('span', { class: 'fine' }, piece ? `${nameOf(piece.owner)} · ${size}` : size)),
       connChips(def),
-      h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), ownNote(def), facts),
+      h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), facts),
     );
-  }
-
-  /** A line for a piece that only one enemy has. */
-  function ownNote(def: Defs[string]): HTMLElement | null {
-    const from = def.enemy ? content.enemies.find((e) => e.id === def.enemy) : undefined;
-    return from ? h('li', {}, `Only ${from.name} has this piece. Beat it for a chance to win one.`) : null;
   }
 
   /** The enemy's board on screen, with its spark's steps, kept for the tooltip and for playback. */
@@ -711,14 +705,13 @@ export function startApp(root: HTMLElement): void {
     const piece = foe?.board.pieces[uid];
     const def = piece ? defs[piece.def] : undefined;
     if (!foe || !def) return null;
-    const nth = (i: number) => `${i + 1}${i > 2 && i < 20 ? 'th' : ['st', 'nd', 'rd'][i % 10] ?? 'th'}`;
+    // An enemy's pieces are weaker than written, so this line has the real amounts. Its place in the order is on the piece.
     const firings = foe.steps
-      .map((step, i) => ({ step, i }))
-      .filter((x) => x.step.uid === uid)
-      .map(({ step, i }) => h('li', {}, `On its board it fires ${nth(i)}${step.charge > 0 ? `, at Charge ${step.charge}` : ''}: ${step.results.map((r) => resultText(r)).join(', ')}.`));
+      .filter((step) => step.uid === uid && step.results.length > 0)
+      .map((step) => h('li', {}, `${step.charge > 0 ? `Here, at Charge ${step.charge}: ` : 'Here: '}${step.results.map((r) => resultText(r)).join(', ')}.`));
     return {
       name: def.rare ? `★ ${def.name}` : def.name,
-      body: h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), ownNote(def), firings),
+      body: h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), firings),
     };
   }
 
@@ -852,7 +845,7 @@ export function startApp(root: HTMLElement): void {
       case 'stagger':
         return "staggers the other side's next piece";
       case 'clear':
-        return 'takes the jams and cuts off its own board';
+        return 'undoes what the other side has done to its board';
       case 'backlash':
         return `costs its own side ${r.value}`;
       case 'bash':
@@ -862,9 +855,9 @@ export function startApp(root: HTMLElement): void {
       case 'thorns':
         return `raises thorns of ${r.value}`;
       case 'jam':
-        return `jams ${lines(r.line === 'rows' ? 'row' : 'column')} on the other board`;
+        return `stops ${lines(r.line === 'rows' ? 'row' : 'column')} of the other board firing`;
       case 'cut':
-        return `cuts the other board after ${lines(r.line === 'rows' ? 'row' : 'column')}`;
+        return `takes the Charge from ${lines(r.line === 'rows' ? 'row' : 'column')} of the other board`;
     }
   }
 
@@ -1028,10 +1021,10 @@ export function startApp(root: HTMLElement): void {
           'ul',
           {},
           h('li', {}, 'A spark runs through its board as one runs through yours. Each beat, your next piece fires, then its next piece.'),
-          h('li', {}, 'Its pieces do to you what yours do to it: damage comes your way, and block and healing are its own.'),
+          h('li', {}, 'Its pieces do to you what yours do to it: damage comes your way, and its block is its own.'),
           h('li', {}, `Here its pieces are ${f.foePercent}% as strong as they would be on your board. Tap one of its pieces, or rest the pointer on it, to see what it comes to: those amounts already allow for that.`),
           e.unique.map((p) => h('li', {}, h('strong', {}, p.name), ', which only it has: ', p.effects.map((x) => effectText(x)).join('. '), '.')),
-          h('li', {}, 'Win the fight and each player may take one of the pieces it builds from.'),
+          h('li', {}, 'Win the fight and each player is offered one of the pieces only it has.'),
         ),
       ),
     );
@@ -1169,17 +1162,18 @@ export function startApp(root: HTMLElement): void {
     const placed = locate(b, uid);
     const firings = steps.map((s, i) => ({ s, i })).filter((x) => x.s.uid === uid);
     const step = firings[0]?.s;
-    const nth = (i: number) => `${i + 1}${i > 2 && i < 20 ? 'th' : ['st', 'nd', 'rd'][i % 10] ?? 'th'}`;
     const notes: HTMLElement[] = [];
-    const tabs = def.ports.filter((port) => port.kind === 'tab').length;
-    const sockets = def.ports.length - tabs;
+    const sockets = def.ports.filter((port) => port.kind === 'socket').length;
     if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Feed the second one from another branch, or lead the spark back round to it in a loop.'));
     if (def.anchor) notes.push(h('li', {}, 'Anchored: it cannot be jammed or staggered.'));
     if (step) {
-      for (const { s, i } of firings) {
-        // The numbers are not drawn on the piece, so this is where they are: what it comes to where it stands now.
-        const comes = s.fired && s.results.length > 0 ? ` Where it stands now: ${s.results.map((r) => resultText(r)).join(', ')}.` : '';
-        notes.push(h('li', {}, `Fires ${nth(i)} at Charge ${s.charge}${s.charge > 0 ? `, so its amounts are up ${chargeBonus(s.charge, rules())}%` : ''}.${comes}`));
+      // The numbers are not drawn on the piece, so this is where they are: what it comes to where it stands now.
+      // Its place in the order is on the piece, and with no Charge a plain piece does just what is written above.
+      const moves = def.effects.some((e) => (e.kind === 'damage' || e.kind === 'block') && ((e.grow ?? 0) > 0 || (e.near ?? 0) > 0));
+      for (const { s } of firings) {
+        if (!s.fired || s.results.length === 0 || (s.charge === 0 && !moves)) continue;
+        const lead = s.charge > 0 ? `At Charge ${s.charge}, up ${chargeBonus(s.charge, rules())}%: ` : 'Here: ';
+        notes.push(h('li', {}, `${lead}${s.results.map((r) => resultText(r)).join(', ')}.`));
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
@@ -1231,7 +1225,7 @@ export function startApp(root: HTMLElement): void {
               ),
             ),
           ),
-          h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), ownNote(def), notes),
+          h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), notes),
         ),
       ),
       h('p', { class: 'fine hint' }, hint),
@@ -1316,15 +1310,14 @@ export function startApp(root: HTMLElement): void {
               ),
               h('button', { type: 'button', class: `primary${asked({ kind: 'round' }) ? ' asked' : ''}`, onclick: play }, 'Play round'),
             ]
-        : [
-            h('button', { type: 'button', onclick: toSetup }, session ? 'Leave the game' : 'Leave for now'),
-            h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight'),
-          ];
+        : [h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight')];
 
     return [
       h(
         'header',
         { class: 'top' },
+        // Not while a round is playing back: leaving then would cut the playback short.
+        menuButton(toSetup, session !== null, state.playing),
         h('h1', {}, inFight ? 'Fight' : 'Arrange the board'),
         h('span', { class: 'fine' }, KIND_NAME[run.encounter?.tier === 'boss' ? 'boss' : run.encounter?.tier === 'elite' ? 'elite' : 'fight']),
       ),

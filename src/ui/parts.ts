@@ -37,6 +37,15 @@ export function pieceNotes(def: PieceDef): string[] {
   return notes;
 }
 
+/**
+ * The way back to the main menu: a small button for the top left of every
+ * screen in a run. The run is saved at every step, so nothing is lost. Online
+ * it says what it does there, which is leave the game.
+ */
+export function menuButton(go: () => void, online: boolean, disabled = false): HTMLElement {
+  return h('button', { type: 'button', class: 'to-menu', disabled, onclick: go }, online ? 'Leave game' : 'Main menu');
+}
+
 /** A piece shown on its own with what it does, and buttons beside it. */
 export function pieceCard(def: PieceDef, owner: number, ...actions: (HTMLElement | null)[]): HTMLElement {
   return h(

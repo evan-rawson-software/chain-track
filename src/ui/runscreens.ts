@@ -6,7 +6,7 @@ import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, OWNER_COLOR, pieceSvg } from './draw';
 import { iconAt, ICONS } from './icons';
-import { effectsText, ownedPieces, pieceCard } from './parts';
+import { effectsText, menuButton, ownedPieces, pieceCard } from './parts';
 import { effectText } from './text';
 
 export interface RunCtx {
@@ -181,7 +181,7 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
   });
   const kinds = [...new Set(run.map.floors.flat().map((n) => n.kind))];
   return [
-    h('header', { class: 'top' }, h('h1', {}, 'The map'), h('span', { class: 'fine' }, `Run ${run.seed}`)),
+    h('header', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null), h('h1', {}, 'The map'), h('span', { class: 'fine' }, `Run ${run.seed}`)),
     statusStrip(run),
     h(
       'section',
@@ -202,7 +202,6 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
       ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
       ctx.waiting,
       ctx.workbench?.detail ?? null,
-      h('div', { class: 'actions' }, h('button', { type: 'button', onclick: ctx.home }, ctx.seat === null ? 'Leave for now' : 'Leave the game')),
     ),
   ];
 }
@@ -226,7 +225,7 @@ function boardPeek(ctx: RunCtx): HTMLElement {
 function rewardScreen(ctx: RunCtx): HTMLElement[] {
   const { run, defs, content } = ctx;
   return [
-    h('header', { class: 'top' }, h('h1', {}, run.players > 1 ? 'A piece each' : 'Choose a piece')),
+    h('header', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null), h('h1', {}, run.players > 1 ? 'A piece each' : 'Choose a piece')),
     statusStrip(run),
     ...run.offers!.map((list, player) =>
       h(
@@ -298,6 +297,8 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
             : null,
         );
   return [
+    // The event's name is on a sticker, so the way back to the menu has a row of its own above it.
+    h('div', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null)),
     h('header', { class: 'top sticker' }, h('h1', {}, event.name)),
     statusStrip(run),
     h('section', { class: 'panel event' }, h('p', { class: 'event-text' }, event.text), body),
@@ -324,7 +325,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
   const fee = freeCost(run, content);
   const left = shop.stock.filter((item) => item !== null).length;
   return [
-    h('header', { class: 'top' }, h('h1', {}, 'Shop')),
+    h('header', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null), h('h1', {}, 'Shop')),
     statusStrip(run),
     h(
       'section',

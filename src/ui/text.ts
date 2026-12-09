@@ -39,19 +39,15 @@ export function effectText(e: Effect): string {
     case 'stagger':
       return "The other side's next piece does not fire";
     case 'clear':
-      return 'Takes every jam and cut off your own board';
+      return 'Undoes what the other side has done to your board this round: your pieces fire and keep their Charge';
     case 'backlash':
       return `Your own side takes ${e.amount}`;
     case 'bash':
       return e.amount === 100 ? 'Deal damage equal to the block you have at that moment' : `Deal damage equal to ${e.amount}% of the block you have at that moment`;
     case 'jam':
-      return e.line === 'columns'
-        ? 'Jams, on the other board, every column this piece stands in, for the rest of the round'
-        : 'Jams, on the other board, every row this piece stands in, for the rest of the round';
+      return `Pieces on the other board in the same ${e.line} as this one do not fire, for the rest of the round`;
     case 'cut':
-      return e.line === 'columns'
-        ? 'Cuts the other board from top to bottom, level with this piece\'s right edge, for the rest of the round'
-        : 'Cuts the other board from side to side, level with this piece\'s bottom edge, for the rest of the round';
+      return `Pieces on the other board in the same ${e.line} as this one lose their Charge, for the rest of the round`;
   }
 }
 

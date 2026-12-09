@@ -54,9 +54,9 @@ export type Effect =
   | { kind: 'steal'; amount: number }
   /** The next piece of this side to fire does everything twice. */
   | { kind: 'echo' }
-  /** Jams, on the other side's board, every column or row this piece stands in, for the rest of the round. */
+  /** For the rest of the round, pieces on the other side's board in the columns or rows this piece stands in do not fire. */
   | { kind: 'jam'; line: Line }
-  /** Cuts the other side's board along this piece's right edge (columns) or bottom edge (rows), for the rest of the round. */
+  /** For the rest of the round, pieces on the other side's board in the columns or rows this piece stands in take the spark with no Charge. */
   | { kind: 'cut'; line: Line };
 
 /** A tab sticks out of a piece; a socket is the notch a tab fits into. */
@@ -193,16 +193,16 @@ export interface EnemyDef {
 }
 
 /** A line between two columns ('v') or two rows ('h'): after column or row `after`. */
-export interface Cut {
-  axis: 'v' | 'h';
-  after: number;
-}
-
-/** What the other side has done to a board so far this round. */
+/**
+ * What the other side has done to a board so far this round. A piece with a
+ * cell in a jammed column or row does not fire. A piece with a cell in a cut
+ * column or row takes the spark with no Charge.
+ */
 export interface Marks {
   jamColumns: number[];
   jamRows: number[];
-  cuts: Cut[];
+  cutColumns: number[];
+  cutRows: number[];
 }
 
 export type FightResult = 'ongoing' | 'won' | 'lost';

@@ -4,7 +4,7 @@ import type { Fight, FightEvent, Marks } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
 type B = ReturnType<typeof board>;
-const calm: Marks = { jamColumns: [], jamRows: [], cuts: [] };
+const calm: Marks = { jamColumns: [], jamRows: [], cutColumns: [], cutRows: [] };
 const run = (b: B, marks = calm) => resolveChain(b, defs, rules, marks);
 const order = (b: B, marks = calm) => run(b, marks).map((s) => s.uid);
 const charges = (b: B, marks = calm) => run(b, marks).map((s) => s.charge);
@@ -162,20 +162,28 @@ describe('jams', () => {
 });
 
 describe('cuts', () => {
-  it('resets Charge for a link that crosses the line', () => {
-    const steps = run(board(1, ROW), { ...calm, cuts: [{ axis: 'v', after: 1 }] });
+  it('gives a piece in a cut column the spark with no Charge, and the count starts again from it', () => {
+    const steps = run(board(1, ROW), { ...calm, cutColumns: [2] });
     expect(steps.map((s) => s.charge)).toEqual([0, 1, 0, 1]);
+    expect(steps.map((s) => s.fired)).toEqual([true, true, true, true]);
     expect(steps[2].broke).toBe('cut');
   });
 
-  it('does nothing to a single piece lying across it', () => {
-    expect(charges(board(1, ['ee@0,1', 'bar@1,1', 'ee#2@3,1']), { ...calm, cuts: [{ axis: 'v', after: 1 }] })).toEqual([0, 1, 2]);
+  it('counts a piece with any of its cells in the column', () => {
+    // The bar lies in columns 1 and 2.
+    expect(charges(board(1, ['ee@0,1', 'bar@1,1', 'ee#2@3,1']), { ...calm, cutColumns: [2] })).toEqual([0, 0, 1]);
   });
 
-  it('cuts links going down as well as across', () => {
+  it('cuts rows the same way, and a column with no piece in it changes nothing', () => {
     const b = board(1, ['bend@0,1', 'ne@0,2']);
-    expect(charges(b, { ...calm, cuts: [{ axis: 'h', after: 1 }] })).toEqual([0, 0]);
-    expect(charges(b, { ...calm, cuts: [{ axis: 'v', after: 0 }] })).toEqual([0, 1]);
+    expect(charges(b, { ...calm, cutRows: [2] })).toEqual([0, 0]);
+    expect(charges(b, { ...calm, cutColumns: [1] })).toEqual([0, 1]);
+  });
+
+  it('has nothing to take from the first piece on the path', () => {
+    const steps = run(board(1, ROW), { ...calm, cutColumns: [0] });
+    expect(steps.map((s) => s.charge)).toEqual([0, 1, 2, 3]);
+    expect(steps[0].broke).toBeUndefined();
   });
 });
 
@@ -307,7 +315,7 @@ describe('a piece that jams or cuts the other board', () => {
     // The enemy's jam fires second, so the party's first two pieces have already fired.
     const r = play(fight(ROW, ['ee@0,1', 'jamr@1,1']));
     expect(fired(r.events, 'party')).toEqual([true, true, false, false]);
-    expect(pieces(r.events)[3].partyMarks).toEqual({ jamColumns: [], jamRows: [1], cuts: [] });
+    expect(pieces(r.events)[3].partyMarks).toEqual({ ...calm, jamRows: [1] });
   });
 
   it('jams the columns it stands in', () => {
@@ -336,16 +344,20 @@ describe('a piece that jams or cuts the other board', () => {
     expect(fired(play({ ...one.fight, foe: board(1, []) }).events, 'party')).toEqual([true, true, true, true]);
   });
 
-  it('cuts the other board along its right edge, so Charge is lost across that line', () => {
-    const r = play(fight(ROW, ['cutc@0,1']));
-    // The cut falls after column 0 once the party's first piece has fired.
-    expect(pieces(r.events).filter((ev) => ev.side === 'party').map((ev) => ev.step.charge)).toEqual([0, 0, 1, 2]);
-    expect(pieces(r.events).at(-1)!.partyMarks.cuts).toEqual([{ axis: 'v', after: 0 }]);
+  it('cuts the columns it stands in on the other board: pieces there that have yet to fire lose their Charge', () => {
+    // The party's second piece stands below its first, in column 0, where the enemy's first piece cuts.
+    const r = play(fight(['bend@0,1', 'ne@0,2'], ['cutc@0,1']));
+    expect(pieces(r.events).filter((ev) => ev.side === 'party').map((ev) => ev.step.charge)).toEqual([0, 0]);
+    expect(pieces(r.events).at(-1)!.partyMarks).toEqual({ ...calm, cutColumns: [0] });
+    // A row of pieces leaves column 0 after its first piece, so the same cut costs it nothing.
+    expect(pieces(play(fight(ROW, ['cutc@0,1'])).events).filter((ev) => ev.side === 'party').map((ev) => ev.step.charge)).toEqual([0, 1, 2, 3]);
   });
 
-  it('cuts the other board along its bottom edge when it cuts rows', () => {
-    const r = play(fight(['ee@0,1', 'bend@1,1', 'ne@1,2'], ['cutr@0,1']));
-    expect(pieces(r.events).filter((ev) => ev.side === 'party').map((ev) => ev.step.charge)).toEqual([0, 1, 0]);
+  it('cuts the rows it stands in when it cuts rows', () => {
+    // Every piece of the party's is in row 1, so each one after the cut takes the spark with no Charge.
+    const r = play(fight(ROW, ['cutr@0,1']));
+    expect(pieces(r.events).filter((ev) => ev.side === 'party').map((ev) => ev.step.charge)).toEqual([0, 0, 0, 0]);
+    expect(pieces(r.events).at(-1)!.partyMarks).toEqual({ ...calm, cutRows: [1] });
   });
 
   it('drops a line the other board does not have', () => {

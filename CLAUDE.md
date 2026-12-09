@@ -59,6 +59,12 @@ look at the changed screens at phone width, before pushing.
   drop goes through `change`, the same as a tap, so the rules still decide what is allowed. The
   piece in hand follows the pointer and a faint copy shows the cell it would land on. Do not mark
   the cells a piece fits: the owner wants players to work that out.
+- **Keep tooltips short.** The owner has had lines removed that repeat what the piece already
+  shows: its place in the firing order, that tabs split the spark or that none ends it, and which
+  enemy a piece belongs to. Say what a piece does and what that comes to where it stands.
+- **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),
+  on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
+  the bottom.
 - The board can be arranged on the map as well as before a fight (`arrange` allows both phases).
 - Plain language in everything the player reads.
 - **The look is "Pop"**, chosen by the owner: flat bright colour, one dark outline colour
@@ -103,7 +109,9 @@ means the same on either board: damage goes to the other side. `resolveChain` is
 own, for drawing and tests.
 
 A jam or a cut is an effect of a piece (`{kind: 'jam' | 'cut', line: 'columns' | 'rows'}`) and
-lands on the other board in the columns or rows where the piece stands on its own. Each enemy has
+lands on the other board in the columns or rows where the piece stands on its own. A piece in a
+jammed column or row does not fire; a piece in a cut one fires with no Charge. The owner found
+the word "cut" confusing, so what players read describes both without the words. Each enemy has
 at least one piece only it has (`unique` in `content/enemies.json`, marked `enemy` when loaded) and
 a `pool` of ordinary ones. Unique pieces are in `defs` but not in `content.pieces`, so they are
 never dealt, sold or given by events; they are won from that enemy.

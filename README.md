@@ -55,8 +55,8 @@ the board, and the party can only add spare pieces.
   hits that come after it.
 - **Jams, cuts and thorns.** Every enemy has at least one piece that only it has. These **jam**
   the other board (a piece in a jammed column or row does not fire, and the spark leaves it with
-  no Charge), **cut** it (a link crossing the line carries no Charge; a piece lying across it is
-  safe) or raise **thorns** (the other side takes damage for every hit it lands). A jam or a cut
+  no Charge), **cut** it (a piece in a cut column or row fires with no Charge, and the count starts
+  again from it) or raise **thorns** (the other side takes damage for every hit it lands). A jam or a cut
   lands in the columns or rows where the piece stands on its own board, from the moment it fires
   to the end of the round.
 - **What pieces do.** Damage, block, weakening the other side's hits and extra Charge; damage

@@ -256,7 +256,7 @@ export interface BoardView {
 export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   const W = board.width * CELL;
   const H = board.height * CELL;
-  const { jamColumns, jamRows, cuts } = view.marks;
+  const { jamColumns, jamRows, cutColumns, cutRows } = view.marks;
   // A piece in a loop fires twice: keep its first place in the order, and add its firings together.
   const order = new Map<string, { step: ChainStep; n: number; times: number }>();
   view.steps.forEach((s, i) => {
@@ -270,15 +270,17 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   const pieces = onBoard(board, defs);
   let out =
     `<svg viewBox="${-MARGIN.left} ${-MARGIN.top} ${W + MARGIN.left + MARGIN.right} ${H + MARGIN.top + MARGIN.bottom}" class="board-svg" role="img" aria-label="The board">` +
-    `<defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="10" fill="${BAD}" fill-opacity="0.62"/></pattern></defs>`;
+    `<defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="10" fill="${BAD}" fill-opacity="0.62"/></pattern>` +
+    // Where Charge is lost: thin white stripes leaning the other way, so the two can be told apart and can overlap.
+    `<pattern id="drain" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="2.2" height="9" fill="#ffffff" fill-opacity="0.55"/></pattern></defs>`;
 
   // Column and row numbers.
   for (let x = 0; x < board.width; x++) {
-    const hot = jamColumns.includes(x);
+    const hot = jamColumns.includes(x) || cutColumns.includes(x);
     out += `<text class="axis${hot ? ' hot' : ''}" x="${x * CELL + CELL / 2}" y="-5" font-size="11" text-anchor="middle">${x + 1}</text>`;
   }
   for (let y = 0; y < board.height; y++) {
-    const hot = jamRows.includes(y);
+    const hot = jamRows.includes(y) || cutRows.includes(y);
     out += `<text class="axis${hot ? ' hot' : ''}" x="${W + 8}" y="${y * CELL + CELL / 2}" font-size="11" text-anchor="middle" dominant-baseline="central">${y + 1}</text>`;
   }
 
@@ -346,20 +348,13 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   }
   out += shadows + bodies + overlays;
 
-  // Jammed cells and cut lines go over the pieces so they can always be seen.
+  // Jammed cells and cells where Charge is lost go over the pieces so they can always be seen.
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x < board.width; x++) {
-      if (jamColumns.includes(x) || jamRows.includes(y)) {
-        out += `<rect x="${x * CELL}" y="${y * CELL}" width="${CELL}" height="${CELL}" fill="url(#hatch)" pointer-events="none"/>`;
-      }
+      const at = `x="${x * CELL}" y="${y * CELL}" width="${CELL}" height="${CELL}"`;
+      if (cutColumns.includes(x) || cutRows.includes(y)) out += `<rect ${at} fill="url(#drain)" pointer-events="none"/>`;
+      if (jamColumns.includes(x) || jamRows.includes(y)) out += `<rect ${at} fill="url(#hatch)" pointer-events="none"/>`;
     }
-  }
-  for (const cut of cuts) {
-    const at = (cut.after + 1) * CELL;
-    const line = cut.axis === 'v' ? `x1="${at}" y1="-4" x2="${at}" y2="${H + 3}"` : `x1="-4" y1="${at}" x2="${W + 3}" y2="${at}"`;
-    // A dashed white line with a dark edge, so it shows on the board and on every colour of piece.
-    out += `<line ${line} stroke="${INK}" stroke-width="7" stroke-dasharray="8 8" stroke-linecap="round" pointer-events="none"/>`;
-    out += `<line ${line} stroke="#ffffff" stroke-width="3.4" stroke-dasharray="8 8" stroke-linecap="round" pointer-events="none"/>`;
   }
 
   // Where the spark comes in: a gold point that reaches into the first piece's socket.

@@ -120,6 +120,36 @@ summary:focus-visible {
   gap: 8px;
 }
 
+/* The way back to the main menu, small, at the top left of a screen in a run. */
+.to-menu {
+  flex: none;
+  align-self: center;
+  padding: 4px 12px 5px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 0 3px 0 var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The title takes the room beside it, so what was at the right of the heading stays there. */
+.to-menu + h1 {
+  flex: 1;
+}
+
+/* The heading with that button stays at the top of the window, so the menu can be reached from anywhere down a long screen. */
+.top:has(> .to-menu) {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin: -12px -14px -6px;
+  padding: 10px 14px 8px;
+  background: var(--bg);
+}
+
 /* An event's name, on a tilted yellow sticker. */
 .top.sticker {
   align-self: flex-start;
@@ -1509,6 +1539,11 @@ button:disabled {
 }
 
 @media (min-width: 900px) {
+  .top:has(> .to-menu) {
+    margin: -20px -28px -6px;
+    padding: 16px 28px 8px;
+  }
+
   #app {
     max-width: 1280px;
     padding: 20px 28px 32px;

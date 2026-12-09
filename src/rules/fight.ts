@@ -8,7 +8,6 @@ import { changeFoe, foePool, makeFoe } from './foe';
 import type {
   Board,
   ChainStep,
-  Cut,
   Defs,
   EffectResult,
   EnemyDef,
@@ -22,7 +21,7 @@ import type {
 } from './types';
 
 /** A board nobody has jammed or cut. */
-export const NO_MARKS: Marks = { jamColumns: [], jamRows: [], cuts: [] };
+export const NO_MARKS: Marks = { jamColumns: [], jamRows: [], cutColumns: [], cutRows: [] };
 
 /** The percent that this much Charge adds. Later points are worth less than earlier ones. */
 export function chargeBonus(charge: number, rules: Rules): number {
@@ -89,22 +88,18 @@ function walkOf(board: Board, defs: Defs, percent: number, round: number): Walk 
   };
 }
 
-const crosses = (cuts: Cut[], via: NonNullable<Visit['via']>): boolean =>
-  cuts.some((cut) =>
-    cut.axis === 'v' ? via.dx !== 0 && Math.min(via.x, via.x + via.dx) === cut.after : via.dy !== 0 && Math.min(via.y, via.y + via.dy) === cut.after,
-  );
-
 const unique = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
 
 /**
  * Fire the next stop on a board's path, given the jams and cuts on that board
  * right now. A jammed piece does nothing and passes the spark on with no
- * Charge; a link that crosses a cut carries no Charge either.
+ * Charge. A piece standing in a cut column or row fires, but takes the spark
+ * with no Charge, so the count starts again from it.
  */
 function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered = false): ChainStep {
   const visit = walk.path[index];
   const p = walk.pieces.get(visit.uid)!;
-  const cut = visit.via !== null && crosses(marks.cuts, visit.via);
+  const cut = visit.parent >= 0 && p.cells.some((c) => marks.cutColumns.includes(c.x) || marks.cutRows.includes(c.y));
   const broke: ChainStep['broke'] = cut ? 'cut' : visit.parent >= 0 && walk.jammed[visit.parent] ? 'jam' : undefined;
   const charge = visit.parent < 0 || cut ? 0 : walk.out[visit.parent];
   const isJammed = !p.def.anchor && p.cells.some((c) => marks.jamColumns.includes(c.x) || marks.jamRows.includes(c.y));
@@ -124,12 +119,10 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
     if (effect.kind === 'charge') {
       extra += effect.amount;
       results.push({ kind: 'charge', value: effect.amount, hits: 1 });
-    } else if (effect.kind === 'jam') {
+    } else if (effect.kind === 'jam' || effect.kind === 'cut') {
+      // Both land in the columns or rows where this piece stands on its own board.
       const at = unique(p.cells.map((c) => (effect.line === 'columns' ? c.x : c.y)));
-      results.push({ kind: 'jam', value: 0, hits: 1, line: effect.line, at });
-    } else if (effect.kind === 'cut') {
-      const at = [Math.max(...p.cells.map((c) => (effect.line === 'columns' ? c.x : c.y)))];
-      results.push({ kind: 'cut', value: 0, hits: 1, line: effect.line, at });
+      results.push({ kind: effect.kind, value: 0, hits: 1, line: effect.line, at });
     } else if (effect.kind === 'stagger' || effect.kind === 'clear' || effect.kind === 'echo') {
       results.push({ kind: effect.kind, value: 0, hits: 1 });
     } else if (effect.kind === 'ward') {
@@ -160,18 +153,11 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
   return { uid: visit.uid, from: visit.from, fired: true, charge, broke, results };
 }
 
-/** Add a piece's jam or cut to the other side's board. Lines that board does not have are dropped. */
+/** Add a piece's jam or cut to the other side's board. Columns and rows that board does not have are dropped. */
 function mark(marks: Marks, r: EffectResult, board: Board): Marks {
-  const at = r.at ?? [];
-  if (r.kind === 'jam') {
-    return r.line === 'columns'
-      ? { ...marks, jamColumns: unique([...marks.jamColumns, ...at.filter((c) => c < board.width)]) }
-      : { ...marks, jamRows: unique([...marks.jamRows, ...at.filter((y) => y < board.height)]) };
-  }
-  const axis = r.line === 'columns' ? 'v' : 'h';
-  const most = r.line === 'columns' ? board.width - 1 : board.height - 1;
-  const fresh = at.filter((n) => n < most && !marks.cuts.some((c) => c.axis === axis && c.after === n)).map((after): Cut => ({ axis, after }));
-  return { ...marks, cuts: [...marks.cuts, ...fresh] };
+  const at = (r.at ?? []).filter((n) => n < (r.line === 'columns' ? board.width : board.height));
+  const key = r.kind === 'jam' ? (r.line === 'columns' ? 'jamColumns' : 'jamRows') : r.line === 'columns' ? 'cutColumns' : 'cutRows';
+  return { ...marks, [key]: unique([...marks[key], ...at]) };
 }
 
 /**
