@@ -2,29 +2,29 @@
   {
     "id": "stoker",
     "name": "Stoker",
-    "blurb": "Big single hits. Pieces that grow as a fight goes on, and pieces that hit so hard they hurt you too.",
+    "blurb": "Big single hits and burn. Pieces that grow as a fight goes on, and pieces that hit so hard they hurt you too.",
     "starters": ["spark", "twinflame", "breakwater", "inferno", "cinderfall"],
-    "pool": ["bellows", "sparkler", "fork", "twinflame", "inferno", "zigzag", "hammerfall", "meteor", "forge", "kindling", "smoulder", "embertrail", "wildfire", "meltdown", "maul"]
+    "pool": ["bellows", "sparkler", "fork", "twinflame", "inferno", "zigzag", "hammerfall", "meteor", "forge", "kindling", "smoulder", "embertrail", "wildfire", "meltdown", "maul", "pyre", "flareup", "furnace"]
   },
   {
     "id": "keeper",
     "name": "Keeper",
-    "blurb": "Builds block, then hits with it. Pieces that are stronger packed together, and pieces that cannot be jammed.",
+    "blurb": "Builds block, then hits with it. Wards, pieces that are stronger packed together, and pieces that cannot be jammed.",
     "starters": ["ripple", "spray", "barnacle", "ram", "stillwater"],
-    "pool": ["seawall", "tidalwall", "bulwark", "bastion", "monsoon", "delta", "sluice", "spray", "cobble", "barnacle", "mooring", "stockade", "ram", "batteringram", "citadel"]
+    "pool": ["seawall", "tidalwall", "bulwark", "bastion", "monsoon", "delta", "sluice", "spray", "cobble", "barnacle", "mooring", "stockade", "ram", "batteringram", "citadel", "gatehouse", "laststand"]
   },
   {
     "id": "skirmisher",
     "name": "Skirmisher",
-    "blurb": "Many small hits, some that ignore block. Staggers the enemy's pieces so they do not fire.",
+    "blurb": "Many small hits, some that ignore block. Staggers the enemy's pieces, opens it up to bigger hits, and finishes it off.",
     "starters": ["crosswind", "galeblade", "eddy", "bola", "harpoon"],
-    "pool": ["crosswind", "galeblade", "tempest", "thunderhead", "trident", "crossroads", "cyclone", "needle", "splinter", "harpoon", "caltrop", "bola", "trip", "scour", "recoil"]
+    "pool": ["crosswind", "galeblade", "tempest", "thunderhead", "trident", "crossroads", "cyclone", "needle", "splinter", "harpoon", "caltrop", "bola", "trip", "scour", "recoil", "stiletto", "hamstring", "killingblow"]
   },
   {
     "id": "weaver",
     "name": "Weaver",
-    "blurb": "Splits and joins the spark. Heals, takes health from the enemy, and clears jams and cuts off the board.",
-    "starters": ["prism", "mend", "updraft", "whirl", "stillwater"],
-    "pool": ["prism", "mend", "confluence", "nexus", "whirlpool", "siphon", "leechvine", "reaver", "tidewraith", "sweep", "tidebreak", "riffle", "riptide", "backdraft"]
+    "blurb": "Splits and joins the spark. Wards off hits, takes the enemy's block, makes pieces fire twice, and clears jams and cuts.",
+    "starters": ["prism", "echo", "breakwater", "cinderfall", "siphon"],
+    "pool": ["prism", "mend", "confluence", "nexus", "whirlpool", "siphon", "leechvine", "reaver", "tidewraith", "sweep", "tidebreak", "riffle", "riptide", "backdraft", "echo", "chorus", "sanctuary"]
   }
 ]

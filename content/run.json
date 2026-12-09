@@ -104,7 +104,7 @@
     "sellPercent": 50,
     "heal": {
       "coinsPerPlayer": 10,
-      "percent": 25
+      "percent": 0
     },
     "free": {
       "start": 15,

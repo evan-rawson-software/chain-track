@@ -46,10 +46,11 @@ export function pieceStrength(p: PieceDef): number {
       case 'damage': {
         const base = e.amount * (e.hits ?? 1);
         // Ignoring block is worth a third more, and healing by the damage done half as much again.
-        return n + Math.floor((base * (e.pierce ? 4 : 3) * (e.leech ? 3 : 2)) / 6) + extra(e);
+        // So is doubling when one side or the other is at half health: it holds about half the time.
+        return n + Math.floor((base * (e.pierce ? 4 : 3) * (e.leech ? 3 : 2) * (e.wounded || e.finish ? 3 : 2)) / 12) + extra(e);
       }
       case 'block':
-        return n + e.amount + extra(e);
+        return n + Math.floor((e.amount * (e.wounded ? 3 : 2)) / 2) + extra(e);
       case 'charge':
         return n + e.amount * 4;
       // Weaken is a percent: three points of it count as one.
@@ -57,6 +58,21 @@ export function pieceStrength(p: PieceDef): number {
         return n + Math.floor(e.amount / 3);
       case 'thorns':
         return n + e.amount * 4;
+      // Burn lands once for each piece the other side has yet to fire: counted as four.
+      case 'burn':
+        return n + e.amount * 4;
+      // A ward stops one hit, whatever its size.
+      case 'ward':
+        return n + e.amount * 5;
+      // Expose is a percent, like weaken.
+      case 'expose':
+        return n + Math.floor(e.amount / 3);
+      // Stolen block is only there to take when the other side has raised some.
+      case 'steal':
+        return n + Math.floor((e.amount * 2) / 3);
+      // What an echo is worth depends on the piece after it.
+      case 'echo':
+        return n + 10;
       case 'jam':
       case 'cut':
         return n + 6;
@@ -72,11 +88,16 @@ export function pieceStrength(p: PieceDef): number {
       // A percent of the side's block: ten points of it count as one.
       case 'bash':
         return n + Math.floor(e.amount / 10);
-      default:
+      case 'heal':
         return n + e.amount;
     }
   }, 0);
   return total + (p.anchor ? 2 : 0);
+}
+
+/** Does this piece restore health, by healing or by damage that heals? */
+export function heals(p: PieceDef): boolean {
+  return p.effects.some((e) => e.kind === 'heal' || (e.kind === 'damage' && e.leech === true));
 }
 
 /** How complex a piece's outline is: the number of corners in it. */
@@ -120,7 +141,7 @@ export function pieceProblems(p: PieceDef): string[] {
   for (const e of p.effects) {
     if (e.kind === 'jam' || e.kind === 'cut') {
       if (e.line !== 'columns' && e.line !== 'rows') out.push(`${p.id}: a jam or a cut must say columns or rows.`);
-    } else if (e.kind === 'stagger' || e.kind === 'clear') continue;
+    } else if (e.kind === 'stagger' || e.kind === 'clear' || e.kind === 'echo') continue;
     else if (!whole(e.amount)) out.push(`${p.id}: effect amount must be a whole number above 0.`);
     else if ((e.kind === 'damage' || e.kind === 'block') && ((e.grow !== undefined && !whole(e.grow)) || (e.near !== undefined && !whole(e.near)))) {
       out.push(`${p.id}: what a piece gains each round or from each neighbour must be a whole number above 0.`);
@@ -149,6 +170,13 @@ export function contentProblems(): string[] {
     if (ids.has(p.id)) out.push(`Piece id ${p.id} is used twice.`);
     ids.add(p.id);
     out.push(...pieceProblems(p));
+  }
+  // The owner's rule: players heal at rests, not with pieces. No piece a player can be given may heal.
+  // A boss's own pieces cannot be won, since the boss ends the run, so a boss may still heal itself.
+  const bosses = new Set(enemyList.filter((e) => e.tier === 'boss').map((e) => e.id));
+  for (const p of [...pieceList, ...uniqueList]) {
+    if (p.enemy !== undefined && bosses.has(p.enemy)) continue;
+    if (heals(p)) out.push(`${p.id}: a piece that players can be given must not heal.`);
   }
   out.push(...runProblems(content));
   return out;

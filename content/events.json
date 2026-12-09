@@ -112,14 +112,9 @@
     "text": "An old well, its rim worn smooth. Coins glint a long way down.",
     "choices": [
       {
-        "label": "Drink",
-        "effects": [
-          {
-            "op": "heal",
-            "amount": 8
-          }
-        ],
-        "outcome": "The water is cold and clean."
+        "label": "Walk on",
+        "effects": [],
+        "outcome": "The well keeps its coins."
       },
       {
         "label": "Throw in a coin and wish",
@@ -224,12 +219,7 @@
       },
       {
         "label": "Bow and move on",
-        "effects": [
-          {
-            "op": "heal",
-            "amount": 4
-          }
-        ],
+        "effects": [],
         "outcome": "The hum follows you a little way down the road."
       }
     ]
@@ -309,8 +299,8 @@
             "amount": 12
           },
           {
-            "op": "heal",
-            "amount": 12
+            "op": "gainMaxHealth",
+            "amount": 4
           }
         ],
         "outcome": "It tastes of iron. It works."

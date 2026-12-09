@@ -59,11 +59,15 @@ the board, and the party can only add spare pieces.
   safe) or raise **thorns** (the other side takes damage for every hit it lands). A jam or a cut
   lands in the columns or rows where the piece stands on its own board, from the moment it fires
   to the end of the round.
-- **What pieces do.** Damage, block, healing, weakening the other side's hits and extra Charge;
-  damage that ignores block, or heals by what gets through; taking block off the other side;
-  staggering its next piece so it does not fire; clearing jams and cuts from your own board;
-  big hits with a backlash on your own side; damage equal to your block; pieces that grow each
-  round, or with each piece touching them; and anchored pieces that cannot be jammed or staggered.
+- **What pieces do.** Damage, block, weakening the other side's hits and extra Charge; damage
+  that ignores block; taking block off the other side, or taking it for yourself; staggering its
+  next piece so it does not fire; clearing jams and cuts from your own board; big hits with a
+  backlash on your own side; damage equal to your block; pieces that grow each round, or with
+  each piece touching them; wards that stop the next hit; exposing the other side so every hit
+  does more; burn, which costs the other side each time one of its pieces fires; echoes that make
+  your next piece fire twice; pieces that double when you are at half health, or when the enemy
+  is; and anchored pieces that cannot be jammed or staggered.
+- **No piece heals.** Health comes back at a rest. Shops do not sell healing.
 - **Rewards.** After a win each player may take one of three pieces: one of the pieces only the
   beaten enemy has, one of their class, and one generic piece. An enemy's own piece does the same
   to the enemy from the party's board.
@@ -83,10 +87,9 @@ the board, and the party can only add spare pieces.
   coins and a choice of three pieces each: one of the enemy's own, one of your class, and a
   generic one. A hard enemy always has a rare piece to win as well, offered as a fourth.
 - **Events.** Ten, each with two or three choices, written as data in `content/events.json`. The
-  description of each choice is made from its effects. A rest is an event: heal, or train.
+  description of each choice is made from its effects. A rest is an event: heal, or train. It is the only place to heal.
 - **Shops.** Five pieces (generic, or of a class in the party and sold only to that class) and a
-  rare one, one heal a visit, and any piece can be sold for half its
-  price. Spare pieces cost nothing to keep.
+  rare one, and any piece can be sold for half its price. Spare pieces cost nothing to keep.
 - **Space.** The board is 8 wide and 5 rows for one player, with 2 more rows for each further
   player. It does not grow, and collections do. By the boss a party of four owns more than it can
   place; one or two players do not quite.
@@ -125,7 +128,7 @@ or tap it, to see the numbers.
 ## Numbers
 
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
-party health, how an enemy builds and changes its board), `pieces.json` (81 written pieces; rare
+party health, how an enemy builds and changes its board), `pieces.json` (95 written pieces; rare
 ones are generated), `enemies.json` (8 enemies in three tiers, each with its own pieces and the
 set it builds from), `classes.json` (four classes: their starting pieces and the pieces only they are
 offered), `run.json` (the map, enemy scaling, rewards, shop prices, the two modes) and
@@ -140,9 +143,10 @@ offered), `run.json` (the map, enemy scaling, rewards, shop prices, the two mode
 | 3 players | 60% | not measured |
 | 4 players | 72% | 50% |
 
-That table is from before classes. With classes, one player with pieces free to move wins 31% as
-a Stoker, 49% as a Keeper, 29% as a Skirmisher and 61% as a Weaver, and a party of one of each
-wins 63% of 40 runs. The classes are not balanced against each other yet.
+That table is from before classes and from when pieces, shops and events could heal. Now, one
+player with pieces free to move wins 29% as a Stoker, 42% as a Keeper, 26% as a Skirmisher and
+35% as a Weaver, two players about 40%, and a party of one of each class 40% of 40 runs. With
+pieces staying put, two players win 13%. Nothing has been retuned for the loss of healing.
 
 Ordinary fights last 3 to 5 rounds, hard fights 6 to 8, the boss 4 to 8. Nothing was retuned
 after the boards grew a row and 32 pieces were added. These numbers were set

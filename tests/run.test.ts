@@ -4,6 +4,7 @@ import {
   beginFight,
   buy,
   buyHeal,
+  shopHeals,
   chooseEvent,
   createRun,
   encounterEnemy,
@@ -699,6 +700,15 @@ describe('the shop', () => {
     expect(buyHeal(after, content).ok).toBe(false);
     expect(buyHeal({ ...run, coins: 19 }, content).ok).toBe(false);
     expect(buyHeal({ ...run, health: 60 }, content).ok).toBe(false);
+  });
+
+  it('sells no healing when the rules set what a heal restores to nothing', () => {
+    const none: Content = { ...content, run: { ...runRules, shop: { ...runRules.shop, heal: { coinsPerPlayer: 10, percent: 0 } } } };
+    expect(shopHeals(content)).toBe(true);
+    expect(shopHeals(none)).toBe(false);
+    const r = buyHeal({ ...shop(2), health: 20 }, none);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toBe('Shops do not sell healing.');
   });
 
   it('is left for the map', () => {

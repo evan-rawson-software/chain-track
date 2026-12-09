@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dealAll, dealHands, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, rareStrength, resolveChain } from '../src/rules';
-import { content, contentProblems, defs, enemyList, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
+import { content, contentProblems, defs, enemyList, heals, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
 import type { ClassDef } from '../src/rules';
 
 describe('content', () => {
@@ -12,6 +12,16 @@ describe('content', () => {
     for (const p of pieceList) {
       expect(p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
     }
+  });
+});
+
+describe('healing', () => {
+  it('is on no piece a player can be given: not a written piece, a rare one, or one won from an enemy', () => {
+    const bosses = enemyList.filter((e) => e.tier === 'boss').map((e) => e.id);
+    for (const p of [...pieceList, ...uniqueList.filter((u) => !bosses.includes(u.enemy!))]) expect([p.id, heals(p)]).toEqual([p.id, false]);
+    for (let seed = 1; seed <= 300; seed++) expect(heals(generateRare(makeRng(seed), `r${seed}`, rules))).toBe(false);
+    // A boss may still heal itself: its own pieces cannot be won.
+    expect(uniqueList.filter(heals).map((p) => p.enemy)).toEqual(['warden']);
   });
 });
 

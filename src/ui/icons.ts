@@ -6,7 +6,7 @@ import type { Connector, Effect } from '../rules';
 const svg = (body: string) =>
   `<svg viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" aria-hidden="true">${body}</svg>`;
 
-const BODY: Record<Effect['kind'] | 'pierce' | 'leech' | 'across' | 'down' | 'exposed' | 'shop' | 'rest' | 'boss' | 'coin' | 'heart', string> = {
+const BODY: Record<Effect['kind'] | 'pierce' | 'leech' | 'finish' | 'wounded' | 'across' | 'down' | 'shop' | 'rest' | 'boss' | 'coin' | 'heart', string> = {
   damage: '<path d="M14 2l-1 3.5L6.5 12 4 9.5 10.5 3z"/><path d="M2.6 9.1l.9-.9 4.3 4.3-.9.9z"/><path d="M4.4 11.6l-2.2 2.2.9.9 2.2-2.2z"/>',
   block: '<path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.5-5.5-6.8V3.5z"/>',
   heal: '<path d="M6.5 2h3v4.5H14v3H9.5V14h-3V9.5H2v-3h4.5z"/>',
@@ -27,7 +27,16 @@ const BODY: Record<Effect['kind'] | 'pierce' | 'leech' | 'across' | 'down' | 'ex
   clear: '<path d="M8 1l1.8 5.2L15 8l-5.2 1.8L8 15l-1.8-5.2L1 8l5.2-1.8z"/>',
   backlash: '<path d="M8 3V.6L3.6 4 8 7.4V5a4 4 0 11-4 4H2a6 6 0 106-6z"/>',
   bash: '<path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.5-5.5-6.8V3.5z"/><path d="M5.4 8.4h2.8V6.2L11 9l-2.8 2.8V9.6H5.4z" fill="#ffffff"/>',
-  exposed: '<path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.5-5.5-6.8V3.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 1.6"/>',
+  // An open, dashed shield: every hit on that side does more.
+  expose: '<path d="M8 1.5l5.5 2v4.2c0 3.3-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.5-5.5-6.8V3.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 1.6"/>',
+  // A dome over a dot, a flame, a magnet, a fast-forward mark.
+  ward: '<path d="M1.5 9.5a6.5 6.5 0 0113 0h-2.2a4.3 4.3 0 00-8.6 0z"/><circle cx="8" cy="11.4" r="2.2"/>',
+  burn: '<path d="M8.6 1c.4 2.4 3.6 4.2 3.6 8.2a4.2 4.2 0 01-8.4 0c0-1.7.8-3 1.7-3.9.1 1.3.7 2.1 1.4 2.4C6.6 5.4 7.2 3 8.6 1z"/>',
+  steal: '<path d="M2.5 2h4v6.2a1.5 1.5 0 003 0V2h4v6.2a5.5 5.5 0 01-11 0z"/><path d="M2.5 4.6h4M9.5 4.6h4" stroke="#ffffff" stroke-width="1.2"/>',
+  echo: '<path d="M1.5 3l5.5 5-5.5 5z"/><path d="M8.5 3L14 8l-5.5 5z"/>',
+  // Doubled while the other side is hurt: a target. Doubled while your own side is hurt: a cracked heart.
+  finish: '<circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="8" r="1.9"/><path d="M7.2 0h1.6v3.2H7.2zM7.2 12.8h1.6V16H7.2zM0 7.2h3.2v1.6H0zM12.8 7.2H16v1.6h-3.2z"/>',
+  wounded: '<path d="M8 14.2S1.8 10.1 1.8 5.9A3.3 3.3 0 018 4.2a3.3 3.3 0 016.2 1.7c0 4.2-6.2 8.3-6.2 8.3z"/><path d="M8.8 4.2L6.9 7.4l2.3 1.3-1.5 3.2" fill="none" stroke="#ffffff" stroke-width="1.3"/>',
   shop: '<path d="M3 6h10l-.9 8.5H3.9z"/><path d="M5.6 6.4V4.6a2.4 2.4 0 014.8 0v1.8" fill="none" stroke="currentColor" stroke-width="1.4"/>',
   rest: '<path d="M10.8 1.6a6.6 6.6 0 100 12.8 5.6 5.6 0 010-12.8z"/>',
   boss: '<path d="M2 13h12l1-8.2-4 3.2L8 3 5 8 1 4.8z"/>',

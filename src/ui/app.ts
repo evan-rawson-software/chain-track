@@ -820,12 +820,29 @@ export function startApp(root: HTMLElement): void {
 
   /** What one effect came to, in a few words. Lines on a board are counted from 1, as the board numbers them. */
   function resultText(r: EffectResult, fired = false): string {
+    // Once a piece has fired, say whether it was doubled. Before that, say when it would be.
+    const doubling = (x: EffectResult) =>
+      fired
+        ? x.doubled
+          ? ', doubled'
+          : ''
+        : `${x.finish ? ', doubled while the other side is at or below half health' : ''}${x.wounded ? ', doubled while its side is at or below half health' : ''}`;
     const lines = (word: string) => `${word}${(r.at ?? []).length > 1 ? 's' : ''} ${list((r.at ?? []).map((n) => n + 1))}`;
     switch (r.kind) {
       case 'damage':
-        return `hits ${r.hits > 1 ? `${r.hits} times ` : ''}for ${r.value}${r.pierce ? ', ignoring block' : ''}${r.leech ? ', and heals by what gets through' : ''}`;
+        return `hits ${r.hits > 1 ? `${r.hits} times ` : ''}for ${r.value}${r.pierce ? ', ignoring block' : ''}${r.leech ? ', and heals by what gets through' : ''}${doubling(r)}`;
       case 'block':
-        return `+${r.value} block`;
+        return `+${r.value} block${doubling(r)}`;
+      case 'ward':
+        return r.value === 1 ? 'wards off the next hit' : `wards off the next ${r.value} hits`;
+      case 'expose':
+        return `every hit on the other side does ${r.value}% more`;
+      case 'burn':
+        return `the other side takes ${r.value} each time one of its pieces fires`;
+      case 'steal':
+        return fired ? `takes ${r.value} block from the other side` : `takes up to ${r.value} block from the other side`;
+      case 'echo':
+        return 'the next piece on its side does everything twice';
       case 'heal':
         return `heals ${r.value}`;
       case 'weaken':
@@ -858,7 +875,9 @@ export function startApp(root: HTMLElement): void {
       if (!ev.step.fired) return `${name} is ${ev.step.skipped === 'stagger' ? 'staggered' : 'jammed'} and does not fire.`;
       const charge = ev.step.charge > 0 ? ` (Charge ${ev.step.charge})` : '';
       const thorns = ev.thornsTaken > 0 ? ` Thorns cost ${ours ? 'you' : 'it'} ${ev.thornsTaken}.` : '';
-      return `${name}${charge}: ${ev.step.results.map((r) => resultText(r, true)).join(', ')}.${thorns}`;
+      const burn = ev.burnTaken > 0 ? ` Burn costs ${ours ? 'you' : 'it'} ${ev.burnTaken}.` : '';
+      const wards = ev.warded === 1 ? ' A ward stops one hit.' : ev.warded > 1 ? ` Wards stop ${ev.warded} hits.` : '';
+      return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${ev.step.results.map((r) => resultText(r, true)).join(', ')}.${wards}${thorns}${burn}`;
     }
     return ev.result === 'won' ? 'The enemy is defeated.' : 'The party is defeated.';
   }

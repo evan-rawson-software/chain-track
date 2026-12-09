@@ -11,10 +11,21 @@ export function effectText(e: Effect): string {
       const times = (e.hits ?? 1) > 1 ? ` ${e.hits} times` : '';
       const kind = e.pierce ? ' that ignores block' : '';
       const heal = e.leech ? '. Heal by what gets through' : '';
-      return `Deal ${e.amount} damage${kind}${times}${more(e)}${heal}`;
+      const doubled = `${e.finish ? ', doubled while the other side is at or below half health' : ''}${e.wounded ? ', doubled while your side is at or below half health' : ''}`;
+      return `Deal ${e.amount} damage${kind}${times}${more(e)}${doubled}${heal}`;
     }
     case 'block':
-      return `Gain ${e.amount} block${more(e)}`;
+      return `Gain ${e.amount} block${more(e)}${e.wounded ? ', doubled while your side is at or below half health' : ''}`;
+    case 'ward':
+      return e.amount === 1 ? 'The next hit on your side this round does nothing' : `The next ${e.amount} hits on your side this round do nothing`;
+    case 'expose':
+      return `For the rest of the round, every hit on the other side does ${e.amount}% more`;
+    case 'burn':
+      return `For the rest of the round, the other side takes ${e.amount} each time one of its pieces fires`;
+    case 'steal':
+      return `Take up to ${e.amount} block from the other side and keep it`;
+    case 'echo':
+      return 'Your next piece to fire does everything twice';
     case 'heal':
       return `Heal ${e.amount}`;
     case 'weaken':

@@ -466,6 +466,129 @@ describe('other things a piece can do', () => {
   });
 });
 
+describe('wards, expose, burn, stealing block and echoes', () => {
+  const hurt = (f: Fight, health: number): Fight => ({ ...f, party: { health, maxHealth: f.party.maxHealth } });
+  const foeHurt = (f: Fight, health: number): Fight => ({ ...f, enemy: { health, maxHealth: f.enemy.maxHealth } });
+
+  it('wards off the next hit on its side, whatever its size, and the ward is then used up', () => {
+    // The enemy's first hit, for 10, does nothing; its second, for 12, lands.
+    const r = play(fight(['ward@0,1'], ['ee@0,1', 'ee#2@1,1']));
+    expect(r.fight.party.health).toBe(30 - 12);
+    expect(pieces(r.events).filter((ev) => ev.side === 'foe').map((ev) => ev.warded)).toEqual([1, 0]);
+  });
+
+  it('counts hits, so Charge does not make a ward bigger and a piece that hits several times uses up several', () => {
+    // A ward of 1 at Charge 2 is still one hit: the enemy's 14 is stopped and its 16 lands.
+    expect(play(fight(['ee@0,1', 'ee#2@1,1', 'ward@2,1'], ['blk@0,1', 'blk#2@1,1', 'ee@2,1', 'ee#2@3,1'])).fight.party.health).toBe(30 - 16);
+    // A ward of 2 stops two of three hits of 5.
+    expect(play(fight(['ward2@0,1'], ['ell@0,1'])).fight.party.health).toBe(30 - 5);
+  });
+
+  it('stops a hit that ignores block, and a warded hit sets off no thorns', () => {
+    const f = play(fight(['thorn@0,1', 'ward@1,1'], ['blk@0,1', 'pierce@1,1'])).fight;
+    expect([f.party.health, f.enemy.health]).toEqual([30, 1000]);
+  });
+
+  it('wards the enemy too: the party fires first, so its first hit lands before the ward is up', () => {
+    expect(play(fight(['ee@0,1', 'ee#2@1,1'], ['ward@0,1'])).fight.enemy.health).toBe(1000 - 10);
+  });
+
+  it('exposes the other side: every hit on it does that percent more for the rest of the round', () => {
+    // 50% more on a hit of 12.
+    expect(play(fight(['expo@0,1', 'ee@1,1'], [])).fight.enemy.health).toBe(1000 - 18);
+    // The hit before it is not changed. Expose grows with Charge: 60% at Charge 1, on a hit of 14.
+    expect(play(fight(['ee@0,1', 'expo@1,1', 'ee#2@2,1'], [])).fight.enemy.health).toBe(1000 - 10 - 22);
+    // It works on the party as well.
+    expect(play(fight([], ['expo@0,1', 'ee@1,1'])).fight.party.health).toBe(30 - 18);
+  });
+
+  it('adds expose up to the cap in the rules, and sets it against weaken on the same hit', () => {
+    // 50, 60 and 70 would be 180%: capped at 100%, so a hit of 16 does 32.
+    expect(play(fight(['expo@0,1', 'expo#2@1,1', 'expo#3@2,1', 'ee@3,1'], [])).fight.enemy.health).toBe(1000 - 32);
+    // A hit of 12, weakened by half and then half as much again: 9.
+    expect(play(fight(['expo@0,1', 'ee@1,1'], ['weak@0,1'])).fight.enemy.health).toBe(1000 - 9);
+  });
+
+  it('burns the other side: it takes that much each time one of its pieces fires', () => {
+    const r = play(fight(['burn@0,1'], ['ee@0,1', 'ee#2@1,1', 'ee#3@2,1']));
+    expect(r.fight.enemy.health).toBe(1000 - 6);
+    expect(pieces(r.events).filter((ev) => ev.side === 'foe').map((ev) => ev.burnTaken)).toEqual([2, 2, 2]);
+    // The party burns the same way.
+    expect(play(fight(['ee@0,1', 'ee#2@1,1'], ['burn@0,1'])).fight.party.health).toBe(30 - 2);
+  });
+
+  it('lets block stop burn, but only block raised before the piece fires', () => {
+    // The enemy's block piece burns before its own block is up; its second piece burns into that block.
+    const r = play(fight(['burn@0,1'], ['blk@0,1', 'ee@1,1']));
+    expect(r.fight.enemy.health).toBe(1000 - 2);
+    expect(pieces(r.events)[2].enemyBlock).toBe(10 - 2);
+  });
+
+  it('does not burn a piece that does not fire', () => {
+    // The enemy's second piece is staggered, so only its first and third burn.
+    expect(play(fight(['burn@0,1', 'stag@1,1'], ['ee@0,1', 'ee#2@1,1', 'ee#3@2,1'])).fight.enemy.health).toBe(1000 - 4);
+  });
+
+  it('ends the fight when burn takes the last health, before that piece does anything', () => {
+    const r = play(fight(['burn@0,1'], ['ee@0,1'], 2));
+    expect([r.fight.result, r.fight.party.health]).toEqual(['won', 30]);
+  });
+
+  it('steals block: what the other side has, up to the amount, moves to the piece\'s side', () => {
+    // The enemy blocks 10. A steal of 8 at Charge 1 takes 9, which then stops 9 of the enemy's 12.
+    const r = play(fight(['ee@0,1', 'steal@1,1'], ['blk@0,1', 'ee@1,1']));
+    const stole = pieces(r.events)[2];
+    expect(stole.step.results[0].value).toBe(9);
+    expect([stole.enemyBlock, stole.partyBlock]).toEqual([1, 9]);
+    expect(r.fight.party.health).toBe(30 - 3);
+    // It takes no more than there is: 10 of a possible 11.
+    const most = pieces(play(fight(['blk@0,1', 'blk#2@1,1', 'steal@2,1'], ['blk@0,1'])).events)[3];
+    expect([most.step.results[0].value, most.enemyBlock, most.partyBlock]).toEqual([10, 0, 10 + 12 + 10]);
+    // With nothing to take it does nothing.
+    expect(pieces(play(fight(['steal@0,1'], [])).events)[0].step.results[0].value).toBe(0);
+  });
+
+  it('echoes: the side\'s next piece does everything twice, and the one after that does not', () => {
+    // 12 twice, then 14 once.
+    const r = play(fight(['echo@0,1', 'ee@1,1', 'ee#2@2,1'], []));
+    expect(r.fight.enemy.health).toBe(1000 - 24 - 14);
+    expect(pieces(r.events).map((ev) => ev.step.twice ?? false)).toEqual([false, true, false]);
+    // The enemy's echo is the same.
+    expect(play(fight([], ['echo@0,1', 'ee@1,1'])).fight.party.health).toBe(30 - 24);
+  });
+
+  it('keeps an echo for the next piece that fires, and an echoed echo doubles the next two', () => {
+    // The party's second piece is staggered, so the third, now with no Charge, is the one doubled.
+    expect(play(fight(['echo@0,1', 'ee@1,1', 'ee#2@2,1'], ['stag@0,1'])).fight.enemy.health).toBe(1000 - 20);
+    // Echo, echo twice, then 14 twice, 16 twice and 18 once.
+    expect(play(fight(['echo@0,1', 'echo#2@1,1', 'ee@2,1', 'ee#2@3,1', 'ee#3@4,1'], [])).fight.enemy.health).toBe(1000 - 28 - 32 - 18);
+  });
+
+  it('doubles a wounded piece while its own side is at or below half health', () => {
+    expect(play(hurt(fight(['wnd@0,1'], []), 16)).fight.enemy.health).toBe(1000 - 10);
+    const r = play(hurt(fight(['wnd@0,1'], []), 15));
+    expect(r.fight.enemy.health).toBe(1000 - 20);
+    expect(pieces(r.events)[0].step.results[0]).toMatchObject({ value: 20, doubled: true });
+    // Block doubles the same way: 20 block stops the enemy's 10.
+    expect(play(hurt(fight(['wblk@0,1'], ['ee@0,1']), 15)).fight.party.health).toBe(15);
+    expect(play(hurt(fight(['wblk@0,1'], ['ee@0,1', 'ee#2@1,1']), 16)).fight.party.health).toBe(16 - 12);
+  });
+
+  it('judges half health when the piece fires, so a hit earlier in the round can set it off', () => {
+    // 25 health: the enemy's first hit takes 10, and 15 of 30 is half, so the party's second piece does 12 twice over.
+    expect(play(hurt(fight(['ee@0,1', 'wnd@1,1'], ['ee@0,1']), 25)).fight.enemy.health).toBe(1000 - 10 - 24);
+    // An enemy at half health is doubled too.
+    expect(play(foeHurt(fight([], ['wnd@0,1']), 500)).fight.party.health).toBe(30 - 20);
+  });
+
+  it('doubles a finishing piece while the other side is at or below half health', () => {
+    expect(play(foeHurt(fight(['fin@0,1'], []), 501)).fight.enemy.health).toBe(501 - 10);
+    expect(play(foeHurt(fight(['fin@0,1'], []), 500)).fight.enemy.health).toBe(500 - 20);
+    // 60 of 100: the first hit takes it to 50, which is half, so the second does 12 twice over.
+    expect(play(foeHurt(fight(['ee@0,1', 'fin@1,1'], [], 100), 60)).fight.enemy.health).toBe(60 - 10 - 24);
+  });
+});
+
 describe('adjustments', () => {
   const start = (players: number, entries: string[]) => startFight(board(players, entries), testEnemy(), rules, defs, { foe: board(players, []) });
 

@@ -98,7 +98,7 @@ which branch fires first.
 Both sides have a board (`Fight.board`, `Fight.foe`). `clash` in `fight.ts` runs both sparks at
 once: the party's next piece, then the enemy's next, until both paths are done. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
-moment either side reaches 0. Block, weaken, thorns, jams and cuts end with the round. A piece
+moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round. A piece
 means the same on either board: damage goes to the other side. `resolveChain` is one board on its
 own, for drawing and tests.
 
@@ -114,7 +114,15 @@ case in `fire` and in `clash` (`fight.ts`), a weight in `pieceStrength` and a ch
 icon in `icons.ts` (drawn on the piece by `glyphs` in `draw.ts`), a piece in `tests/helpers.ts` and a test. An
 effect must work on either side's board. A new written piece has to keep the strength tests
 passing: the simplest way is to give it the same strength as existing pieces of its size,
-connectors and shape.
+connectors and shape. About a third of the written pieces must have two tabs or two sockets (a
+test counts them), so a batch of new pieces needs some of each.
+
+The owner wants players to heal at rest sites or after a boss, not with pieces. `heal` and
+`leech` are still in the rules, but `contentProblems()` refuses them on any piece a player can be
+given: only a boss's own piece may heal. Shops sell no healing while `shop.heal.percent` in
+`content/run.json` is 0, and no event heals; those two were the assistant's reading of the same
+wish, so check docs/DESIGN.md before putting either back. Do not add an effect or an event
+choice that restores health.
 
 `foe.ts` builds an enemy's board from a seed (`makeFoe`) and changes it before each round
 (`changeFoe`: add a piece, move a loose one, or rebuild the end of a branch). Every piece on it is

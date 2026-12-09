@@ -32,6 +32,7 @@
     "movePercent": 50
   },
   "weakenCap": 75,
+  "exposeCap": 100,
   "rare": {
     "percent": 50,
     "perCell": 6,

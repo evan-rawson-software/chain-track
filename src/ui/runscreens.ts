@@ -1,7 +1,7 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import { choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, resolveChain, sellPrice } from '../rules';
+import { choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, resolveChain, sellPrice, shopHeals } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, OWNER_COLOR, pieceSvg } from './draw';
@@ -362,22 +362,27 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
             ),
       ),
     ),
-    h(
-      'section',
-      { class: 'panel patch' },
-      h('h2', {}, 'Patch up'),
-      h(
-        'div',
-        { class: 'service' },
-        h('span', {}, shop.healed ? 'The shop has no more to give.' : run.health >= run.maxHealth ? 'The party is at full health.' : `Heal ${Math.min(healBy, run.maxHealth - run.health)} health.`),
-        h(
-          'button',
-          { type: 'button', class: 'price', disabled: shop.healed || run.health >= run.maxHealth || heal > run.coins, onclick: () => ctx.act({ kind: 'buyHeal' }) },
-          icon('coin'),
-          String(heal),
-        ),
-      ),
-    ),
+    // Shops sell healing only when the run's rules give them some to sell.
+    ...(shopHeals(content)
+      ? [
+          h(
+            'section',
+            { class: 'panel patch' },
+            h('h2', {}, 'Patch up'),
+            h(
+              'div',
+              { class: 'service' },
+              h('span', {}, shop.healed ? 'The shop has no more to give.' : run.health >= run.maxHealth ? 'The party is at full health.' : `Heal ${Math.min(healBy, run.maxHealth - run.health)} health.`),
+              h(
+                'button',
+                { type: 'button', class: 'price', disabled: shop.healed || run.health >= run.maxHealth || heal > run.coins, onclick: () => ctx.act({ kind: 'buyHeal' }) },
+                icon('coin'),
+                String(heal),
+              ),
+            ),
+          ),
+        ]
+      : []),
     h(
       'details',
       { class: 'panel sell' },

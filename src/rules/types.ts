@@ -22,9 +22,11 @@ export type Effect =
    * `pierce`: the damage ignores block. `leech`: the piece's side heals by what gets through.
    * `grow`: this much more for each round of the fight before this one.
    * `near`: this much more for each other piece touching this one.
+   * `wounded`: doubled while the piece's own side is at or below half health.
+   * `finish`: doubled while the other side is at or below half health.
    */
-  | { kind: 'damage'; amount: number; hits?: number; pierce?: boolean; leech?: boolean; grow?: number; near?: number }
-  | { kind: 'block'; amount: number; grow?: number; near?: number }
+  | { kind: 'damage'; amount: number; hits?: number; pierce?: boolean; leech?: boolean; grow?: number; near?: number; wounded?: boolean; finish?: boolean }
+  | { kind: 'block'; amount: number; grow?: number; near?: number; wounded?: boolean }
   | { kind: 'heal'; amount: number }
   /** For the rest of the round, every hit the other side lands does this percent less. */
   | { kind: 'weaken'; amount: number }
@@ -42,6 +44,16 @@ export type Effect =
   | { kind: 'backlash'; amount: number }
   /** Deals damage equal to this percent of the block its side has when it fires. */
   | { kind: 'bash'; amount: number }
+  /** The next `amount` hits on this piece's side, this round, do nothing. A count: not scaled. */
+  | { kind: 'ward'; amount: number }
+  /** For the rest of the round, every hit on the other side does this percent more. */
+  | { kind: 'expose'; amount: number }
+  /** For the rest of the round, the other side takes this much each time one of its pieces fires. Block stops it. */
+  | { kind: 'burn'; amount: number }
+  /** Takes up to this much block from the other side and adds it to this piece's side. */
+  | { kind: 'steal'; amount: number }
+  /** The next piece of this side to fire does everything twice. */
+  | { kind: 'echo' }
   /** Jams, on the other side's board, every column or row this piece stands in, for the rest of the round. */
   | { kind: 'jam'; line: Line }
   /** Cuts the other side's board along this piece's right edge (columns) or bottom edge (rows), for the rest of the round. */
@@ -98,6 +110,8 @@ export interface Rules {
   deal: Record<string, number>;
   /** Weaken adds up, but a side's hits never lose more than this percent. */
   weakenCap: number;
+  /** Expose adds up, but a side's hits never do more than this percent extra. */
+  exposeCap: number;
   /** How an enemy builds and changes its board. */
   foe: {
     /** Pieces it adds to its opening board for every player beyond the first. */
@@ -234,6 +248,11 @@ export interface EffectResult {
   /** Damage that ignores block, and damage that heals its own side by what gets through. */
   pierce?: boolean;
   leech?: boolean;
+  /** Doubled while its own side is at or below half health, or while the other side is. */
+  wounded?: boolean;
+  finish?: boolean;
+  /** Set in a fight when one of those held, so `value` is twice what the piece would otherwise do. */
+  doubled?: boolean;
 }
 
 /** One firing: the spark entering one socket of a piece. A piece with two sockets can appear twice. */
@@ -248,6 +267,8 @@ export interface ChainStep {
   charge: number;
   /** Set when Charge was reset on the way into this piece. */
   broke?: 'cut' | 'jam';
+  /** Set in a fight when the piece did everything twice, because of an echo before it. */
+  twice?: boolean;
   results: EffectResult[];
 }
 
@@ -263,6 +284,10 @@ export type FightEvent =
       dealt: number;
       /** Damage this piece's side took from thorns for landing its hits. */
       thornsTaken: number;
+      /** How many of this piece's hits a ward stopped. */
+      warded: number;
+      /** What this piece's side took from burn when the piece fired. */
+      burnTaken: number;
       enemyHealth: number;
       enemyBlock: number;
       partyHealth: number;

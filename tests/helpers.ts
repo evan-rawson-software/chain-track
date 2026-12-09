@@ -11,6 +11,7 @@ export const testRules: Rules = {
   partyHealthPerPlayer: 30,
   enemyHealthPerExtraPlayerPercent: 0,
   weakenCap: 75,
+  exposeCap: 100,
   // The enemy's board stays as it is unless a test asks for changes, so the sums stay simple.
   foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 0, movePercent: 0 },
   deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
@@ -75,6 +76,15 @@ export const testDefs: Defs = Object.fromEntries(
     piece('bash', ONE, straight(E, E), [{ kind: 'bash', amount: 100 }]),
     piece('grow', ONE, straight(E, E), [{ kind: 'damage', amount: 10, grow: 3 }]),
     piece('near', ONE, straight(E, E), [{ kind: 'block', amount: 10, near: 4 }]),
+    piece('ward', ONE, straight(E, E), [{ kind: 'ward', amount: 1 }]),
+    piece('ward2', ONE, straight(E, E), [{ kind: 'ward', amount: 2 }]),
+    piece('expo', ONE, straight(E, E), [{ kind: 'expose', amount: 50 }]),
+    piece('burn', ONE, straight(E, E), [{ kind: 'burn', amount: 2 }]),
+    piece('steal', ONE, straight(E, E), [{ kind: 'steal', amount: 8 }]),
+    piece('echo', ONE, straight(E, E), [{ kind: 'echo' }]),
+    piece('wnd', ONE, straight(E, E), [{ kind: 'damage', amount: 10, wounded: true }]),
+    piece('wblk', ONE, straight(E, E), [{ kind: 'block', amount: 10, wounded: true }]),
+    piece('fin', ONE, straight(E, E), [{ kind: 'damage', amount: 10, finish: true }]),
     // A piece only the test enemy has.
     { ...piece('own', ONE, straight(E, E), [{ kind: 'jam', line: 'columns' }, { kind: 'block', amount: 5 }]), enemy: 'dummy' },
   ].map((p) => [p.id, p]),

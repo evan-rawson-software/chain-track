@@ -130,21 +130,28 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
     } else if (effect.kind === 'cut') {
       const at = [Math.max(...p.cells.map((c) => (effect.line === 'columns' ? c.x : c.y)))];
       results.push({ kind: 'cut', value: 0, hits: 1, line: effect.line, at });
-    } else if (effect.kind === 'stagger' || effect.kind === 'clear') {
+    } else if (effect.kind === 'stagger' || effect.kind === 'clear' || effect.kind === 'echo') {
       results.push({ kind: effect.kind, value: 0, hits: 1 });
+    } else if (effect.kind === 'ward') {
+      // A number of hits, not an amount: neither Charge nor an enemy's strength changes it.
+      results.push({ kind: 'ward', value: effect.amount, hits: 1 });
     } else if (effect.kind === 'backlash') {
       // What a piece costs its own side does not grow with Charge.
       results.push({ kind: 'backlash', value: Math.max(1, Math.floor((effect.amount * walk.percent) / 100)), hits: 1 });
-    } else if (effect.kind === 'weaken' || effect.kind === 'bash') {
+    } else if (effect.kind === 'weaken' || effect.kind === 'expose' || effect.kind === 'bash') {
       // These are percents, so they are not scaled down with an enemy's other numbers.
       results.push({ kind: effect.kind, value: scaled(effect.amount, charge, rules), hits: 1 });
     } else if (effect.kind === 'damage') {
       const r: EffectResult = { kind: 'damage', value: strength(grown(effect)), hits: effect.hits ?? 1 };
       if (effect.pierce) r.pierce = true;
       if (effect.leech) r.leech = true;
+      if (effect.wounded) r.wounded = true;
+      if (effect.finish) r.finish = true;
       results.push(r);
     } else if (effect.kind === 'block') {
-      results.push({ kind: 'block', value: strength(grown(effect)), hits: 1 });
+      const r: EffectResult = { kind: 'block', value: strength(grown(effect)), hits: 1 };
+      if (effect.wounded) r.wounded = true;
+      results.push(r);
     } else {
       results.push({ kind: effect.kind, value: strength(effect.amount), hits: 1 });
     }
@@ -284,7 +291,8 @@ export interface Clash {
  * then the enemy's first, then the party's second, and so on until both paths
  * are done. Every effect lands when its piece fires, so block only stops the
  * hits that come after it, and a jam or a cut only troubles the pieces that
- * have yet to fire. Block, weaken, thorns, jams and cuts all end with the round.
+ * have yet to fire. Block, weaken, thorns, wards, burn, jams and cuts all end
+ * with the round.
  */
 export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   const walks: Record<SideName, Walk> = {
@@ -303,7 +311,18 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   const thorns: Record<SideName, number> = { party: 0, foe: 0 };
   /** How many of this side's next pieces will not fire. */
   const staggered: Record<SideName, number> = { party: 0, foe: 0 };
+  /** How many of the next hits on this side will do nothing. */
+  const ward: Record<SideName, number> = { party: 0, foe: 0 };
+  /** The percent more that every hit on this side does. */
+  const exposed: Record<SideName, number> = { party: 0, foe: 0 };
+  /** What this side takes each time one of its pieces fires. */
+  const burn: Record<SideName, number> = { party: 0, foe: 0 };
+  /** How many of this side's next pieces to fire will do everything twice. */
+  const echo: Record<SideName, number> = { party: 0, foe: 0 };
+  /** Is this side at or below half health? */
+  const half = (side: SideName) => health[side] * 2 <= most[side];
   const events: FightEvent[] = [];
+  const over = () => health.foe <= 0 || health.party <= 0;
 
   /** Take health off a side, through its block unless the damage ignores block. Returns what got through. */
   const hurt = (side: SideName, amount: number, pierce = false): number => {
@@ -321,9 +340,20 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
     const fired = fire(walks[side], index, marks[side], rules, stopped);
     let dealt = 0;
     let thornsTaken = 0;
-    /** One hit on the other side, with everything that follows from landing it. */
+    let warded = 0;
+    // A burning side pays as its piece fires, before the piece does anything, so only block raised earlier helps.
+    const burnTaken = fired.fired ? burn[side] : 0;
+    if (burnTaken > 0) hurt(side, burnTaken);
+    const twice = fired.fired && echo[side] > 0;
+    if (twice) echo[side] -= 1;
+    /** One hit on the other side, with everything that follows from landing it. A warded hit does not land. */
     const hit = (value: number, r: EffectResult): void => {
-      const amount = Math.floor((value * (100 - weak[side])) / 100);
+      if (ward[other] > 0) {
+        ward[other] -= 1;
+        warded += 1;
+        return;
+      }
+      const amount = Math.floor((value * (100 - weak[side]) * (100 + exposed[other])) / 10000);
       const through = hurt(other, amount, r.pierce);
       dealt += amount;
       if (r.leech) health[side] = Math.min(most[side], health[side] + through);
@@ -332,10 +362,30 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
         thornsTaken += thorns[other];
       }
     };
-    const results = fired.results.map((r) => {
+    /** Land one effect. Returns it as it came out, which for some effects is only known now. */
+    const land = (r: EffectResult): EffectResult => {
+      if (health[side] <= 0) return r;
       if (r.kind === 'damage') {
-        for (let h = 0; h < r.hits && health[other] > 0 && health[side] > 0; h++) hit(r.value, r);
-      } else if (r.kind === 'bash') {
+        const doubled = (r.wounded === true && half(side)) || (r.finish === true && half(other));
+        const value = doubled ? r.value * 2 : r.value;
+        for (let h = 0; h < r.hits && health[other] > 0 && health[side] > 0; h++) hit(value, r);
+        if (doubled) return { ...r, value, doubled: true };
+      } else if (r.kind === 'block') {
+        const doubled = r.wounded === true && half(side);
+        const value = doubled ? r.value * 2 : r.value;
+        block[side] += value;
+        if (doubled) return { ...r, value, doubled: true };
+      } else if (r.kind === 'steal') {
+        // What is reported is the block it took, not the most it could take.
+        const value = Math.min(block[other], r.value);
+        block[other] -= value;
+        block[side] += value;
+        return { ...r, value };
+      } else if (r.kind === 'ward') ward[side] += r.value;
+      else if (r.kind === 'expose') exposed[other] = Math.min(rules.exposeCap, exposed[other] + r.value);
+      else if (r.kind === 'burn') burn[other] += r.value;
+      else if (r.kind === 'echo') echo[side] += 1;
+      else if (r.kind === 'bash') {
         // What is reported is the damage it came to, not the percent.
         const value = Math.floor((block[side] * r.value) / 100);
         if (value > 0 && health[other] > 0) hit(value, r);
@@ -344,20 +394,25 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
       else if (r.kind === 'stagger') staggered[other] += 1;
       else if (r.kind === 'clear') marks[side] = NO_MARKS;
       else if (r.kind === 'backlash') hurt(side, r.value);
-      else if (r.kind === 'block') block[side] += r.value;
       else if (r.kind === 'heal') health[side] = Math.min(most[side], health[side] + r.value);
       else if (r.kind === 'weaken') weak[other] = Math.min(rules.weakenCap, weak[other] + r.value);
       else if (r.kind === 'thorns') thorns[side] += r.value;
       else if (r.kind === 'jam' || r.kind === 'cut') marks[other] = mark(marks[other], r, boards[other]);
       return r;
-    });
+    };
+    const results = fired.results.map(land);
+    // An echoed piece does it all again. What is reported is the first time through.
+    if (twice) for (const r of fired.results) if (!over()) land(r);
     const step: ChainStep = { ...fired, results };
+    if (twice) step.twice = true;
     events.push({
       type: 'piece',
       side,
       step,
       dealt,
       thornsTaken,
+      warded,
+      burnTaken,
       enemyHealth: health.foe,
       enemyBlock: block.foe,
       partyHealth: health.party,
@@ -367,7 +422,6 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
     });
   };
 
-  const over = () => health.foe <= 0 || health.party <= 0;
   const beats = Math.max(walks.party.path.length, walks.foe.path.length);
   for (let beat = 0; beat < beats && !over(); beat++) {
     if (beat < walks.party.path.length) act('party', beat);

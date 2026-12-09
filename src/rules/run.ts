@@ -113,6 +113,7 @@ export interface RunRules {
     rarePrice: number;
     /** A piece sells for this percent of its price. */
     sellPercent: number;
+    /** One heal a visit, of this percent of full health. A percent of 0 means shops sell no healing. */
     heal: { coinsPerPlayer: number; percent: number };
     /** Fixed mode only: the fee to take a piece off the board, and how much it rises each time. */
     free: { start: number; step: number };
@@ -707,8 +708,14 @@ export function sell(run: Run, content: Content, uid: string): OpResult<Run> {
   return { ok: true, value: d };
 }
 
+/** Do shops sell healing in this run? Not when the rules set what a heal restores to nothing. */
+export function shopHeals(content: Content): boolean {
+  return content.run.shop.heal.percent > 0;
+}
+
 export function buyHeal(run: Run, content: Content): OpResult<Run> {
   if (run.phase !== 'shop' || !run.shop) return fail('There is no shop here.');
+  if (!shopHeals(content)) return fail('Shops do not sell healing.');
   if (run.shop.healed) return fail('The shop has no more to give.');
   if (run.health >= run.maxHealth) return fail('The party is at full health.');
   const cost = healCost(run, content);

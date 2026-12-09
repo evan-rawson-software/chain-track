@@ -166,7 +166,9 @@ type Glyph = Parameters<typeof iconAt>[0];
  */
 function glyphs(results: EffectResult[]): Glyph[] {
   return results.flatMap((r): Glyph[] => {
-    if (r.kind === 'damage') return [r.pierce ? 'pierce' : r.leech ? 'leech' : 'damage'];
+    // A piece that doubles shows what it does and then when: a target for a hurt enemy, a cracked heart for a hurt self.
+    if (r.kind === 'damage') return [r.pierce ? 'pierce' : r.leech ? 'leech' : 'damage', ...(r.finish ? (['finish'] as const) : []), ...(r.wounded ? (['wounded'] as const) : [])];
+    if (r.kind === 'block' && r.wounded) return ['block', 'wounded'];
     if (r.kind === 'jam' || r.kind === 'cut') return [r.kind, r.line === 'rows' ? 'across' : 'down'];
     return [r.kind];
   });
@@ -192,8 +194,9 @@ function label(results: EffectResult[], cx: number, cy: number, cell: number): s
 function baseResults(def: PieceDef): EffectResult[] {
   return def.effects.map((e): EffectResult => {
     if (e.kind === 'jam' || e.kind === 'cut') return { kind: e.kind, value: 0, hits: 1, line: e.line };
-    if (e.kind === 'stagger' || e.kind === 'clear') return { kind: e.kind, value: 0, hits: 1 };
-    if (e.kind === 'damage') return { kind: 'damage', value: e.amount, hits: e.hits ?? 1, pierce: e.pierce, leech: e.leech };
+    if (e.kind === 'stagger' || e.kind === 'clear' || e.kind === 'echo') return { kind: e.kind, value: 0, hits: 1 };
+    if (e.kind === 'damage') return { kind: 'damage', value: e.amount, hits: e.hits ?? 1, pierce: e.pierce, leech: e.leech, wounded: e.wounded, finish: e.finish };
+    if (e.kind === 'block') return { kind: 'block', value: e.amount, hits: 1, wounded: e.wounded };
     return { kind: e.kind, value: e.amount, hits: 1 };
   });
 }
