@@ -127,10 +127,10 @@ test counts them), so a batch of new pieces needs some of each.
 
 The owner wants players to heal at rest sites or after a boss, not with pieces. `heal` and
 `leech` are still in the rules, but `contentProblems()` refuses them on any piece a player can be
-given: only a boss's own piece may heal. Shops sell no healing while `shop.heal.percent` in
-`content/run.json` is 0, and no event heals; those two were the assistant's reading of the same
-wish, so check docs/DESIGN.md before putting either back. Do not add an effect or an event
-choice that restores health.
+given: only a boss's own piece may heal. The owner also decided that
+shops stay heal-free (`shop.heal.percent` in `content/run.json` is 0, which hides the shop's heal)
+and that some events can offer healing; three of the ten do. Do not add an effect that restores
+health, and do not turn the shop's heal back on.
 
 `foe.ts` builds an enemy's board from a seed (`makeFoe`) and changes it before each round
 (`changeFoe`: add a piece, move a loose one, or rebuild the end of a branch). Every piece on it is
