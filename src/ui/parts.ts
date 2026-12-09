@@ -31,7 +31,6 @@ export function pieceNotes(def: PieceDef): string[] {
   const notes: string[] = [];
   if (sockets > 1) notes.push(`${sockets === 2 ? 'Two' : 'Three'} sockets: it fires once for each one the spark enters.`);
   if (tabs === 0) notes.push('No tabs: the spark stops here.');
-  if (tabs > 1) notes.push('Several tabs: the spark splits.');
   if (def.anchor) notes.push('Anchored: it cannot be jammed or staggered.');
   if (def.enemy) notes.push('An enemy\'s own piece: it is won, never bought or found.');
   const cls = classOfPiece(content, def.id);

@@ -842,7 +842,7 @@ export function startApp(root: HTMLElement): void {
       case 'steal':
         return fired ? `takes ${r.value} block from the other side` : `takes up to ${r.value} block from the other side`;
       case 'echo':
-        return 'the next piece on its side does everything twice';
+        return 'the next piece on its side fires twice';
       case 'heal':
         return `heals ${r.value}`;
       case 'weaken':
@@ -1175,7 +1175,6 @@ export function startApp(root: HTMLElement): void {
     const sockets = def.ports.length - tabs;
     if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Feed the second one from another branch, or lead the spark back round to it in a loop.'));
     if (tabs === 0) notes.push(h('li', {}, 'No tabs: this branch of the spark ends here.'));
-    if (tabs > 1) notes.push(h('li', {}, 'Several tabs: the spark splits and carries on out of each one.'));
     if (def.anchor) notes.push(h('li', {}, 'Anchored: it cannot be jammed or staggered.'));
     if (step) {
       for (const { s, i } of firings) {

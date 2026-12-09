@@ -25,7 +25,7 @@ export function effectText(e: Effect): string {
     case 'steal':
       return `Take up to ${e.amount} block from the other side and keep it`;
     case 'echo':
-      return 'Your next piece to fire does everything twice';
+      return 'Your next piece fires twice';
     case 'heal':
       return `Heal ${e.amount}`;
     case 'weaken':
