@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dealAll, dealHands, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, rareStrength, resolveChain } from '../src/rules';
-import { content, contentProblems, defs, enemyList, heals, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
-import type { ClassDef } from '../src/rules';
+import { content, contentProblems, defs, enemyList, heals, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
+import type { ClassDef, PieceDef } from '../src/rules';
 
 describe('content', () => {
   it('has no problems', () => {
@@ -12,6 +12,25 @@ describe('content', () => {
     for (const p of pieceList) {
       expect(p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
     }
+  });
+});
+
+describe('the main effect of a piece', () => {
+  const made = (effects: PieceDef['effects']): PieceDef => ({ ...defs.spark, effects });
+
+  it('is the one that makes up most of its strength, and the first written of two that count the same', () => {
+    expect(mainEffect(made([{ kind: 'damage', amount: 9 }, { kind: 'block', amount: 5 }]))).toBe('damage');
+    expect(mainEffect(made([{ kind: 'damage', amount: 5 }, { kind: 'block', amount: 9 }]))).toBe('block');
+    expect(mainEffect(made([{ kind: 'block', amount: 16 }, { kind: 'damage', amount: 16 }]))).toBe('block');
+    // A ward counts for 5 and stopping columns firing for 6, so each outweighs the small amount beside it.
+    expect(mainEffect(made([{ kind: 'ward', amount: 1 }, { kind: 'block', amount: 3 }]))).toBe('ward');
+    expect(mainEffect(made([{ kind: 'jam', line: 'columns' }, { kind: 'damage', amount: 5 }]))).toBe('jam');
+    // What a piece costs its own side never counts as what it mainly does.
+    expect(mainEffect(made([{ kind: 'backlash', amount: 6 }, { kind: 'damage', amount: 20 }]))).toBe('damage');
+  });
+
+  it('is damage or block for the plain pieces players start with', () => {
+    expect([mainEffect(defs.spark), mainEffect(defs.ripple), mainEffect(defs.breakwater), mainEffect(defs.inferno)]).toEqual(['damage', 'block', 'block', 'damage']);
   });
 });
 

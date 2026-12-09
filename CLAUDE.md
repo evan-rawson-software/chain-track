@@ -76,6 +76,12 @@ look at the changed screens at phone width, before pushing.
   the top of `src/ui/style.css` and the top of `src/ui/draw.ts`. Text is either on the ground
   (white) or on a card (dark): use `--text` and `--dim`, which follow whichever it is, and keep
   text at 4.5:1 contrast or better. Do not use a player's colour or a connector's colour for text.
+- **A piece's colour says what it does**, on both boards: the owner asked for red for damage and
+  blue for block. Orange, purple and green for the rest are a proposal (`EFFECT_COLOR` in
+  `draw.ts`; `mainEffect` in `content.ts` picks the effect). A new kind of effect needs a colour
+  there. A player's colour is only a dot on their pieces, shown when several play. The owner also
+  asked for tabs and sockets to stand out: tabs are filled and sockets banded in the connector's
+  colour.
 
 ## The board
 

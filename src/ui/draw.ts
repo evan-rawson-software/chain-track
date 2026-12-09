@@ -3,7 +3,8 @@
 // a neck for each tab and a matching cut-out for each socket.
 
 import { onBoard, OPPOSITE, shapeOf, STEP } from '../rules';
-import type { Board, ChainStep, Connector, Defs, EffectResult, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
+import type { Board, ChainStep, Connector, Defs, Effect, EffectResult, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
+import { mainEffect } from '../rules/content';
 import { iconAt } from './icons';
 
 export const CELL = 48;
@@ -12,12 +13,43 @@ export const MARGIN = { left: 22, top: 16, right: 14, bottom: 7 };
 
 // The "Pop" look: flat bright colour, one dark outline colour, hard shadows.
 const INK = '#14142b';
-/** One colour for each player's pieces. They differ in lightness as well as hue. */
+/** One colour for each player: for their swatch, the tint of their panels, and a small mark on their pieces when several play. */
 export const OWNER_COLOR = ['#ffd23f', '#ff8fb8', '#b79cff', '#f4f1e6'];
-/** The colour of every piece on an enemy's board. Pass -1 as the owner to draw a piece in it. */
-export const FOE_COLOR = '#8fd6c9';
-const colorOf = (owner: number): string => (owner < 0 ? FOE_COLOR : OWNER_COLOR[owner]);
-const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#ff5a1f', tide: '#19a7f0', gale: '#1fbf6b' };
+/**
+ * A piece is coloured by what it mainly does (the owner's rule: red for damage,
+ * blue for block). The other three are this prototype's choice: orange for
+ * what costs the other side as the round goes on, purple for what hinders it,
+ * green for what helps your own pieces.
+ */
+const RED = '#ff7a6b';
+const BLUE = '#6cb8ff';
+const ORANGE = '#ffb347';
+const PURPLE = '#cfa6ff';
+const GREEN = '#8fe6a0';
+const EFFECT_COLOR: Record<Effect['kind'], string> = {
+  damage: RED,
+  bash: RED,
+  backlash: RED,
+  block: BLUE,
+  ward: BLUE,
+  burn: ORANGE,
+  thorns: ORANGE,
+  weaken: PURPLE,
+  expose: PURPLE,
+  stagger: PURPLE,
+  strip: PURPLE,
+  steal: PURPLE,
+  jam: PURPLE,
+  cut: PURPLE,
+  charge: GREEN,
+  echo: GREEN,
+  clear: GREEN,
+  heal: GREEN,
+};
+/** The colour of a piece, on either side's board. */
+export const pieceColor = (def: PieceDef): string => EFFECT_COLOR[mainEffect(def)];
+/** Connectors are darker and stronger than any piece, with a dark edge, so they stand out on every colour. */
+const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#f2440a', tide: '#0b7fd6', gale: '#0e9a4f' };
 const GOLD = '#ffd23f';
 const BAD = '#f03e5a';
 const BOARD = '#1b1f5e';
@@ -26,9 +58,9 @@ const BOARD_CELL = '#262b78';
 const DROP = 0.075;
 
 // Knob proportions, as shares of a cell.
-const DEPTH = 0.3; // how far a knob reaches
-const BASE = 0.19; // half the width of the flare where the neck meets the edge
-const NECK = 0.075; // half the width of the neck
+const DEPTH = 0.32; // how far a knob reaches
+const BASE = 0.21; // half the width of the flare where the neck meets the edge
+const NECK = 0.09; // half the width of the neck
 const CORNER = 0.14; // how far each corner is rounded
 
 const SIDES_CLOCKWISE: Side[] = ['N', 'E', 'S', 'W'];
@@ -55,7 +87,7 @@ function knobCurve(type: Connector, cell: number, pt: (along: number, out: numbe
   const nk = cell * NECK;
   const depth = cell * DEPTH;
   if (type === 'tide') {
-    const r = cell * 0.13;
+    const r = cell * 0.15;
     const centre = depth - r;
     const o1 = centre - Math.sqrt(r * r - nk * nk);
     return {
@@ -64,7 +96,7 @@ function knobCurve(type: Connector, cell: number, pt: (along: number, out: numbe
     };
   }
   const o1 = cell * 0.08;
-  const half = cell * (type === 'ember' ? 0.16 : 0.125);
+  const half = cell * (type === 'ember' ? 0.19 : 0.145);
   const head =
     type === 'ember'
       ? `L${pt(-half, o1)}L${pt(0, depth)}L${pt(half, o1)}`
@@ -138,8 +170,9 @@ function outlineOf(cells: { x: number; y: number }[], ports: Port[], cell: numbe
 }
 
 /**
- * The marks that show what kind each connector is: a rim in its colour round
- * every socket, and a dot of its colour in the head of every tab.
+ * The marks that show what kind each connector is: every tab is filled with
+ * its colour, and every socket is lined with a thick band of its colour. Both
+ * have a dark edge, so they read on a piece of any colour.
  */
 function connectorMarks(outline: Outline, ports: Port[], cell: number, kind: Port['kind']): string {
   let out = '';
@@ -150,8 +183,9 @@ function connectorMarks(outline: Outline, ports: Port[], cell: number, kind: Por
     const color = CONNECTOR_COLOR[port.type];
     out +=
       kind === 'socket'
-        ? `<path d="${knob.d}" fill="none" stroke="${color}" stroke-width="${cell * 0.07}" stroke-linejoin="round" stroke-linecap="round"/>`
-        : `<circle cx="${knob.head.x.toFixed(2)}" cy="${knob.head.y.toFixed(2)}" r="${cell * 0.068}" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.028}"/>`;
+        ? `<path d="${knob.d}" fill="none" stroke="${INK}" stroke-width="${cell * 0.15}" stroke-linejoin="round" stroke-linecap="round"/>` +
+          `<path d="${knob.d}" fill="none" stroke="${color}" stroke-width="${cell * 0.085}" stroke-linejoin="round" stroke-linecap="round"/>`
+        : `<path d="${knob.d}Z" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.055}" stroke-linejoin="round"/>`;
   }
   return out;
 }
@@ -175,13 +209,18 @@ function glyphs(results: EffectResult[]): Glyph[] {
 }
 
 /** The effect icons, centred on a point: one large, two side by side, more in rows of two. */
-function label(results: EffectResult[], cx: number, cy: number, cell: number): string {
+/** The icons for what a piece does. Two icons go one above the other when `stacked`, which is when a socket takes room at the side. */
+function label(results: EffectResult[], cx: number, cy: number, cell: number, stacked = false): string {
   const list = glyphs(results);
   const size = cell * (list.length === 1 ? 0.44 : list.length === 2 ? 0.34 : 0.29);
   const gap = size * 1.08;
   const rows = Math.ceil(list.length / 2);
   let out = '';
   list.forEach((glyph, i) => {
+    if (stacked && list.length === 2) {
+      out += iconAt(glyph, cx - size / 2, cy + (i - 0.5) * gap - size / 2, size, INK);
+      return;
+    }
     const row = Math.floor(i / 2);
     const inRow = Math.min(2, list.length - row * 2);
     const x = cx + (i % 2 - (inRow - 1) / 2) * gap - size / 2;
@@ -202,24 +241,26 @@ function baseResults(def: PieceDef): EffectResult[] {
 }
 
 /** Where to centre the label in the handle cell: nudged away from any socket cut into that cell. */
-function labelCentre(ports: Port[], handle: { x: number; y: number }, cell: number): { x: number; y: number } {
+function labelCentre(ports: Port[], handle: { x: number; y: number }, cell: number): { x: number; y: number; stacked: boolean } {
   let x = handle.x * cell + cell / 2;
   let y = handle.y * cell + cell / 2;
+  let stacked = false;
   for (const p of ports) {
     if (p.kind !== 'socket' || p.x !== handle.x || p.y !== handle.y) continue;
-    x -= STEP[p.side].dx * cell * DEPTH * 0.6;
-    y -= STEP[p.side].dy * cell * DEPTH * 0.6;
+    x -= STEP[p.side].dx * cell * DEPTH * 0.62;
+    y -= STEP[p.side].dy * cell * DEPTH * 0.62;
+    if (STEP[p.side].dx !== 0) stacked = true;
   }
-  return { x, y };
+  return { x, y, stacked };
 }
 
 /** A small picture of one piece on its own, for the spare pieces and the detail panel. */
-export function pieceSvg(def: PieceDef, rot: Rot, owner: number, cell: number, showHandle = false): string {
+export function pieceSvg(def: PieceDef, rot: Rot, cell: number, showHandle = false): string {
   const shape = shapeOf(def, rot);
   const pad = cell * (DEPTH + 0.1);
   const w = shape.width * cell + pad * 2;
   const h = shape.height * cell + pad * 2;
-  const color = colorOf(owner);
+  const color = pieceColor(def);
   const outline = outlineOf(shape.cells, shape.ports, cell);
   const at = labelCentre(shape.ports, shape.handle, cell);
   return (
@@ -229,7 +270,7 @@ export function pieceSvg(def: PieceDef, rot: Rot, owner: number, cell: number, s
     connectorMarks(outline, shape.ports, cell, 'socket') +
     connectorMarks(outline, shape.ports, cell, 'tab') +
     (def.anchor ? `<circle cx="${at.x}" cy="${at.y}" r="${cell * 0.4}" fill="none" stroke="${INK}" stroke-width="${cell * 0.05}" stroke-dasharray="${cell * 0.1} ${cell * 0.08}"/>` : '') +
-    label(baseResults(def), at.x, at.y, cell) +
+    label(baseResults(def), at.x, at.y, cell, at.stacked) +
     (showHandle ? `<circle cx="${shape.handle.x * cell + cell * 0.2}" cy="${shape.handle.y * cell + cell * 0.2}" r="${cell * 0.08}" fill="#fff" stroke="${INK}" stroke-width="${cell * 0.03}"/>` : '') +
     '</svg>'
   );
@@ -243,7 +284,7 @@ export interface BoardView {
   selected: string | null;
   /** Cells where the selected piece's handle may go. */
   legal: { x: number; y: number }[];
-  /** An enemy's board: every piece is drawn in the enemy's colour. */
+  /** An enemy's board: its pieces carry no player's mark. */
   foe?: boolean;
   /** Pieces that are new or have just moved. Each is drawn with a bright ring. */
   fresh?: string[];
@@ -301,7 +342,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     const hit = order.get(p.uid);
     const isJammed = hit !== undefined && !hit.step.fired;
     const shape = shapeOf(p.def, p.placed.rot);
-    const color = view.foe ? FOE_COLOR : OWNER_COLOR[p.owner];
+    const color = pieceColor(p.def);
     const outline = outlineOf(shape.cells, shape.ports, CELL);
     const classes = ['pc'];
     if (view.fresh?.includes(p.uid)) classes.push('fresh');
@@ -320,7 +361,11 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
     if (isJammed) bodies += iconAt('jam', at.x - 9, at.y - 4, 18, INK);
     // No number for the firing order: the owner had it removed. The order is read by following the spark from piece to piece.
-    else bodies += label(baseResults(p.def), at.x, at.y, CELL);
+    else bodies += label(baseResults(p.def), at.x, at.y, CELL, at.stacked);
+    // With several players, a dot in the owner's colour in the corner of the handle cell says whose piece it is.
+    if (!view.foe && board.benches.length > 1) {
+      bodies += `<circle cx="${shape.handle.x * CELL + 10}" cy="${shape.handle.y * CELL + 10}" r="5.5" fill="${OWNER_COLOR[p.owner]}" stroke="${INK}" stroke-width="2"/>`;
+    }
     if (view.locked?.includes(p.uid)) {
       // A pin in the corner of the handle cell, clear of the label.
       const px = shape.handle.x * CELL + 10;
@@ -329,7 +374,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     }
     bodies += '</g>';
 
-    // Over everything: a white rim where a tab sits in a socket, then the tabs' coloured dots.
+    // Over everything: the tabs in their colours, and a white rim where one sits in a socket.
     let rims = '';
     for (const port of shape.ports) {
       if (port.kind !== 'tab') continue;
@@ -337,9 +382,9 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
         (l) => l.from === p.uid && l.x === port.x + p.placed.x && l.y === port.y + p.placed.y && l.side === port.side,
       );
       const knob = outline.knobs.get(portKey(port));
-      if (linked && knob) rims += `<path d="${knob.d}" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (linked && knob) rims += `<path d="${knob.d}" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
-    overlays += `<g pointer-events="none" ${move}${hit ? '' : ' opacity="0.55"'}>${rims}${connectorMarks(outline, shape.ports, CELL, 'tab')}</g>`;
+    overlays += `<g pointer-events="none" ${move}${hit ? '' : ' opacity="0.55"'}>${connectorMarks(outline, shape.ports, CELL, 'tab')}${rims}</g>`;
   }
   out += shadows + bodies + overlays;
 

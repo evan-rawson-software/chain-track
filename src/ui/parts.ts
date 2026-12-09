@@ -51,7 +51,7 @@ export function pieceCard(def: PieceDef, owner: number, ...actions: (HTMLElement
   return h(
     'div',
     { class: `piece-card${def.rare ? ' rare' : ''}`, style: `--pc:${OWNER_COLOR[owner]}` },
-    h('span', { class: 'detail-shape', html: pieceSvg(def, 0, owner, 20) }),
+    h('span', { class: 'detail-shape', html: pieceSvg(def, 0, 20) }),
     h(
       'div',
       { class: 'detail-text' },

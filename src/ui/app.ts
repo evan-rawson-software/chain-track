@@ -556,7 +556,7 @@ export function startApp(root: HTMLElement): void {
     root.querySelectorAll(`[data-uid="${d.uid}"]`).forEach((el) => el.classList.add('dragged'));
     const at = boardOnScreen();
     d.cellPx = at ? CELL * at.unit : 40;
-    const picture = pieceSvg(defOf(b, defs, d.uid), d.rot, b.pieces[d.uid].owner, d.cellPx);
+    const picture = pieceSvg(defOf(b, defs, d.uid), d.rot, d.cellPx);
     d.landing = h('div', { class: 'drag-landing', html: picture, hidden: true });
     d.ghost = h('div', { class: 'drag-ghost', html: picture });
     document.body.append(d.landing, d.ghost);
@@ -566,7 +566,7 @@ export function startApp(root: HTMLElement): void {
   /** The pictures of the piece, in hand and on the grid, at the way it is turned now. */
   function drawDragged(d: Drag): void {
     const b = board();
-    const picture = pieceSvg(defOf(b, defs, d.uid), d.rot, b.pieces[d.uid].owner, d.cellPx);
+    const picture = pieceSvg(defOf(b, defs, d.uid), d.rot, d.cellPx);
     if (d.landing) d.landing.innerHTML = picture;
     if (d.ghost) d.ghost.innerHTML = picture;
   }
@@ -1147,7 +1147,7 @@ export function startApp(root: HTMLElement): void {
                     select(sel === uid ? null : uid);
                   },
                 },
-                h('span', { html: pieceSvg(def, sel === uid ? state.rot : 0, owner, 24) }),
+                h('span', { html: pieceSvg(def, sel === uid ? state.rot : 0, 24) }),
                 h('span', { class: `bench-name${def.rare ? ' rare' : ''}` }, def.rare ? `★ ${def.name}` : def.name),
               );
             }),
@@ -1209,7 +1209,7 @@ export function startApp(root: HTMLElement): void {
       h(
         'div',
         { class: 'detail-top' },
-        h('span', { class: 'detail-shape', html: pieceSvg(def, state.rot, owner, 26, true) }),
+        h('span', { class: 'detail-shape', html: pieceSvg(def, state.rot, 26, true) }),
         h(
           'div',
           { class: 'detail-text' },
@@ -1401,7 +1401,7 @@ export function startApp(root: HTMLElement): void {
           render();
         },
       },
-      h('span', { html: pieceSvg(writtenDefs[id], 0, owner, 18) }),
+      h('span', { html: pieceSvg(writtenDefs[id], 0, 18) }),
       h('span', { class: 'bench-name' }, writtenDefs[id].name),
     );
   }
