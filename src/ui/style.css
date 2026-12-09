@@ -677,6 +677,39 @@ button:disabled {
   filter: saturate(0.3);
 }
 
+/*
+ * The bar that fills a piece from left to right once it has fired: full just as
+ * the next piece fires. The app sets --beat on the piece to the time that takes.
+ */
+.pc .wipe {
+  fill: #ffffff;
+  fill-opacity: 0.6;
+  clip-path: inset(0 100% 0 0) fill-box;
+}
+
+.pc.firing .wipe {
+  animation: wipe var(--beat, 480ms) linear forwards;
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0) fill-box;
+  }
+
+  to {
+    clip-path: inset(0 0 0 0) fill-box;
+  }
+}
+
+/* For someone who has asked for less motion the piece is simply lit for that time. */
+@media (prefers-reduced-motion: reduce) {
+  .pc.firing .wipe {
+    animation: none;
+    clip-path: none;
+    fill-opacity: 0.35;
+  }
+}
+
 .spot {
   animation: spot 1.2s ease-in-out infinite;
 }

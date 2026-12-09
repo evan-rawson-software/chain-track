@@ -912,7 +912,10 @@ export function startApp(root: HTMLElement): void {
     if (JSON.stringify(ev.partyMarks) !== before.partyMarks) redraw.party?.(ev.partyMarks);
     if (JSON.stringify(ev.foeMarks) !== before.foeMarks) redraw.foe?.(ev.foeMarks);
     const where = ev.side === 'party' ? '.board-panel' : '.foe-board';
-    root.querySelector(`${where} [data-uid="${ev.step.uid}"]`)?.classList.add(ev.step.fired ? 'firing' : 'fizzled');
+    const piece = root.querySelector<SVGElement>(`${where} [data-uid="${ev.step.uid}"]`);
+    // The bar across a piece that has fired fills in the time until the next piece fires.
+    piece?.style.setProperty('--beat', `${Math.round(PIECE_BEAT / state.speed)}ms`);
+    piece?.classList.add(ev.step.fired ? 'firing' : 'fizzled');
     setBar('enemy-health', ev.enemyHealth, f.enemy.maxHealth);
     setChip('enemy-block', ev.enemyBlock);
     setBar('party-health', ev.partyHealth, f.party.maxHealth);
@@ -927,6 +930,9 @@ export function startApp(root: HTMLElement): void {
     if (state.playing || !state.fight || state.fight.result !== 'ongoing') return;
     dispatch({ kind: 'round' });
   }
+
+  /** How long a piece has the stage in a round played back at normal speed, in milliseconds. */
+  const PIECE_BEAT = 480;
 
   /** Show a round that has been played, a piece at a time on both boards, then move on to the run as it now stands. */
   async function playBack(from: Run, to: Run, events: FightEvent[]): Promise<void> {
@@ -949,7 +955,7 @@ export function startApp(root: HTMLElement): void {
         before.partyMarks = JSON.stringify(ev.partyMarks);
         before.foeMarks = JSON.stringify(ev.foeMarks);
       }
-      await sleep((ev.type === 'piece' ? 480 : 1100) / state.speed);
+      await sleep((ev.type === 'piece' ? PIECE_BEAT : 1100) / state.speed);
     }
 
     state.lastRound = events.map((ev) => describe(ev, fight));

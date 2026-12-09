@@ -357,6 +357,9 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     bodies += `<g class="${classes.join(' ')}" data-uid="${p.uid}" ${move}>`;
     if (view.fresh?.includes(p.uid)) bodies += `<path class="ring" d="${outline.d}" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>`;
     bodies += `<path class="outline" d="${outline.d}" fill="${color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"${hit ? '' : ' stroke-dasharray="5 4"'}/>`;
+    // A lighter copy of the piece, hidden until it fires: then it is uncovered from left to right, like a bar filling,
+    // over the time until the next piece fires. It lies under the icons so they stay sharp.
+    bodies += `<path class="wipe" d="${outline.d}" pointer-events="none"/>`;
     bodies += connectorMarks(outline, shape.ports, CELL, 'socket');
     if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
     if (isJammed) bodies += iconAt('jam', at.x - 9, at.y - 4, 18, INK);

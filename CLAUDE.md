@@ -64,6 +64,9 @@ look at the changed screens at phone width, before pushing.
   shows or that players are meant to work out: its place in the firing order, that tabs split the
   spark or that none ends it, and which
   enemy a piece belongs to. Say what a piece does and what that comes to where it stands.
+- **A piece that fires fills from left to right like a progress bar** until the next piece fires
+  (the owner's request). It is the `.wipe` path in `boardSvg`, animated in `style.css` over the
+  `--beat` that `show` in `app.ts` sets from `PIECE_BEAT` and the playback speed.
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
   board works" list and the sentence naming its new or moved pieces removed; those pieces are
   ringed on the board instead.
