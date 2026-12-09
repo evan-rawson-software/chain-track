@@ -64,6 +64,9 @@ look at the changed screens at phone width, before pushing.
   shows or that players are meant to work out: its place in the firing order, that tabs split the
   spark or that none ends it, and which
   enemy a piece belongs to. Say what a piece does and what that comes to where it stands.
+- **The enemy's card is its name, health, one line and its board.** The owner had the "How its
+  board works" list and the sentence naming its new or moved pieces removed; those pieces are
+  ringed on the board instead.
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
   and "The spark reaches..." removed from the fight screen. They are still shown while arranging.
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),

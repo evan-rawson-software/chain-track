@@ -231,12 +231,6 @@ details summary {
   color: var(--text);
 }
 
-details.moves-list summary {
-  font-weight: 500;
-  font-size: 13.5px;
-  color: var(--dim);
-}
-
 details ol {
   padding-left: 20px;
   margin-top: 6px;
@@ -244,10 +238,6 @@ details ol {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.moves-list p {
-  margin-top: 6px;
 }
 
 .last-round ol {
@@ -965,14 +955,6 @@ button:disabled {
   font-weight: 700;
 }
 
-.moves-list ul {
-  padding-left: 20px;
-  margin-top: 6px;
-  font-size: 13.5px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 
 /* The running commentary says whose piece it is by colour as well as by name. */
 .ticker.foe {

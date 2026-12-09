@@ -980,13 +980,8 @@ export function startApp(root: HTMLElement): void {
     const e = enemy();
     const foe = f.foe;
     const inFight = state.screen === 'fight';
-    const changed = f.foeChanged.filter((uid) => foe.pieces[uid]).map((uid) => defOf(foe, defs, uid).name);
-    const note =
-      changed.length > 0
-        ? `New or moved since last round, ringed in white: ${list2(changed)}.`
-        : inFight
-          ? 'It adds or moves a piece before every round.'
-          : 'This is its board for the first round. It adds or moves a piece before every round after that.';
+    // The pieces that are new or have moved are ringed on the board. The owner had the sentence naming them removed.
+    const note = inFight ? 'It adds or moves a piece before every round.' : 'This is its board for the first round. It adds or moves a piece before every round after that.';
     const draw = (marks: Marks) =>
       boardSvg(foe, defs, { marks, steps, links: linksOf(foe, defs), selected: state.foeSelected, legal: [], foe: true, fresh: f.foeChanged });
     const wrap = h('div', {
@@ -1013,20 +1008,6 @@ export function startApp(root: HTMLElement): void {
       h('div', { class: 'intent' }, h('div', { class: 'intent-name' }, inFight ? `Round ${f.round}: its board` : 'Its board'), h('p', { class: 'fine' }, note)),
       wrap,
       picked ? h('div', { class: 'foe-detail' }, h('h3', {}, picked.name), picked.body) : null,
-      h(
-        'details',
-        { class: 'moves-list' },
-        h('summary', {}, 'How its board works'),
-        h(
-          'ul',
-          {},
-          h('li', {}, 'A spark runs through its board as one runs through yours. Each beat, your next piece fires, then its next piece.'),
-          h('li', {}, 'Its pieces do to you what yours do to it: damage comes your way, and its block is its own.'),
-          h('li', {}, `Here its pieces are ${f.foePercent}% as strong as they would be on your board. Tap one of its pieces, or rest the pointer on it, to see what it comes to: those amounts already allow for that.`),
-          e.unique.map((p) => h('li', {}, h('strong', {}, p.name), ', which only it has: ', p.effects.map((x) => effectText(x)).join('. '), '.')),
-          h('li', {}, 'Win the fight and each player is offered one of the pieces only it has.'),
-        ),
-      ),
     );
   }
 
