@@ -26,6 +26,10 @@ The owner playtests on the live build and has asked (2026-12-05) that prototype 
 committed to `main` and deployed without asking first. Run the tests, typecheck and build, and
 look at the changed screens at phone width, before pushing.
 
+The owner has asked (2026-12-10) that coding be done by Opus agents: hand the code changes for a
+task to a subagent running on Opus, with a brief that says what the owner asked for and points it
+at this file, then check its work (tests, typecheck, build, the changed screens) before pushing.
+
 ## Conventions
 
 - **Rules are separate from screens.** `src/rules/` has no DOM, no browser APIs, no wall clock and
