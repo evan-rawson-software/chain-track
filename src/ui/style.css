@@ -1384,32 +1384,35 @@ button:disabled {
   gap: 10px;
 }
 
-/* Selling: one tile per piece, on the --well like the enemy's detail and the lobby's kit. */
+/*
+ * Selling: one small tile per piece, on the --well like the enemy's detail and the lobby's kit. Three across
+ * on a phone, four in the wide layout's side column (the designer asked for the section to be smaller).
+ */
 .sell-grid {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
 }
 
 .sell-tile {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
-  padding: 8px;
+  padding: 5px;
   background: var(--well);
   border: 2.5px solid var(--ink);
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
-/* A fixed-height area, so tiles line up whatever the piece's shape. */
+/* A fixed-height area, so tiles line up whatever the piece's shape; a big piece is scaled down to fit. */
 .sell-pic {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 80px;
+  height: 50px;
   overflow: hidden;
 }
 
@@ -1419,7 +1422,7 @@ button:disabled {
 }
 
 .sell-name {
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -1428,24 +1431,42 @@ button:disabled {
 
 .sell-tag {
   display: flex;
+  min-width: 0;
+}
+
+.sell-tag .conn {
+  padding: 0 6px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .sell-tag .conn:not(.keyword) {
   background: var(--card);
 }
 
-/* What Fixed means opens under the tile, as wide as the tile, so it stays on a phone's screen. */
+/*
+ * What Fixed means opens under the chip, as wide as the whole grid (the chip and tile are not positioned, so
+ * the grid is what it is placed against), so it stays on a phone's screen whichever column the tile is in.
+ */
 .sell-tile .conn.keyword:hover::after,
 .sell-tile .conn.keyword:focus::after {
+  top: auto;
   left: 0;
   right: 0;
   width: auto;
   max-width: none;
+  /* Placed from the chip's top: the chip is a flex box, which would otherwise centre it on the chip. */
+  align-self: flex-start;
+  margin-top: 22px;
 }
 
 .sell-tile button {
   margin-top: auto;
-  min-height: 44px;
+  min-height: 38px;
+  min-width: 0;
+  gap: 3px;
+  padding: 2px 6px;
+  font-size: 13.5px;
 }
 
 /* ---- events ---- */

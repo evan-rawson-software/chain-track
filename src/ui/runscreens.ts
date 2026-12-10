@@ -415,7 +415,7 @@ function sellPanel(ctx: RunCtx, fee: number): HTMLElement {
         h(
           'div',
           { class: 'sell-tile' },
-          h('span', { class: 'sell-pic', 'data-def': p.def.id, role: 'img', 'aria-label': p.def.name, html: pieceSvg(p.def, 0, 22) }),
+          h('span', { class: 'sell-pic', 'data-def': p.def.id, role: 'img', 'aria-label': p.def.name, html: pieceSvg(p.def, 0, 16) }),
           h('span', { class: 'sell-name' }, pieceName(p.def)),
           p.locked || p.placed ? h('span', { class: 'sell-tag' }, p.locked ? keywordChip(KEYWORDS.fixed) : h('span', { class: 'conn' }, 'On the board')) : null,
           p.locked
