@@ -96,8 +96,8 @@ export interface App {
   readonly session: Session | null;
   /** A run left unfinished last time, offered in the single player lobby. */
   readonly saved: Run | null;
-  /** The spark's steps for the boards on screen, kept so a tooltip can say what a piece comes to where it stands. */
-  shown: { steps: ChainStep[]; foe: { board: Board; steps: ChainStep[] } | null };
+  /** The spark's steps for the boards on screen, kept so a tooltip can say what a piece comes to where it stands. `percent` is how strong the enemy's pieces are. */
+  shown: { steps: ChainStep[]; foe: { board: Board; steps: ChainStep[]; percent: number } | null };
   /** Draws a board again with new jams and cuts on it, during playback. Set when the board is drawn. */
   redraw: { party: ((marks: Marks) => void) | null; foe: ((marks: Marks) => void) | null };
 

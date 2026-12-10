@@ -21,9 +21,9 @@ export const KEYWORDS = {
 export const keywordsOf = (def: PieceDef): Keyword[] => (def.anchor ? [KEYWORDS.anchored] : []);
 
 export function effectText(e: Effect): string {
-  // What a piece gains from a long fight or a crowded board, said after its amount.
+  // What a piece gains from a long fight or a crowded board, said after its amount as "+N" (the owner's wording).
   const more = (x: { grow?: number; near?: number }) =>
-    `${x.grow ? `, and ${x.grow} more for each round the fight has lasted` : ''}${x.near ? `, and ${x.near} more for each piece touching it` : ''}`;
+    `${x.grow ? `, +${x.grow} for each round the fight has lasted` : ''}${x.near ? `, +${x.near} for each piece touching it` : ''}`;
   switch (e.kind) {
     case 'damage': {
       const times = (e.hits ?? 1) > 1 ? ` ${e.hits} times` : '';
@@ -37,9 +37,9 @@ export function effectText(e: Effect): string {
     case 'ward':
       return e.amount === 1 ? 'The next hit on your side this round does nothing' : `The next ${e.amount} hits on your side this round do nothing`;
     case 'expose':
-      return `For the rest of the round, every hit on the other side does ${e.amount}% more`;
+      return `This round, every hit on the other side does ${e.amount}% more`;
     case 'burn':
-      return `For the rest of the round, the other side takes ${e.amount} each time one of its pieces fires`;
+      return `This round, the other side takes ${e.amount} each time one of its pieces fires`;
     case 'steal':
       // The owner's wording. It takes no more than the other side has; the round's log says what it got.
       return `Steal ${e.amount} block`;
@@ -48,11 +48,11 @@ export function effectText(e: Effect): string {
     case 'heal':
       return `Heal ${e.amount}`;
     case 'weaken':
-      return `For the rest of the round, the other side's hits do ${e.amount}% less`;
+      return `This round, the other side's hits do ${e.amount}% less`;
     case 'charge':
       return `Add ${e.amount} extra Charge for the pieces after it`;
     case 'thorns':
-      return `For the rest of the round, the other side takes ${e.amount} for every hit it lands`;
+      return `This round, the other side takes ${e.amount} for every hit it lands`;
     case 'strip':
       return `The other side loses up to ${e.amount} block`;
     case 'stagger':
@@ -64,9 +64,9 @@ export function effectText(e: Effect): string {
     case 'bash':
       return e.amount === 100 ? 'Deal damage equal to the block you have at that moment' : `Deal damage equal to ${e.amount}% of the block you have at that moment`;
     case 'jam':
-      return `Pieces on the other board in the same ${e.line} as this one do not fire, for the rest of the round`;
+      return `Pieces on the other board in the same ${e.line} as this one do not fire this round`;
     case 'cut':
-      return `Pieces on the other board in the same ${e.line} as this one lose their Charge, for the rest of the round`;
+      return `Pieces on the other board in the same ${e.line} as this one lose their Charge this round`;
   }
 }
 

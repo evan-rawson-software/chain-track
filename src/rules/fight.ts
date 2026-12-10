@@ -10,6 +10,7 @@ import type {
   Board,
   ChainStep,
   Defs,
+  Effect,
   EffectResult,
   EnemyDef,
   Fight,
@@ -40,6 +41,49 @@ export function chargeBonus(charge: number, rules: Rules): number {
 /** Amount after Charge, rounded down. */
 export function scaled(amount: number, charge: number, rules: Rules): number {
   return Math.floor((amount * (100 + chargeBonus(charge, rules))) / 100);
+}
+
+/** An amount on a piece that is `percent` as strong as written (an enemy's), rounded down but never below 1. */
+export function atStrength(amount: number, percent: number): number {
+  return Math.max(1, Math.floor((amount * percent) / 100));
+}
+
+/**
+ * A piece's effects as they stand on a board whose pieces are `percent` as
+ * strong as written, before Charge, round or neighbours add to them: what an
+ * enemy's piece really does. Scaled and left alone exactly as `fire` does, so
+ * at Charge 0, in round 1, with no neighbours, the amounts are what it does.
+ * What `grow` and `near` add is scaled on its own and rounded down (it may
+ * come to 0); `fire` scales the total, so later in a fight the sum can be
+ * a point or so more than these parts add up to.
+ */
+export function effectsAt(effects: Effect[], percent: number): Effect[] {
+  const extra = (n: number | undefined) => (n ? Math.floor((n * percent) / 100) : n);
+  return effects.map((e): Effect => {
+    switch (e.kind) {
+      // Counts, percents and Charge are not scaled with an enemy's other numbers (see `fire`).
+      case 'charge':
+      case 'ward':
+      case 'weaken':
+      case 'expose':
+      case 'bash':
+      case 'jam':
+      case 'cut':
+      case 'stagger':
+      case 'clear':
+      case 'echo':
+        return e;
+      case 'damage':
+      case 'block': {
+        const out = { ...e, amount: atStrength(e.amount, percent) };
+        if (e.grow !== undefined) out.grow = extra(e.grow);
+        if (e.near !== undefined) out.near = extra(e.near);
+        return out;
+      }
+      default:
+        return { ...e, amount: atStrength(e.amount, percent) };
+    }
+  });
 }
 
 /** One board's spark, part way through a round. */
@@ -110,7 +154,7 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
     walk.out[index] = 0;
     return { uid: visit.uid, fired: false, skipped: isJammed ? 'jam' : 'stagger', charge: 0, broke, results: [] };
   }
-  const strength = (amount: number) => Math.max(1, Math.floor((scaled(amount, charge, rules) * walk.percent) / 100));
+  const strength = (amount: number) => atStrength(scaled(amount, charge, rules), walk.percent);
   /** What is written, plus what the piece has gained from the length of the fight and from its neighbours. */
   const grown = (e: { amount: number; grow?: number; near?: number }) =>
     e.amount + (e.grow ?? 0) * (walk.round - 1) + (e.near ?? 0) * (walk.touching.get(visit.uid) ?? 0);
@@ -131,7 +175,7 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
       results.push({ kind: 'ward', value: effect.amount, hits: 1 });
     } else if (effect.kind === 'backlash') {
       // What a piece costs its own side does not grow with Charge.
-      results.push({ kind: 'backlash', value: Math.max(1, Math.floor((effect.amount * walk.percent) / 100)), hits: 1 });
+      results.push({ kind: 'backlash', value: atStrength(effect.amount, walk.percent), hits: 1 });
     } else if (effect.kind === 'weaken' || effect.kind === 'expose' || effect.kind === 'bash') {
       // These are percents, so they are not scaled down with an enemy's other numbers.
       results.push({ kind: effect.kind, value: scaled(effect.amount, charge, rules), hits: 1 });

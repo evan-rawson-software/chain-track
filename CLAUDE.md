@@ -53,6 +53,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   and later had the order numbers removed as well: players follow the spark to read the order. A
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
   the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `fightscreen.ts`).
+  An enemy's piece is described with its real amounts, scaled to the enemy's strength by
+  `effectsAt` in `fight.ts`; a piece with Charge adds an "At Charge N, up X%" line.
 - **The main menu is four options and nothing else:** Single player, Multiplayer, Settings, Exit.
   Run settings are chosen in the lobby each of the first two opens. The owner had the "How it
   works" text removed as a wall of text: do not add long explanations to the menu.
@@ -67,7 +69,9 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 - **Keep tooltips short.** The owner has had lines removed that repeat what the piece already
   shows or that players are meant to work out: its place in the firing order, that tabs split the
   spark or that none ends it, where a piece comes from (which enemy's it is, which class's
-  pool it is in), and how many cells it has. Say what a piece does and what that comes to where it stands.
+  pool it is in), how many cells it has, and the "Here: …" line of what it comes to with no Charge.
+  Say what a piece does and, with Charge, what that comes to. Write an added amount as "+N", not "N more",
+  and "this round", not "for the rest of the round".
 - **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Fixed) is shown
   by name only, as a dark chip beside the connector chips; what it means shows when the chip is
   hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
@@ -183,7 +187,8 @@ health, and do not turn the shop's heal back on.
 on the spark's path. `contentProblems()` checks that every enemy can lay out a board and keep
 changing it for every party size, so a change to a pool can fail the content test. The enemy's
 pieces are a percent as strong as written (`Fight.foePercent`), set by tier, floor, mode and party
-size in `run.ts`. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
+size in `run.ts`. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
+the screens, so what an enemy's piece says it does is what it does. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
 beaten enemy's pool, always one of the pieces only it has; one from the pool of the player's
 class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal).
 

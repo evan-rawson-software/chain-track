@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { adjust, chargeBonus, clash, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
-import type { Fight, FightEvent, Marks } from '../src/rules';
+import { adjust, atStrength, chargeBonus, clash, effectsAt, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
+import type { Effect, Fight, FightEvent, Marks } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
 type B = ReturnType<typeof board>;
@@ -505,6 +505,43 @@ describe('other things a piece can do', () => {
     expect(play(fight(['blk@0,1'], ['blk@0,1', 'pierce@1,1'], 1000, 1, 50)).fight.party.health).toBe(30 - 6);
     expect(play(fight([], ['wild@0,1'], 1000, 1, 50)).fight).toMatchObject({ party: { health: 20 }, enemy: { health: 998 } });
     expect(play(fight([], ['blk@0,1', 'bash@1,1'], 1000, 1, 50)).fight.party.health).toBe(30 - 6);
+  });
+});
+
+describe('an enemy piece\'s effects at its strength', () => {
+  const amountOf = (e: Effect) => ('amount' in e ? e.amount : 0);
+
+  it('gives the amounts a piece really has at Charge 0, in round 1, with no neighbours, for every kind of effect', () => {
+    let checked = 0;
+    // Every piece the spark can enter from the west, on its own at the source.
+    for (const def of Object.values(defs).filter((d) => d.ports.some((p) => p.x === 0 && p.y === 0 && p.side === 'W' && p.kind === 'socket'))) {
+      for (const percent of [100, 75, 50, 33, 12, 1]) {
+        const steps = resolveChain(board(1, [`${def.id}@0,1`]), defs, rules, calm, percent, 1);
+        const effects = effectsAt(def.effects, percent);
+        expect(steps[0].results.map((r) => [r.value, r.hits])).toEqual(effects.map((e) => [amountOf(e), e.kind === 'damage' ? (e.hits ?? 1) : 1]));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
+  it('scales damage, block, backlash and the rest, never below 1, but not counts, percents or Charge', () => {
+    const at12 = (id: string) => effectsAt(defs[id].effects, 12);
+    expect(at12('pierce')).toEqual([{ kind: 'damage', amount: 1, pierce: true }]);
+    expect(at12('wild')).toEqual([{ kind: 'damage', amount: 2 }, { kind: 'backlash', amount: 1 }]);
+    expect(at12('ell')).toEqual([{ kind: 'damage', amount: 1, hits: 3 }]);
+    expect(['weak', 'expo', 'bash', 'ward2', 'amp', 'jamc', 'echo'].map((id) => at12(id))).toEqual(['weak', 'expo', 'bash', 'ward2', 'amp', 'jamc', 'echo'].map((id) => defs[id].effects));
+    expect(atStrength(10, 50)).toBe(5);
+    expect(atStrength(3, 10)).toBe(1);
+  });
+
+  it('scales what a piece gains by round or neighbours, rounded down, and leaves the written piece alone', () => {
+    expect(effectsAt(defs.grow.effects, 50)).toEqual([{ kind: 'damage', amount: 5, grow: 1 }]);
+    expect(effectsAt(defs.near.effects, 50)).toEqual([{ kind: 'block', amount: 5, near: 2 }]);
+    expect(effectsAt(defs.grow.effects, 12)).toEqual([{ kind: 'damage', amount: 1, grow: 0 }]);
+    expect(defs.grow.effects).toEqual([{ kind: 'damage', amount: 10, grow: 3 }]);
+    // At full strength nothing changes.
+    expect(effectsAt(defs.near.effects, 100)).toEqual(defs.near.effects);
   });
 });
 

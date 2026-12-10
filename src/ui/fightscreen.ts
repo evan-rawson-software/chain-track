@@ -3,7 +3,7 @@
 // was tapped. It holds no rules: a tap or a drop goes to the rules through
 // `change` and `dispatch`.
 
-import { applyAction, chargeBonus, defOf, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
+import { applyAction, chargeBonus, defOf, effectsAt, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
 import type { Board, ChainStep, Fight, Marks, Rot } from '../rules';
 import { content, rules } from '../rules/content';
 import type { App } from './appstate';
@@ -51,20 +51,21 @@ export function makeFightScreen(app: App, drag: Dragging) {
     dispatch({ kind: 'beginFight' });
   }
 
-  /** What one of the enemy's pieces does, and what that comes to where it stands on the enemy's board. */
+  /** What one of the enemy's pieces does, at the strength the enemy's pieces have, and what Charge makes of it where it stands. */
   function foeFacts(uid: string): { name: string; keywords: Keyword[]; body: HTMLElement } | null {
     const foe = app.shown.foe;
     const piece = foe?.board.pieces[uid];
     const def = piece ? app.defs[piece.def] : undefined;
     if (!foe || !def) return null;
-    // An enemy's pieces are weaker than written, so this line has the real amounts. Its place in the order is not said: the owner wants that left to the players.
-    const firings = foe.steps
-      .filter((step) => step.uid === uid && step.results.length > 0)
-      .map((step) => h('li', {}, `${step.charge > 0 ? `Here, at Charge ${step.charge}: ` : 'Here: '}${step.results.map((r) => resultText(r)).join(', ')}.`));
+    // An enemy's pieces are weaker than written, so its lines give the amounts it really has. With Charge it says what
+    // that comes to, in the same words as the party's pieces. Its place in the order is not said: the owner wants that left to the players.
+    const charged = foe.steps
+      .filter((step) => step.uid === uid && step.fired && step.charge > 0 && step.results.length > 0)
+      .map((step) => h('li', {}, `At Charge ${step.charge}, up ${chargeBonus(step.charge, rules)}%: ${step.results.map((r) => resultText(r)).join(', ')}.`));
     return {
       name: pieceName(def),
       keywords: keywordsOf(def),
-      body: h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), firings),
+      body: h('ul', { class: 'effects' }, effectsAt(def.effects, foe.percent).map((e) => h('li', {}, effectText(e) + '.')), charged),
     };
   }
 
@@ -248,13 +249,11 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const sockets = def.ports.filter((port) => port.kind === 'socket').length;
     if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Feed the second one from another branch, or lead the spark back round to it in a loop.'));
     if (step) {
-      // The numbers are not drawn on the piece, so this is where they are: what it comes to where it stands now.
-      // Its place in the order is not said, and with no Charge a plain piece does just what is written above.
-      const moves = def.effects.some((e) => (e.kind === 'damage' || e.kind === 'block') && ((e.grow ?? 0) > 0 || (e.near ?? 0) > 0));
+      // The numbers are not drawn on the piece, so with Charge this is where they are: what it comes to where it stands now.
+      // Its place in the order is not said. With no Charge nothing is added: the owner had the "Here:" line removed.
       for (const { s } of firings) {
-        if (!s.fired || s.results.length === 0 || (s.charge === 0 && !moves)) continue;
-        const lead = s.charge > 0 ? `At Charge ${s.charge}, up ${chargeBonus(s.charge, rules)}%: ` : 'Here: ';
-        notes.push(h('li', {}, `${lead}${s.results.map((r) => resultText(r)).join(', ')}.`));
+        if (!s.fired || s.results.length === 0 || s.charge === 0) continue;
+        notes.push(h('li', {}, `At Charge ${s.charge}, up ${chargeBonus(s.charge, rules)}%: ${s.results.map((r) => resultText(r)).join(', ')}.`));
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
@@ -357,7 +356,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const steps = resolveChain(b, app.defs, rules, NO_MARKS, 100, f.round);
     const foeSteps = resolveChain(f.foe, app.defs, rules, NO_MARKS, f.foePercent, f.round);
     app.shown.steps = steps;
-    app.shown.foe = { board: f.foe, steps: foeSteps };
+    app.shown.foe = { board: f.foe, steps: foeSteps, percent: f.foePercent };
 
     const actions = state.playing
       ? [h('button', { type: 'button', onclick: () => (state.skip = true) }, 'Skip')]
