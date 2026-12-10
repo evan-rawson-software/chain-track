@@ -6,8 +6,8 @@ import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, INK, OWNER_COLOR, pieceSvg } from './draw';
 import { iconAt } from './icons';
-import { effectsText, icon, menuButton, messageLine, ownedPieces, pieceCard, pieceName } from './parts';
-import { effectText } from './text';
+import { effectsText, icon, keywordChip, menuButton, messageLine, ownedPieces, pieceCard, pieceName } from './parts';
+import { effectText, KEYWORDS } from './text';
 
 export interface RunCtx {
   run: Run;
@@ -380,38 +380,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
           ),
         ]
       : []),
-    h(
-      'details',
-      { class: 'panel sell' },
-      h('summary', {}, run.mode === 'fixed' ? 'Sell pieces, or free ones fixed to the board' : 'Sell pieces'),
-      run.mode === 'fixed'
-        ? h('p', { class: 'fine' }, `A piece with a pin has been through a fight on the board and stays where it is. The shop will take one off for ${fee} coins, and it becomes a spare piece again. The fee goes up by ${content.run.shop.free.step} each time.`)
-        : h('p', { class: 'fine' }, 'A piece sells for half its price. Spare pieces cost nothing to keep.'),
-      run.board.benches.map((_, owner) =>
-        h(
-          'div',
-          { class: 'owned-block', style: `--pc:${OWNER_COLOR[owner]}` },
-          run.players > 1 ? h('div', { class: 'fine' }, ctx.names[owner]) : null,
-          h(
-            'div',
-            { class: 'sell-list' },
-            ownedPieces(run, defs, owner).map((p) =>
-              h(
-                'div',
-                { class: 'sell-item' },
-                h('span', { 'data-def': p.def.id, html: pieceSvg(p.def, 0, 14) }),
-                h('span', { class: 'sell-name' }, pieceName(p.def), h('span', { class: 'fine' }, p.locked ? ' fixed' : p.placed ? ' on the board' : ' spare')),
-                ctx.seat !== null && ctx.seat !== owner
-                  ? null
-                  : p.locked
-                  ? h('button', { type: 'button', class: 'price', disabled: fee > run.coins, onclick: () => ctx.act({ kind: 'freePiece', uid: p.uid }) }, 'Free ', icon('coin'), String(fee))
-                  : h('button', { type: 'button', class: 'price', onclick: () => ctx.act({ kind: 'sell', uid: p.uid }) }, 'Sell +', String(sellPrice(p.def, content))),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
+    sellPanel(ctx, fee),
     boardPeek(ctx),
     h(
       'div',
@@ -421,6 +390,56 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
       h('div', { class: 'actions' }, h('button', { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, onclick: () => ctx.act({ kind: 'leave' }) }, 'Leave the shop')),
     ),
   ];
+}
+
+/** Spare pieces first, then those on the board, then fixed ones. */
+const sellOrder = (p: { placed: boolean; locked: boolean }): number => (p.locked ? 2 : p.placed ? 1 : 0);
+
+/**
+ * Selling, the counterpart of the pieces for sale: always open, one tile per piece. Online a player sees only
+ * their own pieces, since the others' cannot be sold from this device; on one device each player has a group.
+ */
+function sellPanel(ctx: RunCtx, fee: number): HTMLElement {
+  const { run, defs, content } = ctx;
+  const owners = ctx.seat !== null ? [ctx.seat] : run.board.benches.map((_, owner) => owner);
+  const grid = (owner: number): HTMLElement => {
+    const mine = ownedPieces(run, defs, owner)
+      .map((p, i) => ({ p, i }))
+      .sort((a, b) => sellOrder(a.p) - sellOrder(b.p) || a.i - b.i)
+      .map(({ p }) => p);
+    if (mine.length === 0) return h('p', { class: 'fine' }, 'No pieces left to sell.');
+    return h(
+      'div',
+      { class: 'sell-grid' },
+      mine.map((p) =>
+        h(
+          'div',
+          { class: 'sell-tile' },
+          h('span', { class: 'sell-pic', 'data-def': p.def.id, role: 'img', 'aria-label': p.def.name, html: pieceSvg(p.def, 0, 22) }),
+          h('span', { class: 'sell-name' }, pieceName(p.def)),
+          p.locked || p.placed ? h('span', { class: 'sell-tag' }, p.locked ? keywordChip(KEYWORDS.fixed) : h('span', { class: 'conn' }, 'On the board')) : null,
+          p.locked
+            ? h('button', { type: 'button', class: 'price', disabled: fee > run.coins, onclick: () => ctx.act({ kind: 'freePiece', uid: p.uid }) }, 'Free', icon('coin'), String(fee))
+            : h('button', { type: 'button', class: 'price', onclick: () => ctx.act({ kind: 'sell', uid: p.uid }) }, 'Sell', icon('coin'), String(sellPrice(p.def, content))),
+        ),
+      ),
+    );
+  };
+  return h(
+    'section',
+    { class: 'panel sell' },
+    h('h2', {}, 'Sell pieces'),
+    h(
+      'p',
+      { class: 'fine' },
+      run.mode === 'fixed'
+        ? `A piece sells for half its price. A Fixed piece must be freed first: that costs ${fee} coins now, and ${content.run.shop.free.step} more each time.`
+        : 'A piece sells for half its price.',
+    ),
+    owners.length > 1
+      ? owners.map((owner) => h('div', { class: 'owned-block', style: `--pc:${OWNER_COLOR[owner]}` }, h('div', { class: 'fine' }, ctx.names[owner]), grid(owner)))
+      : grid(owners[0]),
+  );
 }
 
 // ---- the end --------------------------------------------------------------

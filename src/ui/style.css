@@ -309,7 +309,7 @@ button:disabled {
 .row button:disabled,
 .card-actions button:disabled,
 .service button:disabled,
-.sell-item button:disabled {
+.sell-tile button:disabled {
   background: #e6e6f2;
   color: #4a4a68;
   border-color: #4a4a68;
@@ -318,7 +318,7 @@ button:disabled {
 
 .card-actions button:disabled .icon,
 .service button:disabled .icon,
-.sell-item button:disabled .icon {
+.sell-tile button:disabled .icon {
   color: #4a4a68;
 }
 
@@ -1350,7 +1350,7 @@ button:disabled {
 
 .card-actions button,
 .service button,
-.sell-item button {
+.sell-tile button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1369,7 +1369,7 @@ button:disabled {
 
 .card-actions button .icon,
 .service button .icon,
-.sell-item button .icon {
+.sell-tile button .icon {
   color: var(--ink);
 }
 
@@ -1384,34 +1384,68 @@ button:disabled {
   gap: 10px;
 }
 
-.sell-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.sell-item {
-  display: flex;
-  align-items: center;
+/* Selling: one tile per piece, on the --well like the enemy's detail and the lobby's kit. */
+.sell-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
 }
 
-.sell-name {
-  flex: 1;
+.sell-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   min-width: 0;
+  padding: 8px;
+  background: var(--well);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+}
+
+/* A fixed-height area, so tiles line up whatever the piece's shape. */
+.sell-pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 80px;
+  overflow: hidden;
+}
+
+.sell-pic svg {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.sell-name {
   font-size: 14.5px;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.sell-name .fine {
-  font-weight: 500;
+.sell-tag {
+  display: flex;
 }
 
-.sell-item button {
-  min-height: 40px;
-  font-size: 14.5px;
+.sell-tag .conn:not(.keyword) {
   background: var(--card);
+}
+
+/* What Fixed means opens under the tile, as wide as the tile, so it stays on a phone's screen. */
+.sell-tile .conn.keyword:hover::after,
+.sell-tile .conn.keyword:focus::after {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: none;
+}
+
+.sell-tile button {
+  margin-top: auto;
+  min-height: 44px;
 }
 
 /* ---- events ---- */

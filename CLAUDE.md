@@ -97,6 +97,9 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
   the bottom.
 - The board can be arranged on the map as well as before a fight (`arrange` allows both phases).
+- **The shop's "Sell pieces" is an open section of tiles, not an accordion** (the owner's request):
+  one tile a piece (picture, name, a tag only when on the board or Fixed, a "Sell [coin] N" button),
+  spare pieces first. `sellPanel` in `runscreens.ts`; online it shows only this player's pieces.
 - **The app is split by job.** `app.ts` holds the state, the run and `dispatch`, playing together,
   and `render`, which picks the screen. It makes one `App` (`appstate.ts`) and hands it to the
   parts: `lobbies.ts` (menu, lobbies, settings), `fightscreen.ts` (arranging and the fight),
