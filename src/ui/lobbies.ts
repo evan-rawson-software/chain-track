@@ -103,7 +103,7 @@ export function makeLobbies(app: App) {
     );
   }
 
-  /** Choose a class: its name, what it is like, the pieces it starts with and the pieces only it is offered. */
+  /** Choose a class: its name, what it is like and the pieces it starts with. The owner had the list of the pieces only it is offered removed. */
   function classPick(current: string, set: (classId: string) => void): HTMLElement {
     const chosen = content.classes.find((c) => c.id === current) ?? content.classes[0];
     const own = me();
@@ -121,20 +121,6 @@ export function makeLobbies(app: App) {
       h('h3', {}, `A ${chosen.name} starts with`),
       h('div', { class: 'kit' }, chosen.starters.map((id) => kitPiece(id, own))),
       kitDetail(chosen.starters),
-      h(
-        'details',
-        {
-          class: 'own-pieces',
-          open: state.poolOpen ? '' : null,
-          ontoggle: (e: Event) => {
-            state.poolOpen = (e.currentTarget as HTMLDetailsElement).open;
-          },
-        },
-        h('summary', {}, `${chosen.pool.length} pieces only a ${chosen.name} is offered`),
-        h('p', { class: 'fine' }, 'After a fight you are offered one of these, one of the enemy\'s own pieces and one piece everyone is offered.'),
-        h('div', { class: 'kit' }, chosen.pool.map((id) => kitPiece(id, own))),
-        kitDetail(chosen.pool.filter((id) => !chosen.starters.includes(id))),
-      ),
     );
   }
 

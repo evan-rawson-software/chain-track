@@ -21,9 +21,8 @@ export interface State {
   mode: Mode;
   /** The class chosen in the lobby. */
   classId: string;
-  /** The piece whose facts are shown in the class picker, and whether the class's own pieces are open. */
+  /** The piece whose facts are shown in the class picker. */
   kitShown: string | null;
-  poolOpen: boolean;
   /** The player a shop is selling to. */
   buyer: number;
   /** How many seats are played on this one screen. One, unless the address asks for more (?seats=3), which is for testing. */

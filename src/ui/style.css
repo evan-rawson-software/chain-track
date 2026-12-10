@@ -1011,22 +1011,6 @@ button:disabled {
   border-radius: 14px;
 }
 
-.own-pieces summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding: 4px 0;
-}
-
-.own-pieces[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.own-pieces .fine {
-  margin: 0;
-}
-
 /* A choice between two: the one in force is yellow. */
 .row.pick button.on {
   background: var(--yellow);

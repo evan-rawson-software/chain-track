@@ -33,7 +33,6 @@ export function startApp(root: HTMLElement): void {
     mode: 'free',
     classId: content.classes[0].id,
     kitShown: null,
-    poolOpen: false,
     buyer: 0,
     players: 1,
     board: null,
