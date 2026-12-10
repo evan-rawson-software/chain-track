@@ -29,7 +29,7 @@ export function effectText(e: Effect): string {
       const times = (e.hits ?? 1) > 1 ? ` ${e.hits} times` : '';
       const kind = e.pierce ? ' that ignores block' : '';
       const heal = e.leech ? '. Heal by what gets through' : '';
-      const doubled = `${e.finish ? ', doubled while the other side is at or below half health' : ''}${e.wounded ? ', doubled while your side is at or below half health' : ''}`;
+      const doubled = `${e.finish ? ', doubled while the opponent is at or below half health' : ''}${e.wounded ? ', doubled while your side is at or below half health' : ''}`;
       return `Deal ${e.amount} damage${kind}${times}${more(e)}${doubled}${heal}`;
     }
     case 'block':
@@ -37,9 +37,9 @@ export function effectText(e: Effect): string {
     case 'ward':
       return e.amount === 1 ? 'The next hit on your side this round does nothing' : `The next ${e.amount} hits on your side this round do nothing`;
     case 'expose':
-      return `This round, every hit on the other side does ${e.amount}% more`;
+      return `This round, the opponent takes +${e.amount}% damage`;
     case 'burn':
-      return `This round, the other side takes ${e.amount} each time one of its pieces fires`;
+      return `This round, the opponent takes ${e.amount} damage each time one of its pieces fires`;
     case 'steal':
       // The owner's wording. It takes no more than the other side has; the round's log says what it got.
       return `Steal ${e.amount} block`;
@@ -48,25 +48,25 @@ export function effectText(e: Effect): string {
     case 'heal':
       return `Heal ${e.amount}`;
     case 'weaken':
-      return `This round, the other side's hits do ${e.amount}% less`;
+      return `This round, the opponent deals -${e.amount}% damage`;
     case 'charge':
       return `Add ${e.amount} extra Charge for the pieces after it`;
     case 'thorns':
-      return `This round, the other side takes ${e.amount} for every hit it lands`;
+      return `This round, the opponent takes ${e.amount} damage for every hit it lands`;
     case 'strip':
-      return `The other side loses up to ${e.amount} block`;
+      return `The opponent loses up to ${e.amount} block`;
     case 'stagger':
-      return "The other side's next piece does not fire";
+      return "The opponent's next piece does not fire";
     case 'clear':
-      return 'Undoes what the other side has done to your board this round: your pieces fire and keep their Charge';
+      return 'Undoes what the opponent has done to your board this round: your pieces fire and keep their Charge';
     case 'backlash':
-      return `Your own side takes ${e.amount}`;
+      return `Your own side takes ${e.amount} damage`;
     case 'bash':
       return e.amount === 100 ? 'Deal damage equal to the block you have at that moment' : `Deal damage equal to ${e.amount}% of the block you have at that moment`;
     case 'jam':
-      return `Pieces on the other board in the same ${e.line} as this one do not fire this round`;
+      return `Pieces on the opponent's board in the same ${e.line} as this one do not fire this round`;
     case 'cut':
-      return `Pieces on the other board in the same ${e.line} as this one lose their Charge this round`;
+      return `Pieces on the opponent's board in the same ${e.line} as this one lose their Charge this round`;
   }
 }
 
@@ -85,7 +85,7 @@ export function resultText(r: EffectResult, fired = false): string {
       ? x.doubled
         ? ', doubled'
         : ''
-      : `${x.finish ? ', doubled while the other side is at or below half health' : ''}${x.wounded ? ', doubled while its side is at or below half health' : ''}`;
+      : `${x.finish ? ', doubled while the opponent is at or below half health' : ''}${x.wounded ? ', doubled while its side is at or below half health' : ''}`;
   const lines = (word: string) => `${word}${(r.at ?? []).length > 1 ? 's' : ''} ${list((r.at ?? []).map((n) => n + 1))}`;
   switch (r.kind) {
     case 'damage':
@@ -95,9 +95,9 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'ward':
       return r.value === 1 ? 'wards off the next hit' : `wards off the next ${r.value} hits`;
     case 'expose':
-      return `every hit on the other side does ${r.value}% more`;
+      return `the opponent takes +${r.value}% damage`;
     case 'burn':
-      return `the other side takes ${r.value} each time one of its pieces fires`;
+      return `the opponent takes ${r.value} damage each time one of its pieces fires`;
     case 'steal':
       return fired && r.value === 0 ? 'finds no block to steal' : `steals ${r.value} block`;
     case 'echo':
@@ -105,15 +105,15 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'heal':
       return `heals ${r.value}`;
     case 'weaken':
-      return `the other side's hits do ${r.value}% less`;
+      return `the opponent deals -${r.value}% damage`;
     case 'strip':
-      return `takes ${r.value} block off the other side`;
+      return `takes ${r.value} block off the opponent`;
     case 'stagger':
-      return "staggers the other side's next piece";
+      return "staggers the opponent's next piece";
     case 'clear':
-      return 'undoes what the other side has done to its board';
+      return 'undoes what the opponent has done to its board';
     case 'backlash':
-      return `costs its own side ${r.value}`;
+      return `deals ${r.value} damage to its own side`;
     case 'bash':
       return fired ? `bashes with its block for ${r.value}` : `bashes with ${r.value}% of its block`;
     case 'charge':
@@ -121,8 +121,8 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'thorns':
       return `raises thorns of ${r.value}`;
     case 'jam':
-      return `stops ${lines(r.line === 'rows' ? 'row' : 'column')} of the other board firing`;
+      return `stops ${lines(r.line === 'rows' ? 'row' : 'column')} of the opponent's board firing`;
     case 'cut':
-      return `takes the Charge from ${lines(r.line === 'rows' ? 'row' : 'column')} of the other board`;
+      return `takes the Charge from ${lines(r.line === 'rows' ? 'row' : 'column')} of the opponent's board`;
   }
 }

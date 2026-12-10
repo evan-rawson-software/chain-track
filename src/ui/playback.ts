@@ -17,8 +17,8 @@ export function makePlayback(app: App) {
       const name = `${ours ? '' : `${enemy().name}'s `}${defOf(ours ? f.board : f.foe, app.defs, ev.step.uid).name}`;
       if (!ev.step.fired) return `${name} is ${ev.step.skipped === 'stagger' ? 'staggered' : 'jammed'} and does not fire.`;
       const charge = ev.step.charge > 0 ? ` (Charge ${ev.step.charge})` : '';
-      const thorns = ev.thornsTaken > 0 ? ` Thorns cost ${ours ? 'you' : 'it'} ${ev.thornsTaken}.` : '';
-      const burn = ev.burnTaken > 0 ? ` Burn costs ${ours ? 'you' : 'it'} ${ev.burnTaken}.` : '';
+      const thorns = ev.thornsTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.thornsTaken} damage from thorns.` : '';
+      const burn = ev.burnTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.burnTaken} damage from burn.` : '';
       const wards = ev.warded === 1 ? ' A ward stops one hit.' : ev.warded > 1 ? ` Wards stop ${ev.warded} hits.` : '';
       return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${ev.step.results.map((r) => resultText(r, true)).join(', ')}.${wards}${thorns}${burn}`;
     }

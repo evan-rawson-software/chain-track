@@ -71,7 +71,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   spark or that none ends it, where a piece comes from (which enemy's it is, which class's
   pool it is in), how many cells it has, and the "Here: …" line of what it comes to with no Charge.
   Say what a piece does and, with Charge, what that comes to. Write an added amount as "+N", not "N more",
-  and "this round", not "for the rest of the round".
+  "this round", not "for the rest of the round", "the opponent", not "the other side", and "takes N damage",
+  not "takes N".
 - **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Fixed) is shown
   by name only, as a dark chip beside the connector chips; what it means shows when the chip is
   hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
