@@ -10,7 +10,7 @@ import { content, defs as writtenDefs } from '../rules/content';
 import type { App } from './appstate';
 import { h } from './dom';
 import { OWNER_COLOR, pieceSvg } from './draw';
-import { cells, connChips, pieceNotes } from './parts';
+import { connChips, pieceNotes } from './parts';
 import { effectText } from './text';
 
 export function makeLobbies(app: App) {
@@ -97,7 +97,7 @@ export function makeLobbies(app: App) {
     return h(
       'div',
       { class: 'kit-detail' },
-      h('div', { class: 'detail-head' }, h('h3', {}, def.name), h('span', { class: 'fine' }, cells(def.cells.length))),
+      h('div', { class: 'detail-head' }, h('h3', {}, def.name)),
       connChips(def),
       h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), pieceNotes(def).map((n) => h('li', {}, n))),
     );

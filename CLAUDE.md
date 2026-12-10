@@ -62,8 +62,15 @@ look at the changed screens at phone width, before pushing.
   the cells a piece fits: the owner wants players to work that out.
 - **Keep tooltips short.** The owner has had lines removed that repeat what the piece already
   shows or that players are meant to work out: its place in the firing order, that tabs split the
-  spark or that none ends it, and where a piece comes from (which enemy's it is, which class's
-  pool it is in). Say what a piece does and what that comes to where it stands.
+  spark or that none ends it, where a piece comes from (which enemy's it is, which class's
+  pool it is in), and how many cells it has. Say what a piece does and what that comes to where it stands.
+- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Fixed) is shown
+  by name only, as a dark chip beside the connector chips; what it means shows when the chip is
+  hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
+  `parts.ts` draws them, and the style sheet shows `data-about`. Add a new keyword there, not as a
+  line in a piece's facts.
+- **One coin icon.** It has its own colours in `icons.ts`, so it looks the same in the counter and on
+  a price button. Do not recolour it with CSS.
 - **A piece that fires fills from left to right like a progress bar** until the next piece fires
   (the owner's request): the bar lasts as long as the spark takes to cross the piece. Several
   pieces fill at once, and a board is drawn again when a jam or cut lands, so `lit` in `playback.ts`
@@ -89,7 +96,7 @@ look at the changed screens at phone width, before pushing.
   events and shop. A part reads `app.defs` and `app.session` each time it needs them, because both
   change, and never keeps a copy.
 - Plain language in everything the player reads.
-- **Shared bits of screen live in `parts.ts`** (`icon`, `pieceName`, `sizeText`, `connChips`,
+- **Shared bits of screen live in `parts.ts`** (`icon`, `pieceName`, `connChips`, `keywordChip`,
   `pieceCard`, `messageLine`) and wording in `text.ts` (`effectText`, `resultText`, `list`). Use
   them instead of writing the markup or the sentence again.
 - **The look is "Pop"**, chosen by the owner: flat bright colour, one dark outline colour

@@ -4,7 +4,8 @@ import type { Defs, EventEffect, PieceDef, Run } from '../rules';
 import { h } from './dom';
 import { OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
-import { effectText } from './text';
+import { effectText, keywordsOf } from './text';
+import type { Keyword } from './text';
 
 /** An icon the size of the text beside it. */
 export const icon = (name: keyof typeof ICONS, cls = ''): HTMLElement => h('span', { class: `icon ${cls}`, html: ICONS[name] });
@@ -12,17 +13,24 @@ export const icon = (name: keyof typeof ICONS, cls = ''): HTMLElement => h('span
 /** A piece's name, with a star before a rare one. */
 export const pieceName = (def: PieceDef): string => (def.rare ? `★ ${def.name}` : def.name);
 
-/** "1 cell", "3 cells" */
-export const cells = (n: number): string => `${n} cell${n === 1 ? '' : 's'}`;
-
-/** A piece's size in a few words, saying so when it is rare. */
-export const sizeText = (def: PieceDef): string => `${cells(def.cells.length)}${def.rare ? ' · rare' : ''}`;
+/** "1 cell", "3 cells": for events that give or take a piece of a size. A piece's own facts do not say its size, which shows. */
+const cells = (n: number): string => `${n} cell${n === 1 ? '' : 's'}`;
 
 /** What the screen has to say just now, such as why the rules refused something. Null when there is nothing. */
 export const messageLine = (text: string | null): HTMLElement | null => (text ? h('div', { class: 'message', role: 'status' }, text) : null);
 
-/** One chip for each of a piece's connectors: outlined for a socket, filled for a tab. */
-export function connChips(def: PieceDef): HTMLElement {
+/**
+ * A keyword as a chip: only its name. What it means shows when the pointer rests on it or it is tapped, which
+ * the style sheet does from `data-about`. The empty click handler is what makes a tap count on a phone.
+ */
+export const keywordChip = (k: Keyword): HTMLElement =>
+  h('span', { class: 'conn keyword', tabindex: '0', 'data-about': k.about, 'aria-label': `${k.name}: ${k.about}`, onclick: () => {} }, k.name);
+
+/**
+ * One chip for each of a piece's connectors, outlined for a socket and filled for a tab, then one for each of
+ * its keywords. `more` is for keywords the piece has by where it stands, such as Fixed.
+ */
+export function connChips(def: PieceDef, more: Keyword[] = []): HTMLElement {
   return h(
     'p',
     { class: 'conns' },
@@ -34,19 +42,20 @@ export function connChips(def: PieceDef): HTMLElement {
         `${CONNECTOR_NAME[port.type]} ${port.kind}`,
       ),
     ),
+    [...keywordsOf(def), ...more].map(keywordChip),
   );
 }
 
 /**
  * What is unusual about a piece, in a line or two. Where a piece comes from, a
- * class's pool or an enemy, is not said: the owner had that taken out.
+ * class's pool or an enemy, is not said: the owner had that taken out. Nor is
+ * its size, which shows, or a keyword, which is a chip beside its connectors.
  */
 export function pieceNotes(def: PieceDef): string[] {
   const tabs = def.ports.filter((port) => port.kind === 'tab').length;
   const sockets = def.ports.length - tabs;
   const notes: string[] = [];
   if (sockets > 1) notes.push(`${sockets === 2 ? 'Two' : 'Three'} sockets: it fires once for each one the spark enters.`);
-  if (def.anchor) notes.push('Anchored: it cannot be jammed or staggered.');
   return notes;
 }
 
@@ -68,7 +77,7 @@ export function pieceCard(def: PieceDef, owner: number, ...actions: (HTMLElement
     h(
       'div',
       { class: 'detail-text' },
-      h('div', { class: 'detail-head' }, h('h3', {}, pieceName(def)), h('span', { class: 'fine' }, sizeText(def))),
+      h('div', { class: 'detail-head' }, h('h3', {}, pieceName(def))),
       connChips(def),
       h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), pieceNotes(def).map((n) => h('li', {}, n))),
     ),

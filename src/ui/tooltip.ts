@@ -7,8 +7,8 @@ import type { App } from './appstate';
 import { h } from './dom';
 import type { Dragging } from './drag';
 import type { FightScreen } from './fightscreen';
-import { connChips, pieceName, pieceNotes, sizeText } from './parts';
-import { effectText } from './text';
+import { connChips, keywordChip, pieceName, pieceNotes } from './parts';
+import { effectText, KEYWORDS } from './text';
 
 export function makeTooltip(app: App, drag: Dragging, facts: Pick<FightScreen, 'pieceFacts' | 'foeFacts'>) {
   const { root, state, nameOf } = app;
@@ -37,13 +37,14 @@ export function makeTooltip(app: App, drag: Dragging, facts: Pick<FightScreen, '
     const facts = piece && b ? pieceFacts(b, app.shown.steps, piece.uid) : pieceNotes(def).map((n) => h('li', {}, n));
     // A fixed piece is fixed on every screen of a run, not only where the board can be worked on.
     const fixed = state.screen === 'fight' ? state.fight?.locked ?? [] : state.run?.locked ?? [];
-    if (piece && fixed.includes(piece.uid)) facts.push(h('li', {}, 'Fixed: it stays where it is.'));
-    const size = sizeText(def);
+    const isFixed = piece !== undefined && piece !== null && fixed.includes(piece.uid);
+    // Whose piece it is matters only when several play.
+    const owner = piece && b && b.benches.length > 1 ? nameOf(piece.owner) : null;
     return h(
       'div',
       { class: 'tooltip', role: 'tooltip' },
-      h('div', { class: 'detail-head' }, h('h3', {}, pieceName(def)), h('span', { class: 'fine' }, piece ? `${nameOf(piece.owner)} · ${size}` : size)),
-      connChips(def),
+      h('div', { class: 'detail-head' }, h('h3', {}, pieceName(def)), owner ? h('span', { class: 'fine' }, owner) : null),
+      connChips(def, isFixed ? [KEYWORDS.fixed] : []),
       h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), facts),
     );
   }
@@ -51,7 +52,7 @@ export function makeTooltip(app: App, drag: Dragging, facts: Pick<FightScreen, '
   function foeTip(uid: string): HTMLElement | null {
     const facts = foeFacts(uid);
     if (!facts) return null;
-    return h('div', { class: 'tooltip', role: 'tooltip' }, h('div', { class: 'detail-head' }, h('h3', {}, facts.name)), facts.body);
+    return h('div', { class: 'tooltip', role: 'tooltip' }, h('div', { class: 'detail-head' }, h('h3', {}, facts.name)), facts.keywords.length ? h('p', { class: 'conns' }, facts.keywords.map(keywordChip)) : null, facts.body);
   }
 
   /** Beside the pointer, and turned back inside the window where it would run off the edge. */

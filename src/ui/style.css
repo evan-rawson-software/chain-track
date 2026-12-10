@@ -784,6 +784,7 @@ button:disabled {
 /* ---- one piece in detail ---- */
 
 .conns {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -804,6 +805,44 @@ button:disabled {
 
 .conn .icon {
   font-size: 9px;
+}
+
+/*
+ * A keyword: a chip like a connector's, dark so it reads as a different kind of
+ * thing. What it means is in data-about and shows under the row of chips, from
+ * its left edge so it cannot run off a phone's screen, when the pointer rests
+ * on the chip or it is tapped or reached with the keyboard.
+ */
+.conn.keyword {
+  background: var(--ink);
+  color: #ffffff;
+  cursor: help;
+}
+
+.conn.keyword:hover::after,
+.conn.keyword:focus::after {
+  content: attr(data-about);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 5px);
+  z-index: 40;
+  width: max-content;
+  max-width: min(230px, 62vw);
+  padding: 6px 10px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.conn.keyword:focus-visible {
+  outline: 3px solid var(--yellow, #ffd23f);
+  outline-offset: 2px;
 }
 
 .conn.ember {
@@ -1201,9 +1240,9 @@ button:disabled {
   color: var(--red);
 }
 
-.strip-coins .icon,
-.price .icon {
-  color: #f5a800;
+/* The coin icon has its own colours. On a button that cannot be pressed it is faded with the rest. */
+.price:disabled .icon {
+  opacity: 0.45;
 }
 
 /* ---- the map ---- */

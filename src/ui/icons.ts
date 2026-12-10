@@ -40,7 +40,8 @@ const BODY: Record<Effect['kind'] | 'pierce' | 'leech' | 'finish' | 'wounded' | 
   shop: '<path d="M3 6h10l-.9 8.5H3.9z"/><path d="M5.6 6.4V4.6a2.4 2.4 0 014.8 0v1.8" fill="none" stroke="currentColor" stroke-width="1.4"/>',
   rest: '<path d="M10.8 1.6a6.6 6.6 0 100 12.8 5.6 5.6 0 010-12.8z"/>',
   boss: '<path d="M2 13h12l1-8.2-4 3.2L8 3 5 8 1 4.8z"/>',
-  coin: '<circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="3.4" fill="none" stroke="#1a1400" stroke-opacity="0.45" stroke-width="1.2"/>',
+  // A coin has colours of its own, so it is the same coin on a white counter and on a yellow button.
+  coin: '<circle cx="8" cy="8" r="6.4" fill="#ffb300" stroke="#14142b" stroke-width="1.5"/><circle cx="8" cy="8" r="3.1" fill="none" stroke="#14142b" stroke-opacity="0.5" stroke-width="1.2"/>',
   heart: '<path d="M8 14.2S1.8 10.1 1.8 5.9A3.3 3.3 0 018 4.2a3.3 3.3 0 016.2 1.7c0 4.2-6.2 8.3-6.2 8.3z"/>',
 };
 

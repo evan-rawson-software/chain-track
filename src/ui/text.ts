@@ -1,6 +1,24 @@
 // Plain-language descriptions of what pieces do.
 
-import type { Effect, EffectResult } from '../rules';
+import type { Effect, EffectResult, PieceDef } from '../rules';
+
+/**
+ * A keyword is one word on a piece that stands for a rule. A piece's facts show
+ * only the word, as a chip beside its connectors; resting the pointer on the
+ * chip, or tapping it, says what it means (the owner's request).
+ */
+export interface Keyword {
+  name: string;
+  about: string;
+}
+
+export const KEYWORDS = {
+  anchored: { name: 'Anchored', about: 'Cannot be jammed or staggered.' },
+  fixed: { name: 'Fixed', about: 'It has been through a fight on the board, and stays where it is.' },
+} satisfies Record<string, Keyword>;
+
+/** The keywords a piece has by what it is. One it has by where it stands, like Fixed, is added by the screen. */
+export const keywordsOf = (def: PieceDef): Keyword[] => (def.anchor ? [KEYWORDS.anchored] : []);
 
 export function effectText(e: Effect): string {
   // What a piece gains from a long fight or a crowded board, said after its amount.

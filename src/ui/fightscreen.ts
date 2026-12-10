@@ -10,9 +10,10 @@ import type { App } from './appstate';
 import { h } from './dom';
 import type { Dragging } from './drag';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
-import { connChips, icon, menuButton, pieceName, sizeText } from './parts';
+import { connChips, icon, keywordChip, menuButton, pieceName } from './parts';
 import { KIND_NAME, statusStrip } from './runscreens';
-import { effectText, resultText } from './text';
+import { effectText, KEYWORDS, keywordsOf, resultText } from './text';
+import type { Keyword } from './text';
 
 export type FightScreen = ReturnType<typeof makeFightScreen>;
 
@@ -51,7 +52,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
   }
 
   /** What one of the enemy's pieces does, and what that comes to where it stands on the enemy's board. */
-  function foeFacts(uid: string): { name: string; body: HTMLElement } | null {
+  function foeFacts(uid: string): { name: string; keywords: Keyword[]; body: HTMLElement } | null {
     const foe = app.shown.foe;
     const piece = foe?.board.pieces[uid];
     const def = piece ? app.defs[piece.def] : undefined;
@@ -62,6 +63,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       .map((step) => h('li', {}, `${step.charge > 0 ? `Here, at Charge ${step.charge}: ` : 'Here: '}${step.results.map((r) => resultText(r)).join(', ')}.`));
     return {
       name: pieceName(def),
+      keywords: keywordsOf(def),
       body: h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), firings),
     };
   }
@@ -113,7 +115,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       barView('enemy-health', f.enemy.health, f.enemy.maxHealth, 'enemy-bar'),
       h('div', { class: 'foe-note' }, h('div', { class: 'foe-note-name' }, inFight ? `Round ${f.round}: its board` : 'Its board'), h('p', { class: 'fine' }, note)),
       wrap,
-      picked ? h('div', { class: 'foe-detail' }, h('h3', {}, picked.name), picked.body) : null,
+      picked ? h('div', { class: 'foe-detail' }, h('h3', {}, picked.name), picked.keywords.length ? h('p', { class: 'conns' }, picked.keywords.map(keywordChip)) : null, picked.body) : null,
     );
   }
 
@@ -245,7 +247,6 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const notes: HTMLElement[] = [];
     const sockets = def.ports.filter((port) => port.kind === 'socket').length;
     if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Feed the second one from another branch, or lead the spark back round to it in a loop.'));
-    if (def.anchor) notes.push(h('li', {}, 'Anchored: it cannot be jammed or staggered.'));
     if (step) {
       // The numbers are not drawn on the piece, so this is where they are: what it comes to where it stands now.
       // Its place in the order is not said, and with no Charge a plain piece does just what is written above.
@@ -292,8 +293,8 @@ export function makeFightScreen(app: App, drag: Dragging) {
         h(
           'div',
           { class: 'detail-text' },
-          h('div', { class: 'detail-head' }, h('h3', {}, def.name), h('span', { class: 'fine' }, `${nameOf(owner)} · ${sizeText(def)}`)),
-          connChips(def),
+          h('div', { class: 'detail-head' }, h('h3', {}, pieceName(def)), b.benches.length > 1 ? h('span', { class: 'fine' }, nameOf(owner)) : null),
+          connChips(def, pinned ? [KEYWORDS.fixed] : []),
           h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), notes),
         ),
       ),
