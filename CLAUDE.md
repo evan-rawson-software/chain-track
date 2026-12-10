@@ -70,7 +70,9 @@ look at the changed screens at phone width, before pushing.
   remembers them. It is the `.wipe` path in `boardSvg`, animated in `style.css` over the
   `--beat` that `light` in `playback.ts` sets from `PIECE_BEAT` and the playback speed.
 - **The lobby shows a class's starting pieces and not its pool.** The owner had the section
-  listing the pieces only that class is offered removed. Do not list a class's pool in the lobby.
+  listing the pieces only that class is offered removed, and found two-sentence class
+  descriptions too long: keep a class's `blurb` in `content/classes.json` to a few words. Do not
+  list a class's pool in the lobby.
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
   board works" list and the sentence naming its new or moved pieces removed; those pieces are
   ringed on the board instead.

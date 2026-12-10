@@ -983,7 +983,7 @@ button:disabled {
   gap: 10px;
 }
 
-/* Choosing a class: four options, then the pieces it starts with and the pieces only it is offered. */
+/* Choosing a class: four options, then the pieces it starts with. */
 .class-pick {
   display: grid;
   grid-template-columns: 1fr 1fr;

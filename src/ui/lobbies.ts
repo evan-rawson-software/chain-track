@@ -118,7 +118,7 @@ export function makeLobbies(app: App) {
           h('button', { type: 'button', class: c.id === chosen.id ? 'on' : '', 'aria-pressed': String(c.id === chosen.id), 'data-class': c.id, onclick: () => set(c.id) }, h('strong', {}, c.name), h('span', {}, c.blurb)),
         ),
       ),
-      h('h3', {}, `A ${chosen.name} starts with`),
+      h('h3', {}, 'Starting pieces'),
       h('div', { class: 'kit' }, chosen.starters.map((id) => kitPiece(id, own))),
       kitDetail(chosen.starters),
     );
