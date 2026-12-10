@@ -1,8 +1,6 @@
 // Small pieces of screen shared by the fight screens and the run screens.
 
-import { classOfPiece } from '../rules';
 import type { Defs, EventEffect, PieceDef, Run } from '../rules';
-import { content } from '../rules/content';
 import { h } from './dom';
 import { OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
@@ -39,16 +37,16 @@ export function connChips(def: PieceDef): HTMLElement {
   );
 }
 
-/** What is unusual about a piece's connectors, in a line or two. */
+/**
+ * What is unusual about a piece, in a line or two. Where a piece comes from, a
+ * class's pool or an enemy, is not said: the owner had that taken out.
+ */
 export function pieceNotes(def: PieceDef): string[] {
   const tabs = def.ports.filter((port) => port.kind === 'tab').length;
   const sockets = def.ports.length - tabs;
   const notes: string[] = [];
   if (sockets > 1) notes.push(`${sockets === 2 ? 'Two' : 'Three'} sockets: it fires once for each one the spark enters.`);
   if (def.anchor) notes.push('Anchored: it cannot be jammed or staggered.');
-  if (def.enemy) notes.push('An enemy\'s own piece: it is won, never bought or found.');
-  const cls = classOfPiece(content, def.id);
-  if (cls) notes.push(`A ${cls.name} piece: only a ${cls.name} is offered it.`);
   return notes;
 }
 

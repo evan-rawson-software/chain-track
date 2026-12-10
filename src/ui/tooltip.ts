@@ -11,7 +11,7 @@ import { connChips, pieceName, pieceNotes, sizeText } from './parts';
 import { effectText } from './text';
 
 export function makeTooltip(app: App, drag: Dragging, facts: Pick<FightScreen, 'pieceFacts' | 'foeFacts'>) {
-  const { root, state, nameOf, enemy } = app;
+  const { root, state, nameOf } = app;
   const { pieceFacts, foeFacts } = facts;
 
   let tip: HTMLElement | null = null;
@@ -51,7 +51,7 @@ export function makeTooltip(app: App, drag: Dragging, facts: Pick<FightScreen, '
   function foeTip(uid: string): HTMLElement | null {
     const facts = foeFacts(uid);
     if (!facts) return null;
-    return h('div', { class: 'tooltip', role: 'tooltip' }, h('div', { class: 'detail-head' }, h('h3', {}, facts.name), h('span', { class: 'fine' }, `${enemy().name}'s piece`)), facts.body);
+    return h('div', { class: 'tooltip', role: 'tooltip' }, h('div', { class: 'detail-head' }, h('h3', {}, facts.name)), facts.body);
   }
 
   /** Beside the pointer, and turned back inside the window where it would run off the edge. */

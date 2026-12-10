@@ -62,8 +62,8 @@ look at the changed screens at phone width, before pushing.
   the cells a piece fits: the owner wants players to work that out.
 - **Keep tooltips short.** The owner has had lines removed that repeat what the piece already
   shows or that players are meant to work out: its place in the firing order, that tabs split the
-  spark or that none ends it, and which
-  enemy a piece belongs to. Say what a piece does and what that comes to where it stands.
+  spark or that none ends it, and where a piece comes from (which enemy's it is, which class's
+  pool it is in). Say what a piece does and what that comes to where it stands.
 - **A piece that fires fills from left to right like a progress bar** until the next piece fires
   (the owner's request): the bar lasts as long as the spark takes to cross the piece. Several
   pieces fill at once, and a board is drawn again when a jam or cut lands, so `lit` in `playback.ts`

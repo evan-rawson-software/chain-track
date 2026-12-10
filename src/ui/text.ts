@@ -23,7 +23,8 @@ export function effectText(e: Effect): string {
     case 'burn':
       return `For the rest of the round, the other side takes ${e.amount} each time one of its pieces fires`;
     case 'steal':
-      return `Take up to ${e.amount} block from the other side and keep it`;
+      // The owner's wording. It takes no more than the other side has; the round's log says what it got.
+      return `Steal ${e.amount} block`;
     case 'echo':
       return 'Your next piece fires twice';
     case 'heal':
@@ -80,7 +81,7 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'burn':
       return `the other side takes ${r.value} each time one of its pieces fires`;
     case 'steal':
-      return fired ? `takes ${r.value} block from the other side` : `takes up to ${r.value} block from the other side`;
+      return fired && r.value === 0 ? 'finds no block to steal' : `steals ${r.value} block`;
     case 'echo':
       return 'the next piece on its side fires twice';
     case 'heal':
