@@ -1,0 +1,140 @@
+// What the app's screens share: the state of the screen, what is kept between
+// visits, and the handful of things every part of the app can ask for or do.
+// app.ts makes one `App` and hands it to the parts: lobbies.ts, fightscreen.ts,
+// playback.ts, drag.ts and tooltip.ts.
+
+import type { Action, Adjustment, Board, ChainStep, Defs, EnemyDef, Fight, Marks, Mode, Rot, Run } from '../rules';
+import type { Session } from '../net/session';
+import { content } from '../rules/content';
+
+/**
+ * 'menu' is the main menu; 'solo' and 'lobby' are the single player and multiplayer lobbies. 'run' covers
+ * the screens of a run that are not a fight: map, reward, event, shop and the end.
+ */
+export type Screen = 'menu' | 'solo' | 'lobby' | 'settings' | 'bye' | 'arrange' | 'fight' | 'run';
+
+export interface State {
+  screen: Screen;
+  /** The run being played, or null on the menu and in the lobbies. Its board and fight are mirrored below. */
+  run: Run | null;
+  /** Whether pieces on the board can be moved once a fight has begun with them there. */
+  mode: Mode;
+  /** The class chosen in the lobby. */
+  classId: string;
+  /** The piece whose facts are shown in the class picker, and whether the class's own pieces are open. */
+  kitShown: string | null;
+  poolOpen: boolean;
+  /** The player a shop is selling to. */
+  buyer: number;
+  /** How many seats are played on this one screen. One, unless the address asks for more (?seats=3), which is for testing. */
+  players: number;
+  board: Board | null;
+  fight: Fight | null;
+  selected: string | null;
+  /** The piece on the enemy's board that was tapped, to show what it does. */
+  foeSelected: string | null;
+  /** How the selected piece is turned, before it is put down. */
+  rot: Rot;
+  message: string | null;
+  /** The name and invite code typed in the multiplayer lobby. */
+  name: string;
+  code: string;
+  /** True while a game is being opened or joined. */
+  connecting: boolean;
+  playing: boolean;
+  skip: boolean;
+  speed: 1 | 2;
+  lastRound: string[];
+}
+
+/** Where the choices that outlast a visit are kept: playback speed, mode and class. */
+export const CHOICES_KEY = 'chain-prototype-setup-v3';
+const RUN_KEY = 'chain-run-v2';
+
+export function loadRun(): Run | null {
+  try {
+    const raw = localStorage.getItem(RUN_KEY);
+    const saved = raw ? (JSON.parse(raw) as Run) : null;
+    return saved && saved.version === 4 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeRun(run: Run | null): void {
+  try {
+    if (run && run.phase !== 'won' && run.phase !== 'lost') localStorage.setItem(RUN_KEY, JSON.stringify(run));
+    else localStorage.removeItem(RUN_KEY);
+  } catch {
+    // Storage can be unavailable; the run just won't be there next time.
+  }
+}
+
+export function loadChoices(): Partial<State> {
+  try {
+    const raw = localStorage.getItem(CHOICES_KEY);
+    if (!raw) return {};
+    const saved = JSON.parse(raw) as Partial<State>;
+    const out: Partial<State> = {};
+    if (saved.speed === 1 || saved.speed === 2) out.speed = saved.speed;
+    if (saved.mode === 'free' || saved.mode === 'fixed') out.mode = saved.mode;
+    if (typeof saved.classId === 'string' && content.classes.some((c) => c.id === saved.classId)) out.classId = saved.classId;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export const newSeed = () => 1 + Math.floor(Math.random() * 9999);
+
+/** What every part of the app is given. The functions are the app's own; the parts hold no state of the run. */
+export interface App {
+  root: HTMLElement;
+  state: State;
+  /** The written pieces, plus any rare pieces made for the run being played. */
+  readonly defs: Defs;
+  /** The game being played together, or null when every seat is played on this device. */
+  readonly session: Session | null;
+  /** A run left unfinished last time, offered in the single player lobby. */
+  readonly saved: Run | null;
+  /** The spark's steps for the boards on screen, kept so a tooltip can say what a piece comes to where it stands. */
+  shown: { steps: ChainStep[]; foe: { board: Board; steps: ChainStep[] } | null };
+  /** Draws a board again with new jams and cuts on it, during playback. Set when the board is drawn. */
+  redraw: { party: ((marks: Marks) => void) | null; foe: ((marks: Marks) => void) | null };
+
+  render(): void;
+  /** Do something to the run. This is the only way a screen changes it. */
+  dispatch(action: Action): void;
+  /** Apply a change to the board: free while arranging, one adjustment in a fight. */
+  change(op: Adjustment): void;
+  toMenu(): void;
+  saveChoices(): void;
+  startRun(): void;
+  resumeRun(): void;
+  createGame(): Promise<void>;
+  resumeGame(): Promise<void>;
+  joinGame(): Promise<void>;
+
+  enemy(): EnemyDef;
+  /** The board being worked on: the fight's in a fight, the run's otherwise. */
+  board(): Board;
+  /** True when the board can be arranged freely: before a fight, and on the map. */
+  arranging(): boolean;
+  /** Pieces that cannot be moved just now. */
+  lockedNow(): string[];
+  /** True when this device plays that seat. */
+  mine(owner: number): boolean;
+  /** True when this device's player may change that seat's pieces now. */
+  canAct(owner: number): boolean;
+  nameOf(player: number): string;
+  /** True when this device's player has asked for this step and is waiting for the others. */
+  asked(action: Action): boolean;
+  /** The seat this device plays, for colouring its pieces before a run has started. */
+  me(): number;
+  /** Who has asked for what, and who is still to agree. Null when nothing is waiting. */
+  waitingLine(): HTMLElement | null;
+  /** A line on every screen of a game played together: which game this is, and which player you are. */
+  seatStrip(): HTMLElement | null;
+  /** What the screen has to say just now. Null when there is nothing. */
+  message(): HTMLElement | null;
+}

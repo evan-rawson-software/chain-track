@@ -1,0 +1,421 @@
+// The screen for arranging the board and for a fight: the enemy's card, the
+// party's health, the board, the spare pieces, and the card for the piece that
+// was tapped. It holds no rules: a tap or a drop goes to the rules through
+// `change` and `dispatch`.
+
+import { applyAction, chargeBonus, defOf, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
+import type { Board, ChainStep, Fight, Marks, Rot } from '../rules';
+import { content, rules } from '../rules/content';
+import type { App } from './appstate';
+import { h } from './dom';
+import type { Dragging } from './drag';
+import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
+import { connChips, icon, menuButton, pieceName, sizeText } from './parts';
+import { KIND_NAME, statusStrip } from './runscreens';
+import { effectText, resultText } from './text';
+
+export type FightScreen = ReturnType<typeof makeFightScreen>;
+
+export function makeFightScreen(app: App, drag: Dragging) {
+  const { state, render, dispatch, change, toMenu, saveChoices, enemy, board, lockedNow, mine, canAct, nameOf, asked, waitingLine, seatStrip, message } = app;
+
+  function select(uid: string | null): void {
+    state.selected = uid;
+    state.rot = uid ? locate(board(), uid)?.rot ?? 0 : 0;
+    state.message = null;
+    render();
+  }
+
+  function tapCell(x: number, y: number): void {
+    if (state.playing) return;
+    const b = board();
+    if (x < 0 || y < 0 || x >= b.width || y >= b.height) return;
+    const here = occupancy(b, app.defs)[y * b.width + x];
+    const sel = state.selected;
+    if (sel && (here === null || here === sel)) {
+      const handle = handleOf(b, app.defs, sel);
+      const same = handle && handle.x === x && handle.y === y && locate(b, sel)!.rot === state.rot;
+      if (same) select(null);
+      else change({ kind: 'place', uid: sel, x, y, rot: state.rot });
+      return;
+    }
+    if (here) select(here);
+    else {
+      state.message = 'Drag a piece to where it should go. Or tap the piece, then tap the cell.';
+      render();
+    }
+  }
+
+  function beginFight(): void {
+    dispatch({ kind: 'beginFight' });
+  }
+
+  /** What one of the enemy's pieces does, and what that comes to where it stands on the enemy's board. */
+  function foeFacts(uid: string): { name: string; body: HTMLElement } | null {
+    const foe = app.shown.foe;
+    const piece = foe?.board.pieces[uid];
+    const def = piece ? app.defs[piece.def] : undefined;
+    if (!foe || !def) return null;
+    // An enemy's pieces are weaker than written, so this line has the real amounts. Its place in the order is not said: the owner wants that left to the players.
+    const firings = foe.steps
+      .filter((step) => step.uid === uid && step.results.length > 0)
+      .map((step) => h('li', {}, `${step.charge > 0 ? `Here, at Charge ${step.charge}: ` : 'Here: '}${step.results.map((r) => resultText(r)).join(', ')}.`));
+    return {
+      name: pieceName(def),
+      body: h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), firings),
+    };
+  }
+
+  function barView(id: string, value: number, max: number, cls: string): HTMLElement {
+    return h(
+      'div',
+      { class: `bar ${cls}`, id },
+      h('div', { class: 'fill', style: `width:${Math.max(0, (value / max) * 100)}%` }),
+      h('span', { class: 'bar-text' }, `${value} / ${max}`),
+    );
+  }
+
+  /** A board's shape, width over height, so that a wide screen can size it to fit the height of the window. */
+  const ratioOf = (b: Board): string => ((b.width * CELL + MARGIN.left + MARGIN.right) / (b.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3);
+
+  const chip = (id: string, value: number, label: string) =>
+    h('span', { class: `chip block-chip${value === 0 ? ' zero' : ''}`, id, title: label }, icon('block'), h('span', { class: 'n' }, String(value)));
+
+  /** The enemy: its health, and its board, which the players read to see what is coming. */
+  function enemyView(f: Fight, steps: ChainStep[]): HTMLElement {
+    const e = enemy();
+    const foe = f.foe;
+    const inFight = state.screen === 'fight';
+    // The pieces that are new or have moved are ringed on the board. The owner had the sentence naming them removed.
+    const note = inFight ? 'It adds or moves a piece before every round.' : 'This is its board for the first round. It adds or moves a piece before every round after that.';
+    const draw = (marks: Marks) =>
+      boardSvg(foe, app.defs, { marks, steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged });
+    const wrap = h('div', {
+      class: 'board-wrap foe-board',
+      style: `--ratio:${ratioOf(foe)}`,
+      html: draw(NO_MARKS),
+      // A finger has no hover: tapping one of its pieces shows what the piece does.
+      onclick: (ev: Event) => {
+        if (state.playing) return;
+        const uid = (ev.target as Element).closest('.pc')?.getAttribute('data-uid') ?? null;
+        state.foeSelected = uid === state.foeSelected ? null : uid;
+        render();
+      },
+    });
+    app.redraw.foe = (marks) => {
+      wrap.innerHTML = draw(marks);
+    };
+    const picked = state.foeSelected ? foeFacts(state.foeSelected) : null;
+    return h(
+      'section',
+      { class: 'enemy panel' },
+      h('div', { class: 'who' }, h('h2', {}, e.name), chip('enemy-block', 0, 'Enemy block')),
+      barView('enemy-health', f.enemy.health, f.enemy.maxHealth, 'enemy-bar'),
+      h('div', { class: 'foe-note' }, h('div', { class: 'foe-note-name' }, inFight ? `Round ${f.round}: its board` : 'Its board'), h('p', { class: 'fine' }, note)),
+      wrap,
+      picked ? h('div', { class: 'foe-detail' }, h('h3', {}, picked.name), picked.body) : null,
+    );
+  }
+
+  /** The party's health and block. Nothing here says what the round will do: the owner wants players to work that out. */
+  function partyView(f: Fight): HTMLElement {
+    return h(
+      'section',
+      { class: 'party-card panel' },
+      h('div', { class: 'who' }, h('h2', {}, 'Party'), chip('party-block', 0, 'Party block')),
+      barView('party-health', f.party.health, f.party.maxHealth, 'party-bar'),
+    );
+  }
+
+  function boardView(b: Board, steps: ChainStep[]): HTMLElement {
+    const sel = state.selected;
+    const locked = lockedNow();
+    const draw = (marks: Marks) =>
+      boardSvg(b, app.defs, { marks, steps, links: linksOf(b, app.defs), selected: sel, locked });
+    const wrap = h('div', {
+      class: 'board-wrap',
+      style: `--ratio:${ratioOf(b)}`,
+      html: draw(NO_MARKS),
+      onpointerdown: (e: Event) => {
+        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
+        if (uid) drag.watchForDrag(e as PointerEvent, uid);
+      },
+      oncontextmenu: (e: Event) => {
+        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
+        if (!uid) return;
+        e.preventDefault();
+        // While a piece is in hand the right button turns it instead.
+        if (drag.held() || Date.now() - drag.endedAt() < 400 || drag.pointer() !== 'mouse' || state.playing) return;
+        change({ kind: 'bench', uid });
+      },
+      onclick: (e: Event) => {
+        const svg = wrap.querySelector('svg')!;
+        const box = svg.getBoundingClientRect();
+        const total = b.width * CELL + MARGIN.left + MARGIN.right;
+        const scale = total / box.width;
+        const me = e as MouseEvent;
+        const x = Math.floor(((me.clientX - box.left) * scale - MARGIN.left) / CELL);
+        const y = Math.floor(((me.clientY - box.top) * scale - MARGIN.top) / CELL);
+        tapCell(x, y);
+      },
+    });
+    app.redraw.party = (marks) => {
+      wrap.innerHTML = draw(marks);
+    };
+    const onBoardCount = b.placed.length;
+    const reached = new Set(steps.map((s) => s.uid)).size;
+    const loops = steps.length - reached;
+    const status =
+      onBoardCount === 0
+        ? 'The board is empty. Drag a piece to the gold arrow, with its socket facing the arrow.'
+        : reached === onBoardCount
+          ? onBoardCount === 1
+            ? 'The spark reaches the one piece on the board.'
+            : `The spark reaches all ${onBoardCount} pieces on the board.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`
+          : `The spark reaches ${reached} of ${onBoardCount} pieces. Faded pieces are not connected, so they will not fire.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`;
+    return h(
+      'section',
+      { class: 'board-panel panel' },
+      // In a fight the board speaks for itself: the owner had its heading and the line about what the spark reaches removed there.
+      state.screen === 'fight' ? null : h('div', { class: 'panel-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Run ${state.run!.seed}`)),
+      state.screen === 'fight' ? null : h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
+      locked.length > 0 ? h('p', { class: 'fine status' }, 'A piece with a pin cannot be moved. You can still put spare pieces down.') : null,
+      wrap,
+    );
+  }
+
+  function benchesView(b: Board): HTMLElement {
+    const inFight = state.screen === 'fight' && state.fight!.result === 'ongoing';
+    return h(
+      'section',
+      { class: 'benches' },
+      b.benches.map((bench, owner) => {
+        const left = inFight ? state.fight!.movesLeft[owner] : null;
+        const sel = state.selected;
+        const droppable = sel !== null && b.pieces[sel].owner === owner && locate(b, sel) !== null && canAct(owner);
+        return h(
+          'div',
+          { class: `bench-block p${owner + 1}`, style: `--pc:${OWNER_COLOR[owner]}`, 'data-owner': owner },
+          h(
+            'div',
+            { class: 'bench-head' },
+            h('span', {}, app.session && mine(owner) ? 'Your spare pieces' : `${nameOf(owner)}'s spare pieces`),
+            left !== null ? h('span', { class: `moves${left === 0 ? ' none' : ''}` }, `${left} adjustment${left === 1 ? '' : 's'} left`) : null,
+          ),
+          h(
+            'div',
+            {
+              class: `bench${droppable ? ' droppable' : ''}`,
+              onclick: () => {
+                if (droppable) change({ kind: 'bench', uid: sel! });
+              },
+            },
+            bench.length === 0 ? h('span', { class: 'bench-empty' }, droppable ? 'Drop the piece here, or tap, to take it off the board' : 'None') : null,
+            bench.map((uid) => {
+              const def = defOf(b, app.defs, uid);
+              return h(
+                'button',
+                {
+                  type: 'button',
+                  class: `bench-piece${sel === uid ? ' selected' : ''}`,
+                  'data-uid': uid,
+                  'aria-label': def.name,
+                  onpointerdown: (e: Event) => drag.watchForDrag(e as PointerEvent, uid),
+                  onclick: (e: Event) => {
+                    e.stopPropagation();
+                    select(sel === uid ? null : uid);
+                  },
+                },
+                h('span', { html: pieceSvg(def, sel === uid ? state.rot : 0, 24) }),
+                h('span', { class: `bench-name${def.rare ? ' rare' : ''}` }, pieceName(def)),
+              );
+            }),
+          ),
+        );
+      }),
+    );
+  }
+
+  /** What is worth knowing about one piece where it is now: its connectors' quirks, and when and how it fires. */
+  function pieceFacts(b: Board, steps: ChainStep[], uid: string): HTMLElement[] {
+    const def = defOf(b, app.defs, uid);
+    const placed = locate(b, uid);
+    const firings = steps.map((s, i) => ({ s, i })).filter((x) => x.s.uid === uid);
+    const step = firings[0]?.s;
+    const notes: HTMLElement[] = [];
+    const sockets = def.ports.filter((port) => port.kind === 'socket').length;
+    if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Feed the second one from another branch, or lead the spark back round to it in a loop.'));
+    if (def.anchor) notes.push(h('li', {}, 'Anchored: it cannot be jammed or staggered.'));
+    if (step) {
+      // The numbers are not drawn on the piece, so this is where they are: what it comes to where it stands now.
+      // Its place in the order is not said, and with no Charge a plain piece does just what is written above.
+      const moves = def.effects.some((e) => (e.kind === 'damage' || e.kind === 'block') && ((e.grow ?? 0) > 0 || (e.near ?? 0) > 0));
+      for (const { s } of firings) {
+        if (!s.fired || s.results.length === 0 || (s.charge === 0 && !moves)) continue;
+        const lead = s.charge > 0 ? `At Charge ${s.charge}, up ${chargeBonus(s.charge, rules)}%: ` : 'Here: ';
+        notes.push(h('li', {}, `${lead}${s.results.map((r) => resultText(r)).join(', ')}.`));
+      }
+      if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
+    } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
+    return notes;
+  }
+
+  function detailView(b: Board, steps: ChainStep[]): HTMLElement | null {
+    const uid = state.selected;
+    if (!uid) return null;
+    const def = defOf(b, app.defs, uid);
+    const owner = b.pieces[uid].owner;
+    const placed = locate(b, uid);
+    const inFight = state.screen === 'fight';
+    const pinned = lockedNow().includes(uid);
+    const able = canAct(owner) && !pinned;
+
+    const notes = pieceFacts(b, steps, uid);
+
+    const hint = pinned
+      ? !inFight
+        ? 'Fixed: it has been through a fight on the board, so it stays where it is. A shop can free it.'
+        : 'Fixed: it was on the board when the round began, so it stays where it is.'
+      : !able
+      ? !mine(owner)
+        ? `This is ${nameOf(owner)}'s piece.`
+        : `${app.session ? 'You have' : `Player ${owner + 1} has`} no adjustments left this round.`
+      : `Drag it to where it should go, or tap a cell. The white dot on the piece lands on that cell.${inFight ? ' Moving or turning it costs 1 adjustment.' : ''}`;
+
+    return h(
+      'section',
+      { class: 'detail panel' },
+      h(
+        'div',
+        { class: 'detail-top' },
+        h('span', { class: 'detail-shape', html: pieceSvg(def, state.rot, 26, true) }),
+        h(
+          'div',
+          { class: 'detail-text' },
+          h('div', { class: 'detail-head' }, h('h3', {}, def.name), h('span', { class: 'fine' }, `${nameOf(owner)} · ${sizeText(def)}`)),
+          connChips(def),
+          h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), notes),
+        ),
+      ),
+      h('p', { class: 'fine hint' }, hint),
+      h(
+        'div',
+        { class: 'detail-actions' },
+        h(
+          'button',
+          {
+            type: 'button',
+            disabled: !able,
+            onclick: () => {
+              state.rot = ((state.rot + 1) % 4) as Rot;
+              state.message = null;
+              render();
+            },
+          },
+          'Turn ⟳',
+        ),
+        placed ? h('button', { type: 'button', disabled: !able, onclick: () => change({ kind: 'bench', uid }) }, 'Take off') : null,
+        h('button', { type: 'button', onclick: () => select(null) }, 'Close'),
+      ),
+    );
+  }
+
+  function resultView(f: Fight): HTMLElement {
+    const won = f.result === 'won';
+    const boss = state.run!.encounter?.tier === 'boss';
+    return h(
+      'section',
+      { class: `result panel ${won ? 'won' : 'lost'}` },
+      h('h2', {}, won ? 'Victory' : 'Defeat'),
+      h(
+        'p',
+        {},
+        won
+          ? `${enemy().name} fell in round ${f.round} with the party on ${f.party.health} of ${f.party.maxHealth} health.`
+          : `The party fell in round ${f.round}. ${enemy().name} had ${f.enemy.health} of ${f.enemy.maxHealth} health left.`,
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { type: 'button', class: 'primary', onclick: () => dispatch({ kind: 'finishFight' }) }, won ? (boss ? 'Finish the run' : 'Take the winnings') : 'See how the run went'),
+      ),
+    );
+  }
+
+  function playScreen(): HTMLElement[] {
+    const b = board();
+    const inFight = state.screen === 'fight';
+    const run = state.run!;
+    // Before the fight starts, show the fight as it would begin: the enemy's opening board and its health.
+    const opening = inFight ? null : applyAction(run, content, { kind: 'beginFight' });
+    const f = inFight ? state.fight! : opening && opening.ok ? opening.value.run.fight! : null;
+    if (!f) return [h('section', { class: 'panel' }, h('p', {}, 'There is no fight here.'), h('button', { type: 'button', onclick: toMenu }, 'Main menu'))];
+    const over = f.result !== 'ongoing';
+    // Nothing is jammed or cut until a piece does it in the round, so the board is drawn clear.
+    // Some pieces grow as a fight goes on, so the numbers on both boards are for this round.
+    const steps = resolveChain(b, app.defs, rules, NO_MARKS, 100, f.round);
+    const foeSteps = resolveChain(f.foe, app.defs, rules, NO_MARKS, f.foePercent, f.round);
+    app.shown.steps = steps;
+    app.shown.foe = { board: f.foe, steps: foeSteps };
+
+    const actions = state.playing
+      ? [h('button', { type: 'button', onclick: () => (state.skip = true) }, 'Skip')]
+      : inFight
+        ? over
+          ? []
+          : [
+              h(
+                'button',
+                {
+                  type: 'button',
+                  title: 'Playback speed',
+                  onclick: () => {
+                    state.speed = state.speed === 1 ? 2 : 1;
+                    saveChoices();
+                    render();
+                  },
+                },
+                `Speed ${state.speed}×`,
+              ),
+              h('button', { type: 'button', class: `primary${asked({ kind: 'round' }) ? ' asked' : ''}`, onclick: play }, 'Play round'),
+            ]
+        : [h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight')];
+
+    return [
+      h(
+        'header',
+        { class: 'top' },
+        // Not while a round is playing back: leaving then would cut the playback short.
+        menuButton(toMenu, app.session !== null, state.playing),
+        h('h1', {}, inFight ? 'Fight' : 'Arrange the board'),
+        h('span', { class: 'fine' }, KIND_NAME[run.encounter?.tier === 'boss' ? 'boss' : run.encounter?.tier === 'elite' ? 'elite' : 'fight']),
+      ),
+      seatStrip(),
+      statusStrip(run, false),
+      inFight && over ? resultView(f) : null,
+      enemyView(f, foeSteps),
+      over ? null : partyView(f),
+      h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The sparks run…' : ''),
+      boardView(b, steps),
+      benchesView(b),
+      state.lastRound.length > 0 && !state.playing
+        ? h('details', { class: 'last-round panel' }, h('summary', {}, 'What happened last round'), h('ol', {}, state.lastRound.map((l) => h('li', {}, l))))
+        : null,
+      h(
+        'div',
+        { class: 'dock' },
+        message(),
+        state.playing ? null : waitingLine(),
+        state.playing ? null : detailView(b, steps),
+        actions.length > 0 ? h('div', { class: 'actions' }, actions) : null,
+      ),
+    ].filter((x): x is HTMLElement => x !== null);
+  }
+
+  function play(): void {
+    if (state.playing || !state.fight || state.fight.result !== 'ongoing') return;
+    dispatch({ kind: 'round' });
+  }
+
+  return { playScreen, boardView, benchesView, detailView, pieceFacts, foeFacts };
+}

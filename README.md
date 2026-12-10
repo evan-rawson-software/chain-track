@@ -175,6 +175,6 @@ Pushing to `main` runs the tests and deploys to GitHub Pages (Settings > Pages >
 | `content/` | Pieces, enemies, events and tunable rules, as JSON |
 | `src/rules/` | The rules: the board, shapes and fit (`board.ts`), the two sparks and fights (`fight.ts`), the enemy's board (`foe.ts`), dealing (`deal.ts`), the map (`map.ts`), the run (`run.ts`) and what a player can do to it, as data (`action.ts`). No DOM, no clock, integer maths, pure functions |
 | `src/net/` | Playing together: the host's logic (`host.ts`), the messages (`protocol.ts`), the connection (`link.ts`) and the session the screens use (`session.ts`) |
-| `src/ui/` | The screens. They ask the rules what is legal and what happens, and draw it. The board is drawn as SVG in `draw.ts`; the run's screens are in `runscreens.ts` |
+| `src/ui/` | The screens. They ask the rules what is legal and what happens, and draw it. `app.ts` holds the state and picks the screen; the screens are in `lobbies.ts`, `fightscreen.ts` and `runscreens.ts`; `playback.ts` shows a round; `drag.ts` and `tooltip.ts` handle the pointer; the board is drawn as SVG in `draw.ts` |
 | `tests/` | Rules tests, on a small fixed set of pieces so they do not move when content is tuned |
 | `scripts/` | The balance checks (`sim.ts`, `run-sim.ts`) and the automated party they share (`bot.ts`) |

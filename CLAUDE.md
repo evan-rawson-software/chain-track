@@ -48,14 +48,14 @@ look at the changed screens at phone width, before pushing.
 - **No numbers on pieces, not even the firing order.** The owner found amounts too small to read
   and later had the order numbers removed as well: players follow the spark to read the order. A
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
-  the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `app.ts`).
+  the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `fightscreen.ts`).
 - **The main menu is four options and nothing else:** Single player, Multiplayer, Settings, Exit.
   Run settings are chosen in the lobby each of the first two opens. The owner had the "How it
   works" text removed as a wall of text: do not add long explanations to the menu.
 - **Phone first, and wide screens too.** The owner plays on a phone: check screens at about 390px
   wide. From 900px the screens have two columns (`columns()` in `src/ui/dom.ts` sorts a screen's
   parts into them, and the last section of `style.css` lays them out), so check about 1280px too.
-- **Pieces are dragged.** The drag code is in `app.ts` ("dragging a piece"). It does not redraw the
+- **Pieces are dragged.** The drag code is in `drag.ts`. It does not redraw the
   screen while a piece is held, because replacing the element under a finger ends a touch drag. A
   drop goes through `change`, the same as a tap, so the rules still decide what is allowed. The
   piece in hand follows the pointer and a faint copy shows the cell it would land on. Do not mark
@@ -66,9 +66,9 @@ look at the changed screens at phone width, before pushing.
   enemy a piece belongs to. Say what a piece does and what that comes to where it stands.
 - **A piece that fires fills from left to right like a progress bar** until the next piece fires
   (the owner's request): the bar lasts as long as the spark takes to cross the piece. Several
-  pieces fill at once, and a board is drawn again when a jam or cut lands, so `lit` in `app.ts`
+  pieces fill at once, and a board is drawn again when a jam or cut lands, so `lit` in `playback.ts`
   remembers them. It is the `.wipe` path in `boardSvg`, animated in `style.css` over the
-  `--beat` that `light` in `app.ts` sets from `PIECE_BEAT` and the playback speed.
+  `--beat` that `light` in `playback.ts` sets from `PIECE_BEAT` and the playback speed.
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
   board works" list and the sentence naming its new or moved pieces removed; those pieces are
   ringed on the board instead.
@@ -78,6 +78,12 @@ look at the changed screens at phone width, before pushing.
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
   the bottom.
 - The board can be arranged on the map as well as before a fight (`arrange` allows both phases).
+- **The app is split by job.** `app.ts` holds the state, the run and `dispatch`, playing together,
+  and `render`, which picks the screen. It makes one `App` (`appstate.ts`) and hands it to the
+  parts: `lobbies.ts` (menu, lobbies, settings), `fightscreen.ts` (arranging and the fight),
+  `playback.ts` (showing a round), `drag.ts` and `tooltip.ts`. `runscreens.ts` has the map, rewards,
+  events and shop. A part reads `app.defs` and `app.session` each time it needs them, because both
+  change, and never keeps a copy.
 - Plain language in everything the player reads.
 - **Shared bits of screen live in `parts.ts`** (`icon`, `pieceName`, `sizeText`, `connChips`,
   `pieceCard`, `messageLine`) and wording in `text.ts` (`effectText`, `resultText`, `list`). Use
@@ -108,7 +114,7 @@ bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 
 Rare pieces are not in `content/pieces.json`. They are generated from a seed (`generate.ts`). A
 run keeps the ones it has made in `Run.generated`, so anything that looks pieces up in a run must
-use `runDefs(run, content)`, as `app.ts` does, not the written `defs` alone. `dealAll` in `deal.ts`
+use `runDefs(run, content)`, as `app.ts` does (`app.defs` to the screens), not the written `defs` alone. `dealAll` in `deal.ts`
 deals a hand with a rare piece for the single-fight check (`npm run sim`); a run does not use it.
 
 Strength follows rules the owner set (more inputs stronger, more outputs weaker, no output
@@ -127,7 +133,7 @@ Both sides have a board (`Fight.board`, `Fight.foe`). `clash` in `fight.ts` runs
 once, by distance (the owner's choice): a spark takes a beat to cross each cell of a piece, a piece
 fires when its spark reaches it (`reachedAt`), every branch of a split runs at once, and the party
 fires first when both sides are reached together. How distance is counted is a proposal. Piece
-events carry `time` and `takes`, which the playback in `app.ts` uses to keep the sparks' time. Every effect lands
+events carry `time` and `takes`, which `playback.ts` uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
 moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round. A piece
 means the same on either board: damage goes to the other side. `resolveChain` is one board on its
