@@ -3,7 +3,7 @@
 // a neck for each tab and a matching cut-out for each socket.
 
 import { onBoard, OPPOSITE, shapeOf, STEP } from '../rules';
-import type { Board, ChainStep, Connector, Defs, Effect, EffectResult, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
+import type { Board, ChainStep, Connector, Defs, Effect, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
 import { mainEffect } from '../rules/content';
 import { iconAt } from './icons';
 
@@ -12,7 +12,7 @@ export const CELL = 48;
 export const MARGIN = { left: 22, top: 16, right: 14, bottom: 7 };
 
 // The "Pop" look: flat bright colour, one dark outline colour, hard shadows.
-const INK = '#14142b';
+export const INK = '#14142b';
 /** One colour for each player: for their swatch, the tint of their panels, and a small mark on their pieces when several play. */
 export const OWNER_COLOR = ['#ffd23f', '#ff8fb8', '#b79cff', '#f4f1e6'];
 /**
@@ -47,7 +47,7 @@ const EFFECT_COLOR: Record<Effect['kind'], string> = {
   heal: GREEN,
 };
 /** The colour of a piece, on either side's board. */
-export const pieceColor = (def: PieceDef): string => EFFECT_COLOR[mainEffect(def)];
+const pieceColor = (def: PieceDef): string => EFFECT_COLOR[mainEffect(def)];
 /** Connectors are darker and stronger than any piece, with a dark edge, so they stand out on every colour. */
 const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#f2440a', tide: '#0b7fd6', gale: '#0e9a4f' };
 const GOLD = '#ffd23f';
@@ -198,20 +198,23 @@ type Glyph = Parameters<typeof iconAt>[0];
  * tooltip and in the card shown when a piece is tapped. A jam or a cut is
  * followed by an arrow for the way it runs: across the board or down it.
  */
-function glyphs(results: EffectResult[]): Glyph[] {
-  return results.flatMap((r): Glyph[] => {
+function glyphs(effects: Effect[]): Glyph[] {
+  return effects.flatMap((e): Glyph[] => {
     // A piece that doubles shows what it does and then when: a target for a hurt enemy, a cracked heart for a hurt self.
-    if (r.kind === 'damage') return [r.pierce ? 'pierce' : r.leech ? 'leech' : 'damage', ...(r.finish ? (['finish'] as const) : []), ...(r.wounded ? (['wounded'] as const) : [])];
-    if (r.kind === 'block' && r.wounded) return ['block', 'wounded'];
-    if (r.kind === 'jam' || r.kind === 'cut') return [r.kind, r.line === 'rows' ? 'across' : 'down'];
-    return [r.kind];
+    if (e.kind === 'damage') return [e.pierce ? 'pierce' : e.leech ? 'leech' : 'damage', ...(e.finish ? (['finish'] as const) : []), ...(e.wounded ? (['wounded'] as const) : [])];
+    if (e.kind === 'block' && e.wounded) return ['block', 'wounded'];
+    if (e.kind === 'jam' || e.kind === 'cut') return [e.kind, e.line === 'rows' ? 'across' : 'down'];
+    return [e.kind];
   });
 }
 
-/** The effect icons, centred on a point: one large, two side by side, more in rows of two. */
-/** The icons for what a piece does. Two icons go one above the other when `stacked`, which is when a socket takes room at the side. */
-function label(results: EffectResult[], cx: number, cy: number, cell: number, stacked = false): string {
-  const list = glyphs(results);
+/**
+ * The icons for what a piece does, centred on a point: one large, two side by
+ * side, more in rows of two. Two icons go one above the other when `stacked`,
+ * which is when a socket takes room at the side.
+ */
+function label(effects: Effect[], cx: number, cy: number, cell: number, stacked = false): string {
+  const list = glyphs(effects);
   const size = cell * (list.length === 1 ? 0.44 : list.length === 2 ? 0.34 : 0.29);
   const gap = size * 1.08;
   const rows = Math.ceil(list.length / 2);
@@ -228,16 +231,6 @@ function label(results: EffectResult[], cx: number, cy: number, cell: number, st
     out += iconAt(glyph, x, y, size, INK);
   });
   return out;
-}
-
-function baseResults(def: PieceDef): EffectResult[] {
-  return def.effects.map((e): EffectResult => {
-    if (e.kind === 'jam' || e.kind === 'cut') return { kind: e.kind, value: 0, hits: 1, line: e.line };
-    if (e.kind === 'stagger' || e.kind === 'clear' || e.kind === 'echo') return { kind: e.kind, value: 0, hits: 1 };
-    if (e.kind === 'damage') return { kind: 'damage', value: e.amount, hits: e.hits ?? 1, pierce: e.pierce, leech: e.leech, wounded: e.wounded, finish: e.finish };
-    if (e.kind === 'block') return { kind: 'block', value: e.amount, hits: 1, wounded: e.wounded };
-    return { kind: e.kind, value: e.amount, hits: 1 };
-  });
 }
 
 /** Where to centre the label in the handle cell: nudged away from any socket cut into that cell. */
@@ -270,7 +263,7 @@ export function pieceSvg(def: PieceDef, rot: Rot, cell: number, showHandle = fal
     connectorMarks(outline, shape.ports, cell, 'socket') +
     connectorMarks(outline, shape.ports, cell, 'tab') +
     (def.anchor ? `<circle cx="${at.x}" cy="${at.y}" r="${cell * 0.4}" fill="none" stroke="${INK}" stroke-width="${cell * 0.05}" stroke-dasharray="${cell * 0.1} ${cell * 0.08}"/>` : '') +
-    label(baseResults(def), at.x, at.y, cell, at.stacked) +
+    label(def.effects, at.x, at.y, cell, at.stacked) +
     (showHandle ? `<circle cx="${shape.handle.x * cell + cell * 0.2}" cy="${shape.handle.y * cell + cell * 0.2}" r="${cell * 0.08}" fill="#fff" stroke="${INK}" stroke-width="${cell * 0.03}"/>` : '') +
     '</svg>'
   );
@@ -282,13 +275,10 @@ export interface BoardView {
   steps: ChainStep[];
   links: Link[];
   selected: string | null;
-  /** Cells where the selected piece's handle may go. */
-  legal: { x: number; y: number }[];
   /** An enemy's board: its pieces carry no player's mark. */
   foe?: boolean;
   /** Pieces that are new or have just moved. Each is drawn with a bright ring. */
   fresh?: string[];
-  /** The percent a piece gains at this much Charge. */
   /** Pieces that cannot be moved. Each is drawn with a pin through it. */
   locked?: string[];
 }
@@ -298,16 +288,9 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   const W = board.width * CELL;
   const H = board.height * CELL;
   const { jamColumns, jamRows, cutColumns, cutRows } = view.marks;
-  // A piece in a loop fires twice: keep its first place in the order, and add its firings together.
-  const order = new Map<string, { step: ChainStep; n: number; times: number }>();
-  view.steps.forEach((s, i) => {
-    const seen = order.get(s.uid);
-    if (!seen) order.set(s.uid, { step: s, n: i + 1, times: 1 });
-    else {
-      const results = seen.step.results.map((r, k) => (r.kind === 'charge' ? r : { ...r, value: r.value + (s.results[k]?.value ?? 0) }));
-      order.set(s.uid, { step: { ...seen.step, results, charge: s.charge }, n: seen.n, times: seen.times + 1 });
-    }
-  });
+  // The first time the spark reaches each piece. A piece it never reaches is not here.
+  const reached = new Map<string, ChainStep>();
+  for (const step of view.steps) if (!reached.has(step.uid)) reached.set(step.uid, step);
   const pieces = onBoard(board, defs);
   let out =
     `<svg viewBox="${-MARGIN.left} ${-MARGIN.top} ${W + MARGIN.left + MARGIN.right} ${H + MARGIN.top + MARGIN.bottom}" class="board-svg" role="img" aria-label="The board">` +
@@ -339,8 +322,8 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   let bodies = '';
   let overlays = '';
   for (const p of pieces) {
-    const hit = order.get(p.uid);
-    const isJammed = hit !== undefined && !hit.step.fired;
+    const hit = reached.get(p.uid);
+    const isJammed = hit !== undefined && !hit.fired;
     const shape = shapeOf(p.def, p.placed.rot);
     const color = pieceColor(p.def);
     const outline = outlineOf(shape.cells, shape.ports, CELL);
@@ -358,13 +341,13 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     if (view.fresh?.includes(p.uid)) bodies += `<path class="ring" d="${outline.d}" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>`;
     bodies += `<path class="outline" d="${outline.d}" fill="${color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"${hit ? '' : ' stroke-dasharray="5 4"'}/>`;
     // A lighter copy of the piece, hidden until it fires: then it is uncovered from left to right, like a bar filling,
-    // over the time until the next piece fires. It lies under the icons so they stay sharp.
+    // over the time the spark takes to cross it. It lies under the icons so they stay sharp.
     bodies += `<path class="wipe" d="${outline.d}" pointer-events="none"/>`;
     bodies += connectorMarks(outline, shape.ports, CELL, 'socket');
     if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
     if (isJammed) bodies += iconAt('jam', at.x - 9, at.y - 4, 18, INK);
     // No number for the firing order: the owner had it removed. The order is read by following the spark from piece to piece.
-    else bodies += label(baseResults(p.def), at.x, at.y, CELL, at.stacked);
+    else bodies += label(p.def.effects, at.x, at.y, CELL, at.stacked);
     // With several players, a dot in the owner's colour in the corner of the handle cell says whose piece it is.
     if (!view.foe && board.benches.length > 1) {
       bodies += `<circle cx="${shape.handle.x * CELL + 10}" cy="${shape.handle.y * CELL + 10}" r="5.5" fill="${OWNER_COLOR[p.owner]}" stroke="${INK}" stroke-width="2"/>`;
@@ -414,11 +397,6 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
       [back.x - d.dy * 10, back.y - d.dx * 10],
     ];
     out += `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${taken ? GOLD : '#ffffff'}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" pointer-events="none"/>`;
-  }
-
-  // Cells the selected piece may go to.
-  for (const spot of view.legal) {
-    out += `<circle class="spot" cx="${spot.x * CELL + CELL / 2}" cy="${spot.y * CELL + CELL / 2}" r="8" fill="#7df2a8" stroke="${INK}" stroke-width="2" pointer-events="none"/>`;
   }
   return out + '</svg>';
 }

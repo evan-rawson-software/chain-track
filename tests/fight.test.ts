@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjust, chainTotals, chargeBonus, clash, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
+import { adjust, chargeBonus, clash, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
 import type { Fight, FightEvent, Marks } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
@@ -114,7 +114,7 @@ describe('Charge', () => {
 
   it('grows by one for each piece along the path', () => {
     expect(charges(board(1, ROW))).toEqual([0, 1, 2, 3]);
-    expect(chainTotals(run(board(1, ROW))).damage).toBe(10 + 12 + 14 + 16);
+    expect(run(board(1, ROW)).map((s) => s.results[0].value)).toEqual([10, 12, 14, 16]);
   });
 
   it('counts pieces, not cells', () => {

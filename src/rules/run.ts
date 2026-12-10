@@ -663,7 +663,7 @@ export function chooseEvent(run: Run, content: Content, index: number): OpResult
 // ---- the shop -------------------------------------------------------------
 
 /** What a piece costs in a shop. */
-export function priceOf(def: PieceDef, content: Content): number {
+function priceOf(def: PieceDef, content: Content): number {
   return def.rare ? content.run.shop.rarePrice : content.run.shop.prices[String(def.cells.length)] ?? 0;
 }
 

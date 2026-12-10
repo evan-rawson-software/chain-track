@@ -1,6 +1,6 @@
 // Plain-language descriptions of what pieces do.
 
-import type { Effect } from '../rules';
+import type { Effect, EffectResult } from '../rules';
 
 export function effectText(e: Effect): string {
   // What a piece gains from a long fight or a crowded board, said after its amount.
@@ -52,8 +52,58 @@ export function effectText(e: Effect): string {
 }
 
 /** "4", "4 and 5", "4, 5 and 6" */
-export function list(numbers: number[]): string {
-  const parts = numbers.map(String);
+export function list(items: (string | number)[]): string {
+  const parts = items.map(String);
   if (parts.length <= 1) return parts.join('');
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/** What one effect came to, in a few words. Lines on a board are counted from 1, as the board numbers them. */
+export function resultText(r: EffectResult, fired = false): string {
+  // Once a piece has fired, say whether it was doubled. Before that, say when it would be.
+  const doubling = (x: EffectResult) =>
+    fired
+      ? x.doubled
+        ? ', doubled'
+        : ''
+      : `${x.finish ? ', doubled while the other side is at or below half health' : ''}${x.wounded ? ', doubled while its side is at or below half health' : ''}`;
+  const lines = (word: string) => `${word}${(r.at ?? []).length > 1 ? 's' : ''} ${list((r.at ?? []).map((n) => n + 1))}`;
+  switch (r.kind) {
+    case 'damage':
+      return `hits ${r.hits > 1 ? `${r.hits} times ` : ''}for ${r.value}${r.pierce ? ', ignoring block' : ''}${r.leech ? ', and heals by what gets through' : ''}${doubling(r)}`;
+    case 'block':
+      return `+${r.value} block${doubling(r)}`;
+    case 'ward':
+      return r.value === 1 ? 'wards off the next hit' : `wards off the next ${r.value} hits`;
+    case 'expose':
+      return `every hit on the other side does ${r.value}% more`;
+    case 'burn':
+      return `the other side takes ${r.value} each time one of its pieces fires`;
+    case 'steal':
+      return fired ? `takes ${r.value} block from the other side` : `takes up to ${r.value} block from the other side`;
+    case 'echo':
+      return 'the next piece on its side fires twice';
+    case 'heal':
+      return `heals ${r.value}`;
+    case 'weaken':
+      return `the other side's hits do ${r.value}% less`;
+    case 'strip':
+      return `takes ${r.value} block off the other side`;
+    case 'stagger':
+      return "staggers the other side's next piece";
+    case 'clear':
+      return 'undoes what the other side has done to its board';
+    case 'backlash':
+      return `costs its own side ${r.value}`;
+    case 'bash':
+      return fired ? `bashes with its block for ${r.value}` : `bashes with ${r.value}% of its block`;
+    case 'charge':
+      return `+${r.value} extra Charge`;
+    case 'thorns':
+      return `raises thorns of ${r.value}`;
+    case 'jam':
+      return `stops ${lines(r.line === 'rows' ? 'row' : 'column')} of the other board firing`;
+    case 'cut':
+      return `takes the Charge from ${lines(r.line === 'rows' ? 'row' : 'column')} of the other board`;
+  }
 }

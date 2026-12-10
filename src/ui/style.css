@@ -333,13 +333,13 @@ button:disabled {
   font-size: 14px;
 }
 
-.enemy-pick {
+.option-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.enemy-pick button {
+.option-list button {
   text-align: left;
   background: var(--well);
   color: var(--ink);
@@ -351,23 +351,23 @@ button:disabled {
   gap: 2px;
 }
 
-.enemy-pick button strong {
+.option-list button strong {
   font-size: 16px;
 }
 
-.enemy-pick button span {
+.option-list button span {
   color: #3b3b5c;
   font-size: 13.5px;
   line-height: 1.3;
 }
 
-.enemy-pick button.on {
+.option-list button.on {
   background: var(--yellow);
   box-shadow: 0 4px 0 var(--ink);
   margin-bottom: 4px;
 }
 
-.enemy-pick button.on span {
+.option-list button.on span {
   color: var(--ink);
 }
 
@@ -410,12 +410,6 @@ button:disabled {
 
 .resume {
   background: #fff3bf;
-}
-
-.practice .enemy-pick,
-.practice .choice,
-.practice .row {
-  margin-top: 8px;
 }
 
 /* ---- health bars and counters ---- */
@@ -526,68 +520,19 @@ button:disabled {
   color: #4a4a68;
 }
 
-/* ---- enemy and intent ---- */
+/* ---- the enemy's card ---- */
 
-.intent {
+.foe-note {
   background: var(--well);
   border: 2.5px solid var(--ink);
   border-radius: 14px;
   padding: 8px 12px;
 }
 
-.intent-name {
+.foe-note-name {
   font-weight: 700;
   font-size: 16px;
   margin-bottom: 4px;
-}
-
-.intent ul {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 14.5px;
-}
-
-.il {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-}
-
-.il .icon {
-  flex: none;
-  font-size: 15px;
-}
-
-.il-jam .icon,
-.il-cut .icon,
-.il-thorns .icon,
-.il-damage .icon {
-  color: var(--bad);
-}
-
-.il-exposed .icon {
-  color: var(--good);
-}
-
-.il-block .icon {
-  color: #0d6aa6;
-}
-
-.enemy.acting .intent {
-  animation: pulse 0.5s ease 2;
-}
-
-@keyframes pulse {
-  50% {
-    background: #ffc2cc;
-  }
-}
-
-.forecast-line {
-  font-size: 14.5px;
 }
 
 .ticker {
@@ -624,7 +569,7 @@ button:disabled {
   gap: 6px;
 }
 
-.chain-head {
+.panel-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -718,16 +663,6 @@ button:disabled {
     animation: none;
     clip-path: none;
     fill-opacity: 0.35;
-  }
-}
-
-.spot {
-  animation: spot 1.2s ease-in-out infinite;
-}
-
-@keyframes spot {
-  50% {
-    fill-opacity: 0.45;
   }
 }
 
@@ -1581,7 +1516,7 @@ button:disabled {
   }
 
   /* The menu, the lobbies and settings have one column of things, so they sit in the middle of the window. */
-  #app.screen-setup,
+  #app.screen-menu,
   #app.screen-bye,
   #app.screen-solo,
   #app.screen-lobby,
@@ -1593,14 +1528,14 @@ button:disabled {
   }
 
   /* The main menu is centred from top to bottom as well. */
-  #app.screen-setup,
+  #app.screen-menu,
   #app.screen-bye {
     min-height: 100vh;
     justify-content: center;
     padding-bottom: 12vh;
   }
 
-  #app.screen-setup .top.title,
+  #app.screen-menu .top.title,
   #app.screen-bye .top.title {
     margin-top: 0;
   }

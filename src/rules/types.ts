@@ -258,8 +258,6 @@ export interface EffectResult {
 /** One firing: the spark entering one socket of a piece. A piece with two sockets can appear twice. */
 export interface ChainStep {
   uid: string;
-  /** The piece the spark came from, or null when it came from a source. */
-  from: string | null;
   fired: boolean;
   /** Why it did not fire. */
   skipped?: 'jam' | 'stagger';

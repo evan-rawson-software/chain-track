@@ -5,8 +5,23 @@ import type { Defs, EventEffect, PieceDef, Run } from '../rules';
 import { content } from '../rules/content';
 import { h } from './dom';
 import { OWNER_COLOR, pieceSvg } from './draw';
-import { CONNECTOR_NAME, CONNECTOR_SHAPE } from './icons';
+import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
 import { effectText } from './text';
+
+/** An icon the size of the text beside it. */
+export const icon = (name: keyof typeof ICONS, cls = ''): HTMLElement => h('span', { class: `icon ${cls}`, html: ICONS[name] });
+
+/** A piece's name, with a star before a rare one. */
+export const pieceName = (def: PieceDef): string => (def.rare ? `★ ${def.name}` : def.name);
+
+/** "1 cell", "3 cells" */
+export const cells = (n: number): string => `${n} cell${n === 1 ? '' : 's'}`;
+
+/** A piece's size in a few words, saying so when it is rare. */
+export const sizeText = (def: PieceDef): string => `${cells(def.cells.length)}${def.rare ? ' · rare' : ''}`;
+
+/** What the screen has to say just now, such as why the rules refused something. Null when there is nothing. */
+export const messageLine = (text: string | null): HTMLElement | null => (text ? h('div', { class: 'message', role: 'status' }, text) : null);
 
 /** One chip for each of a piece's connectors: outlined for a socket, filled for a tab. */
 export function connChips(def: PieceDef): HTMLElement {
@@ -55,15 +70,13 @@ export function pieceCard(def: PieceDef, owner: number, ...actions: (HTMLElement
     h(
       'div',
       { class: 'detail-text' },
-      h('div', { class: 'detail-head' }, h('h3', {}, def.rare ? `★ ${def.name}` : def.name), h('span', { class: 'fine' }, `${def.cells.length} cell${def.cells.length > 1 ? 's' : ''}${def.rare ? ' · rare' : ''}`)),
+      h('div', { class: 'detail-head' }, h('h3', {}, pieceName(def)), h('span', { class: 'fine' }, sizeText(def))),
       connChips(def),
       h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), pieceNotes(def).map((n) => h('li', {}, n))),
     ),
     h('div', { class: 'card-actions' }, actions),
   );
 }
-
-const cells = (n: number) => `${n} cell${n === 1 ? '' : 's'}`;
 
 function effectLine(e: EventEffect, run: Run): string {
   const n = run.players;

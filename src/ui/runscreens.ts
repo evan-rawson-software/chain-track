@@ -4,9 +4,9 @@
 import { choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, resolveChain, sellPrice, shopHeals } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
-import { boardSvg, OWNER_COLOR, pieceSvg } from './draw';
-import { iconAt, ICONS } from './icons';
-import { effectsText, menuButton, ownedPieces, pieceCard } from './parts';
+import { boardSvg, INK, OWNER_COLOR, pieceSvg } from './draw';
+import { iconAt } from './icons';
+import { effectsText, icon, menuButton, messageLine, ownedPieces, pieceCard, pieceName } from './parts';
 import { effectText } from './text';
 
 export interface RunCtx {
@@ -44,17 +44,12 @@ const KIND_ABOUT: Record<NodeKind, string> = {
   fight: 'An ordinary enemy. Win for coins and a new piece each.',
   elite: 'A tougher enemy. Win for more coins, and one of the pieces on offer is rare.',
   event: 'Something on the road, with a choice to make.',
-  shop: 'Buy pieces, sell ones you do not use, and patch up.',
+  shop: 'Buy pieces, and sell ones you do not use.',
   rest: 'Heal, or train to raise the party\'s full health.',
   boss: 'The end of the run.',
 };
 const KIND_COLOR: Record<NodeKind, string> = { fight: '#ff8a3d', elite: '#f03e5a', event: '#b88cff', shop: '#ffd23f', rest: '#7df2a8', boss: '#ffffff' };
-const INK = '#14142b';
 const KIND_ICON: Record<NodeKind, 'damage' | 'thorns' | 'shop' | 'rest' | 'boss' | null> = { fight: 'damage', elite: 'thorns', event: null, shop: 'shop', rest: 'rest', boss: 'boss' };
-
-/** No enemy move: what the board does when nothing is jammed or cut. */
-
-const icon = (name: keyof typeof ICONS, cls = '') => h('span', { class: `icon ${cls}`, html: ICONS[name] });
 
 /** Where the party stands: floor and mode on the left, health and coins as counters on the right. Shown at the top of every screen of a run. */
 export function statusStrip(run: Run, showHealth = true): HTMLElement {
@@ -199,15 +194,14 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
     h(
       'div',
       { class: 'dock' },
-      ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
+      messageLine(ctx.message),
       ctx.waiting,
       ctx.workbench?.detail ?? null,
     ),
   ];
 }
 
-// ---- rewards --------------------------------------------------------------
-
+/** The board as it stands, to look at: on the screens where it cannot be arranged. */
 function boardPeek(ctx: RunCtx): HTMLElement {
   const { run, defs, content } = ctx;
   const steps = resolveChain(run.board, defs, content.rules);
@@ -217,10 +211,12 @@ function boardPeek(ctx: RunCtx): HTMLElement {
     h('summary', {}, run.players > 1 ? 'Look at the party\'s board' : 'Look at your board'),
     h('div', {
       class: 'board-wrap',
-      html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, legal: [], locked: run.locked }),
+      html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, locked: run.locked }),
     }),
   );
 }
+
+// ---- rewards --------------------------------------------------------------
 
 function rewardScreen(ctx: RunCtx): HTMLElement[] {
   const { run, defs, content } = ctx;
@@ -246,7 +242,7 @@ function rewardScreen(ctx: RunCtx): HTMLElement[] {
     ),
     boardPeek(ctx),
     piecesPanel(ctx),
-    ctx.message ? h('div', { class: 'dock' }, h('div', { class: 'message', role: 'status' }, ctx.message)) : null,
+    ctx.message ? h('div', { class: 'dock' }, messageLine(ctx.message)) : null,
   ].filter((x): x is HTMLElement => x !== null);
 }
 
@@ -284,7 +280,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
                 { class: 'changes' },
                 run.event!.changes.map((x) => {
                   const def = defs[x.def] ?? content.defs[x.def];
-                  const name = def ? (def.rare ? `★ ${def.name}` : def.name) : 'a piece';
+                  const name = def ? pieceName(def) : 'a piece';
                   const solo = run.players === 1;
                   return h(
                     'li',
@@ -307,7 +303,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
     h(
       'div',
       { class: 'dock' },
-      ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
+      messageLine(ctx.message),
       ctx.waiting,
       chosen !== null ? h('div', { class: 'actions' }, h('button', { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, onclick: () => ctx.act({ kind: 'leave' }) }, 'Move on')) : null,
     ),
@@ -404,7 +400,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
                 'div',
                 { class: 'sell-item' },
                 h('span', { 'data-def': p.def.id, html: pieceSvg(p.def, 0, 14) }),
-                h('span', { class: 'sell-name' }, p.def.rare ? `★ ${p.def.name}` : p.def.name, h('span', { class: 'fine' }, p.locked ? ' fixed' : p.placed ? ' on the board' : ' spare')),
+                h('span', { class: 'sell-name' }, pieceName(p.def), h('span', { class: 'fine' }, p.locked ? ' fixed' : p.placed ? ' on the board' : ' spare')),
                 ctx.seat !== null && ctx.seat !== owner
                   ? null
                   : p.locked
@@ -420,7 +416,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
     h(
       'div',
       { class: 'dock' },
-      ctx.message ? h('div', { class: 'message', role: 'status' }, ctx.message) : null,
+      messageLine(ctx.message),
       ctx.waiting,
       h('div', { class: 'actions' }, h('button', { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, onclick: () => ctx.act({ kind: 'leave' }) }, 'Leave the shop')),
     ),

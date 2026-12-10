@@ -48,7 +48,7 @@ function inOrder(ids: string[], defs: Defs, rng: Rng, sizes?: SizeWeights): stri
 }
 
 /** An empty board for an enemy facing this many players: the same size as theirs. */
-export function emptyFoe(rules: Rules, players: number): Board {
+function emptyFoe(rules: Rules, players: number): Board {
   const height = rules.rowsBase + rules.rowsPerPlayer * players;
   return { width: rules.boardWidth, height, sources: sourcesFor(height, players), pieces: {}, placed: [], benches: [[]] };
 }

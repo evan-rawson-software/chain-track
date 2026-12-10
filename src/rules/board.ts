@@ -188,12 +188,8 @@ export function linksOf(board: Board, defs: Defs): Link[] {
 /** One stop on the spark's path: it enters one socket of one piece. */
 export interface Visit {
   uid: string;
-  /** The piece the spark came from, or null when it came from a source. */
-  from: string | null;
   /** The stop it came from, as an index into the path. -1 when it came from a source. */
   parent: number;
-  /** The cell it left and the way it went, for telling whether it crossed a cut. */
-  via: { x: number; y: number; dx: number; dy: number } | null;
 }
 
 /**
@@ -216,26 +212,26 @@ export function pathOf(board: Board, defs: Defs): Visit[] {
   /** Sockets that have taken the spark this round, as "uid|x,y,side". */
   const used = new Set<string>();
 
-  const enter = (uid: string, socket: string, from: string | null, parent: number, via: Visit['via']): void => {
+  const enter = (uid: string, socket: string, parent: number): void => {
     const key = `${uid}|${socket}`;
     if (used.has(key)) return;
     used.add(key);
     const index = path.length;
-    path.push({ uid, from, parent, via });
+    path.push({ uid, parent });
     // Leave through the tabs, in the order the piece lists them.
     for (const port of pieces.get(uid)!.ports) {
       if (port.kind !== 'tab') continue;
       const link = links.find((l) => l.from === uid && l.x === port.x && l.y === port.y && l.side === port.side);
       if (!link) continue;
       const { dx, dy } = STEP[port.side];
-      enter(link.to, `${port.x + dx},${port.y + dy},${OPPOSITE[port.side]}`, uid, index, { x: port.x, y: port.y, dx, dy });
+      enter(link.to, `${port.x + dx},${port.y + dy},${OPPOSITE[port.side]}`, index);
     }
   };
 
   for (const source of board.sources) {
     for (const p of pieces.values()) {
       if (p.ports.some((port) => port.kind === 'socket' && port.x === source.x && port.y === source.y && port.side === source.side)) {
-        enter(p.uid, `${source.x},${source.y},${source.side}`, null, -1, null);
+        enter(p.uid, `${source.x},${source.y},${source.side}`, -1);
       }
     }
   }

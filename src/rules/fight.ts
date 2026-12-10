@@ -108,7 +108,7 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
   walk.jammed[index] = stopped;
   if (stopped) {
     walk.out[index] = 0;
-    return { uid: visit.uid, from: visit.from, fired: false, skipped: isJammed ? 'jam' : 'stagger', charge: 0, broke, results: [] };
+    return { uid: visit.uid, fired: false, skipped: isJammed ? 'jam' : 'stagger', charge: 0, broke, results: [] };
   }
   const strength = (amount: number) => Math.max(1, Math.floor((scaled(amount, charge, rules) * walk.percent) / 100));
   /** What is written, plus what the piece has gained from the length of the fight and from its neighbours. */
@@ -151,7 +151,7 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
     }
   }
   walk.out[index] = charge + 1 + extra;
-  return { uid: visit.uid, from: visit.from, fired: true, charge, broke, results };
+  return { uid: visit.uid, fired: true, charge, broke, results };
 }
 
 /**
@@ -184,29 +184,6 @@ function mark(marks: Marks, r: EffectResult, board: Board): Marks {
 export function resolveChain(board: Board, defs: Defs, rules: Rules, marks: Marks = NO_MARKS, percent = 100, round = 1): ChainStep[] {
   const walk = walkOf(board, defs, percent, round);
   return walk.path.map((_, i) => fire(walk, i, marks, rules));
-}
-
-export interface ChainTotals {
-  damage: number;
-  hits: number;
-  block: number;
-  heal: number;
-  weaken: number;
-}
-
-export function chainTotals(steps: ChainStep[]): ChainTotals {
-  const totals: ChainTotals = { damage: 0, hits: 0, block: 0, heal: 0, weaken: 0 };
-  for (const step of steps) {
-    for (const r of step.results) {
-      if (r.kind === 'damage') {
-        totals.damage += r.value * r.hits;
-        totals.hits += r.hits;
-      } else if (r.kind === 'block') totals.block += r.value;
-      else if (r.kind === 'heal') totals.heal += r.value;
-      else if (r.kind === 'weaken') totals.weaken += r.value;
-    }
-  }
-  return totals;
 }
 
 export interface FightOptions {

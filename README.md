@@ -41,9 +41,9 @@ the board, and the party can only add spare pieces.
 - **Strength.** More inputs make a piece stronger, more outputs make it weaker, no output makes
   it strongest, and a more complex shape is stronger than a simple one of the same size. Tests
   hold the written pieces to this.
-- **Rare pieces.** Now and then a player is dealt a starred piece of 5 to 8 cells whose shape and
-  connectors are generated for that deal. Its strength is worked out from its size, the corners in
-  its outline, its sockets and its tabs, using the coefficients in `rules.json`.
+- **Rare pieces.** A starred piece of 5 to 8 cells whose shape and connectors are generated. One
+  is won from a hard fight, and they turn up in shops and events. Its strength is worked out from
+  its size, the corners in its outline, its sockets and its tabs, using the coefficients in `rules.json`.
 - **Charge.** Each piece on the path adds 1 Charge for the pieces after it. The first 4 points add 20% each to
   a piece's amounts, the next 4 add 10% each and any beyond add 3% each, so one long path through everyone's pieces beats several short ones.
 - **The enemy's board.** Every enemy has a board the same size as the party's, built from its own
@@ -136,24 +136,18 @@ set it builds from), `classes.json` (four classes: their starting pieces and the
 offered), `run.json` (the map, enemy scaling, rewards, shop prices, the two modes) and
 `events.json` (10 events and the rest).
 
-`npm run sim:run` plays whole runs with an automated party. With the current numbers:
+`npm run sim:run` plays whole runs with an automated party. With the current numbers (measured
+2026-12-09, after the sparks began firing by distance):
 
 | Party | Pieces can move | Pieces stay put |
 |---|---|---|
-| 1 player | 34% of runs won | 32% |
-| 2 players | 60% | 36% |
-| 3 players | 60% | not measured |
-| 4 players | 72% | 50% |
+| 1 player | Stoker 45%, Keeper 54%, Skirmisher 26%, Weaver 49% of 200 runs each | not measured |
+| 2 players (Stoker, Keeper) | 63% of 100 | 55% of 60 |
+| 4 players (one of each class) | 70% of 40 | not measured |
 
-That table is from before classes, from when pieces and shops could heal, and from when the two
-boards took turns. Now, with the sparks firing by distance, one player with pieces free to move
-wins 45% as a Stoker, 54% as a Keeper, 26% as a Skirmisher and 49% as a Weaver, two players 63%,
-and a party of one of each class 70% of 40 runs. With pieces staying put, two players win 55%.
-Nothing has been retuned for the loss of healing or for the new firing order.
-
-Ordinary fights last 3 to 5 rounds, hard fights 6 to 8, the boss 4 to 8. Nothing was retuned
-after the boards grew a row and 32 pieces were added. These numbers were set
-in one sitting after enemies got boards and are first guesses.
+Nothing has been retuned since pieces and shops stopped healing or since the firing order
+changed, so these are where the numbers happen to stand, not a target. Earlier measurements are in
+docs/DESIGN.md.
 
 `npm run sim` plays single fights against every enemy with two automated parties, one that never
 adjusts and one that does. The automated party is poor at arranging a 2D board (it connects about

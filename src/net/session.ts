@@ -76,7 +76,7 @@ export const forgetHost = (): void => write(localStorage, HOST_KEY, null);
 
 /** A game this device had joined, to offer joining again after a dropped connection or a reload. */
 export const savedGuest = (): { code: string; id: string } | null => read(localStorage, GUEST_KEY);
-export const forgetGuest = (): void => write(localStorage, GUEST_KEY, null);
+const forgetGuest = (): void => write(localStorage, GUEST_KEY, null);
 
 /** Host a game. With `resume`, carry on one that was saved, under its old code. */
 export async function hostSession(content: Content, name: string, mode: Mode, classId: string, events: SessionEvents, resume?: HostSave): Promise<Session> {

@@ -79,6 +79,9 @@ look at the changed screens at phone width, before pushing.
   the bottom.
 - The board can be arranged on the map as well as before a fight (`arrange` allows both phases).
 - Plain language in everything the player reads.
+- **Shared bits of screen live in `parts.ts`** (`icon`, `pieceName`, `sizeText`, `connChips`,
+  `pieceCard`, `messageLine`) and wording in `text.ts` (`effectText`, `resultText`, `list`). Use
+  them instead of writing the markup or the sentence again.
 - **The look is "Pop"**, chosen by the owner: flat bright colour, one dark outline colour
   (`--ink`), hard shadows, white cards on a blue ground, pill buttons, Fredoka. The tokens are at
   the top of `src/ui/style.css` and the top of `src/ui/draw.ts`. Text is either on the ground
@@ -103,9 +106,10 @@ at an entry point; a test checks this. Some pieces of three or four cells have a
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 
-Rare pieces are not in `content/pieces.json`. `dealAll` generates them from the deal's seed
-(`generate.ts`) and returns their definitions beside the hands. Anything that looks pieces up must
-use the written `defs` merged with that deal's `generated` ones, as `app.ts` and `sim.ts` do.
+Rare pieces are not in `content/pieces.json`. They are generated from a seed (`generate.ts`). A
+run keeps the ones it has made in `Run.generated`, so anything that looks pieces up in a run must
+use `runDefs(run, content)`, as `app.ts` does, not the written `defs` alone. `dealAll` in `deal.ts`
+deals a hand with a rare piece for the single-fight check (`npm run sim`); a run does not use it.
 
 Strength follows rules the owner set (more inputs stronger, more outputs weaker, no output
 strongest, complex shapes stronger). Tests in `tests/content.test.ts` enforce them for written
@@ -139,7 +143,7 @@ never dealt, sold or given by events; they are won from that enemy.
 
 What a piece does is its `effects` (`Effect` in `types.ts`). To add a kind of effect: give it a
 case in `fire` and in `clash` (`fight.ts`), a weight in `pieceStrength` and a check in
-`pieceProblems` (`content.ts`), words in `effectText` (`text.ts`) and `resultText` (`app.ts`), an
+`pieceProblems` (`content.ts`), words in `effectText` and `resultText` (`text.ts`), an
 icon in `icons.ts` (drawn on the piece by `glyphs` in `draw.ts`), a piece in `tests/helpers.ts` and a test. An
 effect must work on either side's board. A new written piece has to keep the strength tests
 passing: the simplest way is to give it the same strength as existing pieces of its size,
