@@ -3,7 +3,6 @@
     "id": "brute",
     "name": "Bramble Brute",
     "tier": "normal",
-    "blurb": "Hits hard and often. Its Root Snare jams the columns it stands in on your board.",
     "healthPerPlayer": 330,
     "pieces": 3,
     "unique": [
@@ -15,7 +14,6 @@
     "id": "toad",
     "name": "Mire Toad",
     "tier": "normal",
-    "blurb": "Slow and heavy. It hides behind block, and its Mud Slick jams the rows it stands in on your board.",
     "healthPerPlayer": 320,
     "pieces": 3,
     "unique": [
@@ -27,7 +25,6 @@
     "id": "thornling",
     "name": "Thornling",
     "tier": "normal",
-    "blurb": "Covered in spines. Once its Bristle has fired, every hit you land costs you.",
     "healthPerPlayer": 300,
     "pieces": 3,
     "unique": [
@@ -39,7 +36,6 @@
     "id": "shearwing",
     "name": "Shearwing",
     "tier": "normal",
-    "blurb": "Dives through the board. Its Wing Shear cuts your board in two, so long paths lose their Charge.",
     "healthPerPlayer": 310,
     "pieces": 3,
     "unique": [
@@ -51,7 +47,6 @@
     "id": "lockjaw",
     "name": "Lockjaw",
     "tier": "elite",
-    "blurb": "Attacks the board itself. Clamp jams columns and Split cuts across the rows, and it moves them about.",
     "healthPerPlayer": 360,
     "pieces": 5,
     "unique": [
@@ -64,7 +59,6 @@
     "id": "colossus",
     "name": "Rust Colossus",
     "tier": "elite",
-    "blurb": "A walking wall. Plating blocks and grows thorns, and Quake jams three columns at once.",
     "healthPerPlayer": 380,
     "pieces": 5,
     "unique": [
@@ -77,7 +71,6 @@
     "id": "warden",
     "name": "Mirror Warden",
     "tier": "boss",
-    "blurb": "Punishes a flurry of small hits. Thorn Mantle turns your hits back on you, and Reflecting Pool jams rows while it heals.",
     "healthPerPlayer": 350,
     "pieces": 6,
     "unique": [
@@ -90,7 +83,6 @@
     "id": "unraveller",
     "name": "The Unraveller",
     "tier": "boss",
-    "blurb": "It picks the board apart: Pull Thread and Fray cut it, and Snarl jams it.",
     "healthPerPlayer": 360,
     "pieces": 6,
     "unique": [

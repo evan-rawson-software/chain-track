@@ -45,7 +45,7 @@ const KIND_ABOUT: Record<NodeKind, string> = {
   elite: 'A tougher enemy. Win for more coins, and one of the pieces on offer is rare.',
   event: 'Something on the road, with a choice to make.',
   shop: 'Buy pieces, and sell ones you do not use.',
-  rest: 'Heal, or train to raise the party\'s full health.',
+  rest: 'Heal, or train to raise max health.',
   boss: 'The end of the run.',
 };
 const KIND_COLOR: Record<NodeKind, string> = { fight: '#ff8a3d', elite: '#f03e5a', event: '#b88cff', shop: '#ffd23f', rest: '#7df2a8', boss: '#ffffff' };
@@ -181,7 +181,7 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
     h(
       'section',
       { class: 'panel map-panel' },
-      h('p', { class: 'fine' }, run.path.length === 0 ? 'Choose where to start, on the bottom row. Then follow the paths up to the boss.' : open.length > 1 ? 'Choose where to go next. The bright paths lead on from where you are.' : 'One path leads on from here.'),
+      h('p', { class: 'fine' }, run.path.length === 0 ? 'Choose where to start.' : open.length > 1 ? 'Choose where to go next.' : 'One path leads on from here.'),
       wrap,
     ),
     h(

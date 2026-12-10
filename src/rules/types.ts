@@ -181,7 +181,6 @@ export type Tier = 'normal' | 'elite' | 'boss';
 export interface EnemyDef {
   id: string;
   name: string;
-  blurb: string;
   tier?: Tier;
   healthPerPlayer: number;
   /** How many pieces are on its board in round 1, against one player. */

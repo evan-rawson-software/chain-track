@@ -54,7 +54,6 @@ const runRules: RunRules = {
 const foe = (id: string, tier: EnemyDef['tier'], healthPerPlayer: number, attack: number): EnemyDef => ({
   id,
   name: id,
-  blurb: '',
   tier,
   healthPerPlayer,
   pieces: 1,

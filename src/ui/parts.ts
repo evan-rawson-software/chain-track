@@ -55,7 +55,7 @@ export function pieceNotes(def: PieceDef): string[] {
   const tabs = def.ports.filter((port) => port.kind === 'tab').length;
   const sockets = def.ports.length - tabs;
   const notes: string[] = [];
-  if (sockets > 1) notes.push(`${sockets === 2 ? 'Two' : 'Three'} sockets: it fires once for each one the spark enters.`);
+  if (sockets > 1) notes.push('Fires once per socket the spark enters.');
   return notes;
 }
 
@@ -101,7 +101,7 @@ function effectLine(e: EventEffect, run: Run): string {
     case 'loseHealth':
       return e.amount * n >= run.health ? 'Lose all your health but 1.' : `Lose ${e.amount * n} health.`;
     case 'gainMaxHealth':
-      return `Full health goes up by ${e.amount * n}.`;
+      return `+${e.amount * n} max health.`;
     case 'gainPiece':
       return `${each} get${s} a random piece of ${cells(e.size)}.`;
     case 'gainRare':

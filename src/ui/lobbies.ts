@@ -45,8 +45,8 @@ export function makeLobbies(app: App) {
   }
 
   const MODES: { value: Mode; name: string; about: string }[] = [
-    { value: 'free', name: 'Pieces can move', about: 'Rearrange the board before every fight, and spend adjustments in a fight to move, turn or take off pieces.' },
-    { value: 'fixed', name: 'Pieces stay put', about: 'Once a fight begins with a piece on the board, it stays where it is. You can only add spare pieces. Enemies are weaker to make up for it.' },
+    { value: 'free', name: 'Pieces can move', about: 'Rearrange freely between fights.' },
+    { value: 'fixed', name: 'Pieces stay put', about: 'Pieces lock in place after their first fight. Enemies are weaker.' },
   ];
 
   function modePick(current: Mode, set: ((mode: Mode) => void) | null): HTMLElement {
@@ -220,7 +220,7 @@ export function makeLobbies(app: App) {
             'p',
             { class: 'fine' },
             host
-              ? 'Give this code to the other players. They choose Multiplayer on their own device and type it in under "Join a game". Keep this page open: the game runs on your device.'
+              ? 'Share this code. Keep this page open: the game runs on your device.'
               : 'You are in. The host starts the run when everyone has joined.',
           ),
         )

@@ -95,7 +95,6 @@ export function testEnemy(healthPerPlayer = 1000, pieces = 3, id = 'dummy', tier
   return {
     id,
     name: id,
-    blurb: '',
     tier,
     healthPerPlayer,
     pieces,

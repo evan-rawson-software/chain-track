@@ -61,7 +61,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     // that comes to, in the same words as the party's pieces. Its place in the order is not said: the owner wants that left to the players.
     const charged = foe.steps
       .filter((step) => step.uid === uid && step.fired && step.charge > 0 && step.results.length > 0)
-      .map((step) => h('li', {}, `At Charge ${step.charge}, up ${chargeBonus(step.charge, rules)}%: ${step.results.map((r) => resultText(r)).join(', ')}.`));
+      .map((step) => h('li', {}, `Charge ${step.charge} (+${chargeBonus(step.charge, rules)}%): ${step.results.map((r) => resultText(r)).join(', ')}.`));
     return {
       name: pieceName(def),
       keywords: keywordsOf(def),
@@ -90,7 +90,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const foe = f.foe;
     const inFight = state.screen === 'fight';
     // The pieces that are new or have moved are ringed on the board. The owner had the sentence naming them removed.
-    const note = inFight ? 'It adds or moves a piece before every round.' : 'This is its board for the first round. It adds or moves a piece before every round after that.';
+    const note = 'Its board changes every round.';
     const draw = (marks: Marks) =>
       boardSvg(foe, app.defs, { marks, steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged });
     const wrap = h('div', {
@@ -168,14 +168,15 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const onBoardCount = b.placed.length;
     const reached = new Set(steps.map((s) => s.uid)).size;
     const loops = steps.length - reached;
+    const twice = loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : '';
     const status =
       onBoardCount === 0
         ? 'The board is empty. Drag a piece to the gold arrow, with its socket facing the arrow.'
         : reached === onBoardCount
           ? onBoardCount === 1
-            ? 'The spark reaches the one piece on the board.'
-            : `The spark reaches all ${onBoardCount} pieces on the board.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`
-          : `The spark reaches ${reached} of ${onBoardCount} pieces. Faded pieces are not connected, so they will not fire.${loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : ''}`;
+            ? '1 piece connected.'
+            : `All ${onBoardCount} pieces connected.${twice}`
+          : `${reached} of ${onBoardCount} pieces connected.${twice}`;
     return h(
       'section',
       { class: 'board-panel panel' },
@@ -247,16 +248,16 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const step = firings[0]?.s;
     const notes: HTMLElement[] = [];
     const sockets = def.ports.filter((port) => port.kind === 'socket').length;
-    if (sockets > 1) notes.push(h('li', {}, 'Two sockets: it fires once for each socket the spark enters. Feed the second one from another branch, or lead the spark back round to it in a loop.'));
+    if (sockets > 1) notes.push(h('li', {}, 'Fires once per socket the spark enters.'));
     if (step) {
       // The numbers are not drawn on the piece, so with Charge this is where they are: what it comes to where it stands now.
       // Its place in the order is not said. With no Charge nothing is added: the owner had the "Here:" line removed.
       for (const { s } of firings) {
         if (!s.fired || s.results.length === 0 || s.charge === 0) continue;
-        notes.push(h('li', {}, `At Charge ${s.charge}, up ${chargeBonus(s.charge, rules)}%: ${s.results.map((r) => resultText(r)).join(', ')}.`));
+        notes.push(h('li', {}, `Charge ${s.charge} (+${chargeBonus(s.charge, rules)}%): ${s.results.map((r) => resultText(r)).join(', ')}.`));
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
-    } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected to the spark: it will not fire.'));
+    } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected.'));
     return notes;
   }
 
@@ -280,7 +281,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       ? !mine(owner)
         ? `This is ${nameOf(owner)}'s piece.`
         : `${app.session ? 'You have' : `Player ${owner + 1} has`} no adjustments left this round.`
-      : `Drag it to where it should go, or tap a cell. The white dot on the piece lands on that cell.${inFight ? ' Moving or turning it costs 1 adjustment.' : ''}`;
+      : `Drag it, or tap a cell.${inFight ? ' Costs 1 adjustment.' : ''}`;
 
     return h(
       'section',

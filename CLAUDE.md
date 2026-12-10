@@ -54,7 +54,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
   the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `fightscreen.ts`).
   An enemy's piece is described with its real amounts, scaled to the enemy's strength by
-  `effectsAt` in `fight.ts`; a piece with Charge adds an "At Charge N, up X%" line.
+  `effectsAt` in `fight.ts`; a piece with Charge adds a "Charge N (+X%): …" line.
 - **The main menu is four options and nothing else:** Single player, Multiplayer, Settings, Exit.
   Run settings are chosen in the lobby each of the first two opens. The owner had the "How it
   works" text removed as a wall of text: do not add long explanations to the menu.
@@ -71,13 +71,18 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   spark or that none ends it, where a piece comes from (which enemy's it is, which class's
   pool it is in), how many cells it has, and the "Here: …" line of what it comes to with no Charge.
   Say what a piece does and, with Charge, what that comes to. Write an added amount as "+N", not "N more",
-  "this round", not "for the rest of the round", "the opponent", not "the other side", and "takes N damage",
-  not "takes N".
-- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Fixed) is shown
+  several hits and doubling as "×N" ("Deal 1 damage ×4", ", ×2 while the opponent is at half health or less"),
+  "per", not "for each" ("+2 per round"), "this round", not "for the rest of the round", "the opponent",
+  not "the other side", "you" and "your", not "your side", and "takes N damage", not "takes N". The
+  Charge line reads "Charge 2 (+40%): 9 damage." in the same words as the description above it
+  (`resultText` in `text.ts`). The round's log uses the same style but stays in the third person
+  ("its side") and says "ignoring block", since it has no chips.
+- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed) is shown
   by name only, as a dark chip beside the connector chips; what it means shows when the chip is
   hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
   `parts.ts` draws them, and the style sheet shows `data-about`. Add a new keyword there, not as a
-  line in a piece's facts.
+  line in a piece's facts. `keywordsOf` gives the ones a piece has by what it is (Piercing for damage
+  with `pierce`, so the description does not say "ignores block").
 - **One coin icon.** It has its own colours in `icons.ts`, so it looks the same in the counter and on
   a price button. Do not recolour it with CSS.
 - **A piece that fires fills from left to right like a progress bar** until the next piece fires

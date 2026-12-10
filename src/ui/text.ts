@@ -14,32 +14,46 @@ export interface Keyword {
 
 export const KEYWORDS = {
   anchored: { name: 'Anchored', about: 'Cannot be jammed or staggered.' },
+  piercing: { name: 'Piercing', about: 'Its damage ignores block.' },
   fixed: { name: 'Fixed', about: 'It has been through a fight on the board, and stays where it is.' },
 } satisfies Record<string, Keyword>;
 
 /** The keywords a piece has by what it is. One it has by where it stands, like Fixed, is added by the screen. */
-export const keywordsOf = (def: PieceDef): Keyword[] => (def.anchor ? [KEYWORDS.anchored] : []);
+export function keywordsOf(def: PieceDef): Keyword[] {
+  const out: Keyword[] = [];
+  if (def.anchor) out.push(KEYWORDS.anchored);
+  if (def.effects.some((e) => e.kind === 'damage' && e.pierce)) out.push(KEYWORDS.piercing);
+  return out;
+}
+
+// Doubling, said the same way in a piece's description and in its Charge line (the owner approved "×2 while ... at half health or less").
+const FINISH = ', ×2 while the opponent is at half health or less';
+const WOUNDED = ', ×2 while you are at half health or less';
+
+/** "the next hit", "the next 2 hits": what a ward stops. */
+const hitsWord = (n: number): string => (n === 1 ? 'the next hit' : `the next ${n} hits`);
 
 export function effectText(e: Effect): string {
   // What a piece gains from a long fight or a crowded board, said after its amount as "+N" (the owner's wording).
   const more = (x: { grow?: number; near?: number }) =>
-    `${x.grow ? `, +${x.grow} for each round the fight has lasted` : ''}${x.near ? `, +${x.near} for each piece touching it` : ''}`;
+    `${x.grow ? `, +${x.grow} per round` : ''}${x.near ? `, +${x.near} per piece touching it` : ''}`;
   switch (e.kind) {
     case 'damage': {
-      const times = (e.hits ?? 1) > 1 ? ` ${e.hits} times` : '';
-      const kind = e.pierce ? ' that ignores block' : '';
+      // Damage that ignores block is not said here: the piece has the Piercing chip.
+      const times = (e.hits ?? 1) > 1 ? ` ×${e.hits}` : '';
       const heal = e.leech ? '. Heal by what gets through' : '';
-      const doubled = `${e.finish ? ', doubled while the opponent is at or below half health' : ''}${e.wounded ? ', doubled while your side is at or below half health' : ''}`;
-      return `Deal ${e.amount} damage${kind}${times}${more(e)}${doubled}${heal}`;
+      const doubled = `${e.finish ? FINISH : ''}${e.wounded ? WOUNDED : ''}`;
+      return `Deal ${e.amount} damage${times}${more(e)}${doubled}${heal}`;
     }
     case 'block':
-      return `Gain ${e.amount} block${more(e)}${e.wounded ? ', doubled while your side is at or below half health' : ''}`;
+      return `Gain ${e.amount} block${more(e)}${e.wounded ? WOUNDED : ''}`;
     case 'ward':
-      return e.amount === 1 ? 'The next hit on your side this round does nothing' : `The next ${e.amount} hits on your side this round do nothing`;
+      return `Ignore ${hitsWord(e.amount)} this round`;
     case 'expose':
       return `This round, the opponent takes +${e.amount}% damage`;
     case 'burn':
-      return `This round, the opponent takes ${e.amount} damage each time one of its pieces fires`;
+      // The owner chose "whenever one of its pieces fires".
+      return `This round, the opponent takes ${e.amount} damage whenever one of its pieces fires`;
     case 'steal':
       // The owner's wording. It takes no more than the other side has; the round's log says what it got.
       return `Steal ${e.amount} block`;
@@ -50,23 +64,24 @@ export function effectText(e: Effect): string {
     case 'weaken':
       return `This round, the opponent deals -${e.amount}% damage`;
     case 'charge':
-      return `Add ${e.amount} extra Charge for the pieces after it`;
+      return `+${e.amount} Charge for the pieces after it`;
     case 'thorns':
-      return `This round, the opponent takes ${e.amount} damage for every hit it lands`;
+      // The owner chose "each time it hits you".
+      return `This round, the opponent takes ${e.amount} damage each time it hits you`;
     case 'strip':
-      return `The opponent loses up to ${e.amount} block`;
+      return `The opponent loses ${e.amount} block`;
     case 'stagger':
       return "The opponent's next piece does not fire";
     case 'clear':
-      return 'Undoes what the opponent has done to your board this round: your pieces fire and keep their Charge';
+      return "Clear the opponent's effects from your board this round";
     case 'backlash':
-      return `Your own side takes ${e.amount} damage`;
+      return `You take ${e.amount} damage`;
     case 'bash':
-      return e.amount === 100 ? 'Deal damage equal to the block you have at that moment' : `Deal damage equal to ${e.amount}% of the block you have at that moment`;
+      return e.amount === 100 ? 'Deal damage equal to your block' : `Deal damage equal to ${e.amount}% of your block`;
     case 'jam':
-      return `Pieces on the opponent's board in the same ${e.line} as this one do not fire this round`;
+      return `This round, the opponent's pieces in the same ${e.line} do not fire`;
     case 'cut':
-      return `Pieces on the opponent's board in the same ${e.line} as this one lose their Charge this round`;
+      return `This round, the opponent's pieces in the same ${e.line} lose their Charge`;
   }
 }
 
@@ -77,52 +92,56 @@ export function list(items: (string | number)[]): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-/** What one effect came to, in a few words. Lines on a board are counted from 1, as the board numbers them. */
+/**
+ * What one effect comes to, in a few words. With `fired` false it is the Charge line on a piece's facts, in the
+ * same voice as the description above it ("you", "the opponent"). With `fired` true it is the round's log, which
+ * is third person ("its side") and has no chips, so it says when damage ignores block. Lines on a board are
+ * counted from 1, as the board numbers them.
+ */
 export function resultText(r: EffectResult, fired = false): string {
   // Once a piece has fired, say whether it was doubled. Before that, say when it would be.
   const doubling = (x: EffectResult) =>
-    fired
-      ? x.doubled
-        ? ', doubled'
-        : ''
-      : `${x.finish ? ', doubled while the opponent is at or below half health' : ''}${x.wounded ? ', doubled while its side is at or below half health' : ''}`;
-  const lines = (word: string) => `${word}${(r.at ?? []).length > 1 ? 's' : ''} ${list((r.at ?? []).map((n) => n + 1))}`;
+    fired ? (x.doubled ? ', ×2' : '') : `${x.finish ? FINISH : ''}${x.wounded ? WOUNDED : ''}`;
+  const at = (r.at ?? []).map((n) => n + 1);
+  const lines = `${r.line === 'rows' ? 'row' : 'column'}${at.length > 1 ? 's' : ''} ${list(at)}`;
   switch (r.kind) {
     case 'damage':
-      return `hits ${r.hits > 1 ? `${r.hits} times ` : ''}for ${r.value}${r.pierce ? ', ignoring block' : ''}${r.leech ? ', and heals by what gets through' : ''}${doubling(r)}`;
+      return `${r.value} damage${r.hits > 1 ? ` ×${r.hits}` : ''}${fired && r.pierce ? ', ignoring block' : ''}${r.leech ? ', and heals by what gets through' : ''}${doubling(r)}`;
     case 'block':
       return `+${r.value} block${doubling(r)}`;
     case 'ward':
-      return r.value === 1 ? 'wards off the next hit' : `wards off the next ${r.value} hits`;
+      return fired ? (r.value === 1 ? 'wards off the next hit' : `wards off the next ${r.value} hits`) : `ignore ${hitsWord(r.value)}`;
     case 'expose':
       return `the opponent takes +${r.value}% damage`;
     case 'burn':
-      return `the opponent takes ${r.value} damage each time one of its pieces fires`;
+      return `the opponent takes ${r.value} damage whenever one of its pieces fires`;
     case 'steal':
       return fired && r.value === 0 ? 'finds no block to steal' : `steals ${r.value} block`;
     case 'echo':
-      return 'the next piece on its side fires twice';
+      return fired ? 'the next piece on its side fires twice' : 'your next piece fires twice';
     case 'heal':
       return `heals ${r.value}`;
     case 'weaken':
       return `the opponent deals -${r.value}% damage`;
     case 'strip':
-      return `takes ${r.value} block off the opponent`;
+      return fired ? `takes ${r.value} block off the opponent` : `the opponent loses ${r.value} block`;
     case 'stagger':
       return "staggers the opponent's next piece";
     case 'clear':
-      return 'undoes what the opponent has done to its board';
+      return fired ? "clears the opponent's effects from its board" : "clears the opponent's effects from your board";
     case 'backlash':
-      return `deals ${r.value} damage to its own side`;
+      return fired ? `its own side takes ${r.value} damage` : `you take ${r.value} damage`;
     case 'bash':
-      return fired ? `bashes with its block for ${r.value}` : `bashes with ${r.value}% of its block`;
+      // Before it fires the value is a percent of its block; once it has, it is the damage that came to.
+      return fired ? `${r.value} damage from its block` : r.value === 100 ? 'damage equal to your block' : `damage equal to ${r.value}% of your block`;
     case 'charge':
-      return `+${r.value} extra Charge`;
+      return `+${r.value} Charge`;
     case 'thorns':
-      return `raises thorns of ${r.value}`;
+      // The log keeps the word "thorns", which its "takes N damage from thorns" lines use.
+      return fired ? `raises thorns of ${r.value}` : `the opponent takes ${r.value} damage each time it hits you`;
     case 'jam':
-      return `stops ${lines(r.line === 'rows' ? 'row' : 'column')} of the opponent's board firing`;
+      return `the opponent's pieces in ${lines} do not fire`;
     case 'cut':
-      return `takes the Charge from ${lines(r.line === 'rows' ? 'row' : 'column')} of the opponent's board`;
+      return `the opponent's pieces in ${lines} lose their Charge`;
   }
 }
