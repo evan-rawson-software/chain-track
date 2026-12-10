@@ -3,7 +3,7 @@
     "id": "stoker",
     "name": "Stoker",
     "blurb": "Big hits and burn.",
-    "starters": ["spark", "twinflame", "breakwater", "inferno", "cinderfall"],
+    "starters": ["brand", "twinflame", "breakwater", "inferno", "hammerfall"],
     "pool": ["bellows", "sparkler", "fork", "twinflame", "inferno", "zigzag", "hammerfall", "meteor", "forge", "kindling", "smoulder", "embertrail", "wildfire", "meltdown", "maul", "pyre", "flareup", "furnace"]
   },
   {

@@ -141,9 +141,9 @@ offered), `run.json` (the map, enemy scaling, rewards, shop prices, the two mode
 
 | Party | Pieces can move | Pieces stay put |
 |---|---|---|
-| 1 player | Stoker 45%, Keeper 54%, Skirmisher 26%, Weaver 49% of 200 runs each | not measured |
-| 2 players (Stoker, Keeper) | 63% of 100 | 55% of 60 |
-| 4 players (one of each class) | 70% of 40 | not measured |
+| 1 player | Stoker 44%, Keeper 54%, Skirmisher 26%, Weaver 49% of 200 runs each | not measured |
+| 2 players (Stoker, Keeper) | 64% of 100 | 55% of 60 |
+| 4 players (one of each class) | 60% of 40 | not measured |
 
 Nothing has been retuned since pieces and shops stopped healing or since the firing order
 changed, so these are where the numbers happen to stand, not a target. Earlier measurements are in

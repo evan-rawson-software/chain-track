@@ -212,9 +212,11 @@ generic pieces everyone is offered; which classes, which pieces and the rest are
 docs/DESIGN.md). A piece in a class's `pool` is that class's; a piece in no pool is generic
 (`classOfPiece`, `genericPieces`). No player is ever given another class's piece: use `mayTake`
 and `piecesFor` in `run.ts` when adding a way to gain pieces. `runProblems()` checks that no piece
-is in two pools, that each starting set has exactly one piece with two tabs and one with none (the
-owner's rule), and that a player alone can link all of it on the smallest board, so changing a
-starting set can fail the content test.
+is in two pools, that each starting set has exactly one piece with two tabs and one with none, an attack and a
+block piece (by `mainEffect`), mostly the class's own pieces, and that a player alone can link all
+of it on the smallest board. The first two and the last are the owner's rules; "mostly its own" is
+a proposal for holding the owner's rule that a set is themed. So changing a starting set can fail
+the content test.
 
 Two modes, chosen when a run starts (`Run.mode`): `free`, and `fixed`, where a piece that has been
 through a fight on the board cannot be moved (`Run.locked`, `Fight.locked`). The owner asked for

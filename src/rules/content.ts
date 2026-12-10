@@ -251,7 +251,15 @@ export function runProblems(c: Content): string[] {
     const tabs = kit.filter((id) => c.defs[id]).map((id) => c.defs[id].ports.filter((port) => port.kind === 'tab').length);
     if (tabs.filter((n) => n === 2).length !== 1) out.push(`${cls.id}: its starting pieces must include exactly one with two tabs.`);
     if (tabs.filter((n) => n === 0).length !== 1) out.push(`${cls.id}: its starting pieces must include exactly one with no tabs.`);
-    // A player alone has the smallest board, and must be able to link up everything they start with.
+    // The owner's rule: a starting set has at least one attack and one block piece. A piece is counted by the
+    // effect that makes up most of it, which is also its colour on the board; a hit with your block is an attack.
+    const mains = kit.filter((id) => c.defs[id]).map((id) => mainEffect(c.defs[id]));
+    if (!mains.some((kind) => kind === 'damage' || kind === 'bash')) out.push(`${cls.id}: its starting pieces must include an attack.`);
+    if (!mains.includes('block')) out.push(`${cls.id}: its starting pieces must include a block piece.`);
+    // The owner's rule: a starting set is themed. A proposal for holding it: most of the set is the class's own pieces.
+    if (kit.filter((id) => owned.get(id) === cls.id).length * 2 <= kit.length) out.push(`${cls.id}: most of its starting pieces must be its own.`);
+    // The owner's rule: the whole set can be played. A player alone has the smallest board, and must be able
+    // to link up everything they start with.
     if (kit.every((id) => c.defs[id])) {
       const board = makeBoard(c.rules, [kit.map((def, i) => ({ uid: `k${i}`, def, owner: 0 }))]);
       if (!canLinkAll(board, c.defs, board.benches[0])) out.push(`${cls.id}: its starting pieces cannot all be linked on a board for one player.`);

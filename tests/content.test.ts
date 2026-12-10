@@ -65,6 +65,23 @@ describe('the classes', () => {
     expect(withFirst({ starters: first.starters.filter((id) => tabs(id) !== 0) }).join(' ')).toContain('exactly one with no tabs');
   });
 
+  it('start with at least one attack and one block piece', () => {
+    const kind = (id: string) => mainEffect(defs[id]);
+    const attacks = (id: string) => kind(id) === 'damage' || kind(id) === 'bash';
+    for (const cls of content.classes) {
+      expect(cls.starters.some(attacks), cls.id).toBe(true);
+      expect(cls.starters.some((id) => kind(id) === 'block'), cls.id).toBe(true);
+    }
+    expect(withFirst({ starters: first.starters.filter((id) => !attacks(id)) }).join(' ')).toContain('must include an attack');
+    expect(withFirst({ starters: first.starters.filter((id) => kind(id) !== 'block') }).join(' ')).toContain('must include a block piece');
+  });
+
+  it('start with a set that is mostly their own pieces', () => {
+    for (const cls of content.classes) expect(cls.starters.filter((id) => cls.pool.includes(id)).length, cls.id).toBeGreaterThan(cls.starters.length / 2);
+    const generic = pieceList.filter((p) => content.classes.every((c) => !c.pool.includes(p.id))).map((p) => p.id);
+    expect(withFirst({ starters: generic.slice(0, 5) }).join(' ')).toContain('most of its starting pieces must be its own');
+  });
+
   it('can link up everything they start with, alone on the smallest board', () => {
     // Delta's second tab points up, and Ram standing on it would poke its own tab past the edge of the board.
     const keeper = content.classes.find((c) => c.id === 'keeper')!;
