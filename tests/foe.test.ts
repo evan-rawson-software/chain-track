@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { baseOf, changeFoe, defOf, findProblem, foePool, makeBoard, makeFoe, onBoard, pathOf, playRound, portCounts, startFight } from '../src/rules';
-import type { Board } from '../src/rules';
+import { baseOf, changeFoe, defOf, findProblem, flagged, foePool, isSimple, makeBoard, makeFoe, onBoard, pathOf, playRound, portCounts, simplePool, startFight } from '../src/rules';
+import type { Board, Effect, SimpleRule } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules } from './helpers';
 
 const enemy = testEnemy(1000, 3);
@@ -210,5 +210,87 @@ describe('a fight against an enemy board', () => {
     const done = playRound(f, defs, adding).fight;
     expect(done.result).toBe('won');
     expect(done.foe).toEqual(f.foe);
+  });
+});
+
+describe("the enemy's board early in a run", () => {
+  const simple: SimpleRule = { kinds: ['damage', 'block'], flagged: false };
+  // Its set has plain pieces and pieces with every kind of trick.
+  const tricky = { ...testEnemy(1000, 3), pool: [...enemy.pool, 'thorn', 'pierce', 'jamc', 'cutr', 'anchor', 'wnd', 'fin', 'near', 'grow', 'weak', 'stag'] };
+  const all = foePool(tricky);
+  const plain = (b: Board) => b.placed.every((p) => isSimple(defOf(b, defs, p.uid), simple) && !defOf(b, defs, p.uid).enemy);
+  const changing = { ...testRules, foe: { ...testRules.foe, changesPerRound: 1, movePercent: 35 } };
+
+  it('says a piece is simple when every effect is plain damage or block, with several hits or not', () => {
+    for (const id of ['ee', 'blk', 'bar', 'ell']) expect([id, isSimple(defs[id], simple)]).toEqual([id, true]);
+    // Every other kind of effect is not.
+    for (const id of ['heal', 'weak', 'thorn', 'amp', 'jamc', 'cutr', 'strip', 'stag', 'clr', 'wild', 'bash', 'ward', 'expo', 'burn', 'steal', 'echo', 'own']) {
+      expect([id, isSimple(defs[id], simple)]).toEqual([id, false]);
+    }
+    // Nor is damage or block with a flag that changes how it works, or an anchored piece.
+    for (const id of ['pierce', 'leech', 'grow', 'near', 'wnd', 'wblk', 'fin', 'anchor']) expect([id, isSimple(defs[id], simple)]).toEqual([id, false]);
+  });
+
+  it('goes by the data: the kinds allowed, and whether flagged effects count', () => {
+    expect(isSimple(defs.blk, { kinds: ['damage'], flagged: false })).toBe(false);
+    expect(isSimple(defs.thorn, { kinds: ['damage', 'thorns'], flagged: false })).toBe(true);
+    for (const id of ['pierce', 'grow', 'wnd', 'fin', 'anchor']) expect([id, isSimple(defs[id], { ...simple, flagged: true })]).toEqual([id, true]);
+    // Several hits and a flag set to nothing are not flags.
+    expect(flagged({ kind: 'damage', amount: 2, hits: 3 })).toBe(false);
+    expect(flagged({ kind: 'damage', amount: 2, pierce: false } as Effect)).toBe(false);
+  });
+
+  it('is built from the simple pieces of its set and none of its own', () => {
+    expect(simplePool(all, defs, simple).sort()).toEqual(['bar', 'bend', 'blk', 'ee', 'end', 'fork']);
+    expect(simplePool(all, defs)).toEqual(all);
+    for (const players of [1, 2, 4]) {
+      for (const seed of seeds) {
+        const foe = makeFoe(tricky, defs, testRules, players, seed, [], undefined, 0, simple);
+        expect(foe.placed.length).toBe(tricky.pieces + testRules.foe.piecesPerExtraPlayer * (players - 1));
+        expect(plain(foe)).toBe(true);
+        expect(own(foe)).toBe(0);
+        expect(findProblem(foe, defs)).toBeNull();
+        expect(reached(foe)).toBe(foe.placed.length);
+      }
+    }
+  });
+
+  it('adds, moves and rebuilds only with simple pieces, and never puts one of its own back', () => {
+    for (const players of [1, 3]) {
+      for (const seed of seeds.slice(0, 10)) {
+        let foe = makeFoe(tricky, defs, changing, players, seed, [], undefined, 0, simple);
+        for (let round = 1; round <= 12; round++) {
+          const next = changeFoe(foe, defs, all, changing, players, seed, round, undefined, simple);
+          expect(next.changed.length).toBeGreaterThan(0);
+          expect(plain(next.board)).toBe(true);
+          expect(findProblem(next.board, defs)).toBeNull();
+          foe = next.board;
+        }
+      }
+    }
+  });
+
+  it('leaves off a piece made for the fight that is not simple, and may use one that is', () => {
+    const jams = { ...defs.bar, id: 'madejam', rare: true, effects: [{ kind: 'jam', line: 'columns' }] as Effect[] };
+    const hits = { ...defs.bar, id: 'madehit', rare: true };
+    const more = { ...defs, madejam: jams, madehit: hits };
+    const on = (foe: Board, id: string) => foe.placed.some((p) => foe.pieces[p.uid].def === id);
+    for (const seed of seeds) expect(on(makeFoe(tricky, more, testRules, 2, seed, ['madejam'], undefined, 0, simple), 'madejam')).toBe(false);
+    expect(seeds.filter((seed) => on(makeFoe(tricky, more, testRules, 2, seed, ['madehit'], undefined, 0, simple), 'madehit')).length).toBeGreaterThan(seeds.length / 2);
+    // Without the rule the jamming piece goes down as before.
+    expect(seeds.filter((seed) => on(makeFoe(tricky, more, testRules, 2, seed, ['madejam']), 'madejam')).length).toBeGreaterThan(seeds.length / 2);
+  });
+
+  it('keeps the rule for the whole fight: the fight remembers it and changes the board by it', () => {
+    const f = startFight(board(1, ['blk@0,1', 'blk#2@1,1', 'blk#3@2,1']), tricky, changing, defs, { seed: 11, foePercent: 10, simple });
+    expect(f.foeSimple).toEqual(simple);
+    expect(plain(f.foe)).toBe(true);
+    let fight = f;
+    for (let round = 1; round <= 4 && fight.result === 'ongoing'; round++) {
+      fight = playRound(fight, defs, changing).fight;
+      expect(plain(fight.foe)).toBe(true);
+    }
+    // Without it, one of its own is on the board as before.
+    expect(own(startFight(board(1, []), tricky, changing, defs, { seed: 11 }).foe)).toBe(1);
   });
 });

@@ -180,6 +180,16 @@
     }
   },
   "restEvent": "campfire",
+  "earlyFights": {
+    "fights": 3,
+    "simple": {
+      "kinds": [
+        "damage",
+        "block"
+      ],
+      "flagged": false
+    }
+  },
   "modes": {
     "free": {
       "healthPercent": 100,

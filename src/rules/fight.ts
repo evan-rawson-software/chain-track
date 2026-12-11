@@ -20,6 +20,7 @@ import type {
   Rot,
   Rules,
   SideName,
+  SimpleRule,
 } from './types';
 
 /** A board nobody has jammed or cut. */
@@ -245,6 +246,8 @@ export interface FightOptions {
   extraPool?: string[];
   /** How likely the enemy is to reach for a piece of each size. A run sets this by how far through it the party is. */
   sizes?: Record<string, number>;
+  /** Set early in a run: the enemy builds and changes its board only with pieces simple by this rule, and none of its own. */
+  simple?: SimpleRule;
 }
 
 export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: Defs, options: FightOptions = {}): Fight {
@@ -256,7 +259,7 @@ export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: De
   const fight: Fight = {
     board,
     // Made here, the enemy's board is the size of the party's, rows gained in the run and all.
-    foe: options.foe ?? makeFoe(enemy, defs, rules, players, seed, options.extraPool, options.sizes, rowsGainedBy(board, rules, players)),
+    foe: options.foe ?? makeFoe(enemy, defs, rules, players, seed, options.extraPool, options.sizes, rowsGainedBy(board, rules, players), options.simple),
     foeChanged: [],
     foePercent: options.foePercent ?? 100,
     foePool: pool,
@@ -269,6 +272,7 @@ export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: De
     result: 'ongoing',
   };
   if (options.sizes) fight.foeSizes = options.sizes;
+  if (options.simple) fight.foeSimple = options.simple;
   if (options.fixed) fight.locked = board.placed.map((p) => p.uid);
   return fight;
 }
@@ -471,7 +475,7 @@ export function playRound(fight: Fight, defs: Defs, rules: Rules): { fight: Figh
   const players = fight.board.benches.length;
   const changed =
     result === 'ongoing'
-      ? changeFoe(fight.foe, defs, fight.foePool, rules, players, fight.seed, fight.round, fight.foeSizes)
+      ? changeFoe(fight.foe, defs, fight.foePool, rules, players, fight.seed, fight.round, fight.foeSizes, fight.foeSimple)
       : { board: fight.foe, changed: [] };
   const next: Fight = {
     ...fight,

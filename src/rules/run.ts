@@ -20,7 +20,7 @@ import type { MapNode, MapRules, NodeKind, RunMap } from './map';
 import { makeRng } from './rng';
 import type { Rng } from './rng';
 import { heals, mainEffect } from './strength';
-import type { Board, Defs, EnemyDef, Fight, FightEvent, Leaning, OpResult, PieceDef, Rules, Tier } from './types';
+import type { Board, Defs, EnemyDef, Fight, FightEvent, Leaning, OpResult, PieceDef, Rules, SimpleRule, Tier } from './types';
 
 export type { MapNode, NodeKind, RunMap };
 
@@ -161,6 +161,12 @@ export interface RunRules {
   };
   /** The event used for a rest. */
   restEvent: string;
+  /**
+   * A run's first few fights: until the party has won `fights` of them, the
+   * enemy's board holds only pieces that are `simple` (no jams and the like),
+   * and none of the enemy's own.
+   */
+  earlyFights: { fights: number; simple: SimpleRule };
 }
 
 /** Everything the run rules read from content. Tests pass a small fixed set. */
@@ -241,10 +247,12 @@ export interface Run {
   phase: Phase;
   /**
    * The fight the party is at: the enemy, its opening board (shown before the
-   * fight starts), the seed that decides how that board changes, and a rare
-   * piece the enemy has for this fight, if any.
+   * fight starts), the seed that decides how that board changes, a rare piece
+   * the enemy has for this fight, if any, and whether it is one of the run's
+   * first few fights (`earlyFights`), decided when the encounter starts. A run
+   * saved before that was kept has no `early`, which counts as false.
    */
-  encounter: { enemyId: string; tier: Tier; foe: Board; seed: number; rare: string | null } | null;
+  encounter: { enemyId: string; tier: Tier; foe: Board; seed: number; rare: string | null; early?: boolean } | null;
   lastEnemy: string | null;
   fight: Fight | null;
   /** Pieces to choose from, per player. Null for a player who has chosen or passed. */
@@ -629,10 +637,18 @@ function startEncounter(d: Run, content: Content, tier: Tier): void {
   const enemy = from[rng.int(from.length)];
   const seed = rng.int(0x7fffffff);
   const rare = rng.int(100) < content.run.tiers[tier].rarePercent ? makeRare(d, content) : null;
-  const foe = makeFoe(enemy, runDefs(d, content), content.rules, d.players, seed, rare ? [rare] : [], sizeWeights(content, d), d.rowsGained);
-  d.encounter = { enemyId: enemy.id, tier, foe, seed, rare };
+  // In the run's first few fights the enemy uses only simple pieces (the owner's rule), for the whole fight.
+  const early = isEarly(d, content);
+  const simple = early ? content.run.earlyFights.simple : undefined;
+  const foe = makeFoe(enemy, runDefs(d, content), content.rules, d.players, seed, rare ? [rare] : [], sizeWeights(content, d), d.rowsGained, simple);
+  d.encounter = { enemyId: enemy.id, tier, foe, seed, rare, early };
   d.fight = null;
   d.phase = 'arrange';
+}
+
+/** Is the party still in the run's first few fights, when an enemy uses only simple pieces? */
+export function isEarly(run: Pick<Run, 'fightsWon'>, content: Content): boolean {
+  return run.fightsWon < content.run.earlyFights.fights;
 }
 
 /** A tier's percent where the party is: by the stops it has come along this floor and the floors it has climbed. */
@@ -686,6 +702,7 @@ export function beginFight(run: Run, content: Content): OpResult<Run> {
     foePercent: encounterStrength(run, content),
     extraPool: run.encounter!.rare ? [run.encounter!.rare] : [],
     sizes: sizeWeights(content, run),
+    simple: run.encounter!.early ? content.run.earlyFights.simple : undefined,
   });
   return { ok: true, value: { ...run, fight, phase: 'fight' } };
 }
@@ -1081,9 +1098,29 @@ export function freePiece(run: Run, content: Content, uid: string): OpResult<Run
 }
 
 /** Leave a shop, or move on from an event once a choice has been made. */
+/**
+ * The players who must still buy a piece before the party leaves the starting shop: those who own
+ * none. A player who cannot afford any piece left on their own shelf is let off, since the party's
+ * coins are shared and another player may have spent them. Empty everywhere but the starting shop.
+ */
+export function stillToBuy(run: Run, content: Content): number[] {
+  if (run.phase !== 'shop' || !run.shop?.start) return [];
+  const owns = (player: number) => Object.values(run.board.pieces).some((p) => p.owner === player);
+  const canBuy = (player: number) =>
+    run.shop!.stock.some((item) => item !== null && item.player === player && item.price <= run.coins && mayTake(run, content, item.def, player));
+  return Array.from({ length: run.players }, (_, player) => player).filter((player) => !owns(player) && canBuy(player));
+}
+
 export function leave(run: Run, content: Content): OpResult<Run> {
   if (run.phase === 'event' && run.event?.chosen === null) return fail('Choose something first.');
   if (run.phase !== 'event' && run.phase !== 'shop') return fail('There is nothing to leave.');
+  const owing = stillToBuy(run, content);
+  if (owing.length > 0) {
+    if (run.players === 1) return fail('Buy a piece first.');
+    const names = owing.map((player) => `Player ${player + 1}`);
+    const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return fail(`${who} ${names.length === 1 ? 'has' : 'have'} not bought a piece.`);
+  }
   const d = draft(run);
   advance(d, content);
   return { ok: true, value: d };

@@ -21,6 +21,8 @@ const content: Content = {
     rewards: { offers: 2, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1 } }] },
     shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 }, reroll: { start: 5, step: 5 } },
     restEvent: 'rest',
+    // No early fights unless a test asks: an enemy's own piece is on its board from the first fight.
+    earlyFights: { fights: 0, simple: { kinds: ['damage', 'block'], flagged: false } },
   },
   classes: [{ id: 'a', name: 'A', blurb: '', pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', pool: ['heal'] }],
   pieces: Object.values(testDefs).filter((p) => !p.enemy),
@@ -44,9 +46,9 @@ const go = (run: Run, ...actions: Action[]): Run =>
  * whose first enemy does not stand its jamming piece in the first column, where "ee" goes.
  */
 const begun = (): Run => {
-  const run = go(createRun(content, 2, 3, 'free'), { kind: 'leave' });
+  const start = createRun(content, 2, 3, 'free');
   const hands = [['ee', 'blk'], ['tt', 'et']].map((defs, owner) => defs.map((def, i) => ({ uid: `p${owner + 1}-${owner * 2 + i + 1}`, def, owner })));
-  return { ...run, board: makeBoard(content.rules, hands), pieceCount: 4 };
+  return go({ ...start, board: makeBoard(content.rules, hands), pieceCount: 4 }, { kind: 'leave' });
 };
 
 describe('actions', () => {
@@ -81,7 +83,8 @@ describe('actions', () => {
     run = go(run, { kind: 'buy', index: mine, player: 1 }, { kind: 'reroll', player: 0 });
     expect(run.coins).toBe(40 - price - 5);
     expect(run.board.benches.map((bench) => bench.length)).toEqual([0, 1]);
-    expect(go(run, { kind: 'leave' }).phase).toBe('map');
+    const first = run.shop!.stock.findIndex((item) => item !== null && item.player === 0);
+    expect(go(run, { kind: 'buy', index: first, player: 0 }, { kind: 'leave' }).phase).toBe('map');
   });
 
   it('survive being written out and read back, so they can be sent to another player', () => {

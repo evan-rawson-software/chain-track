@@ -444,7 +444,7 @@ export function startApp(root: HTMLElement): void {
                 // At the end of a run the summary and its buttons come first on a phone, above the board.
                 run.phase === 'won' || run.phase === 'lost',
               )
-            : columns(fight.playScreen(), ['result', 'enemy', 'party-card', 'ticker'], true);
+            : columns(fight.playScreen(), ['result', 'enemy', 'ticker'], true);
     // The result of a fight, over the fight screen, once its last round has been shown.
     const dialog = state.screen === 'fight' ? fight.resultDialog() : null;
     root.replaceChildren(...screen, ...(dialog ? [dialog] : []));

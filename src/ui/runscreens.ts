@@ -1,7 +1,7 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import { baseOf, choiceCost, classOf, classOfPiece, encounterEnemy, floorCount, freeCost, healCost, linksOf, mayTake, NO_MARKS, onLastFloor, reachable, rerollCost, resolveChain, sellPrice, shopHeals } from '../rules';
+import { baseOf, choiceCost, classOf, classOfPiece, encounterEnemy, floorCount, freeCost, healCost, linksOf, mayTake, NO_MARKS, onLastFloor, reachable, rerollCost, resolveChain, sellPrice, shopHeals, stillToBuy } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, CELL, INK, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
@@ -375,21 +375,26 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
           )
         : null,
       left === 0 ? h('p', { class: 'fine' }, 'Sold out.') : null,
-      shop.stock.map((item, i) =>
-        item === null || !onShelf(item)
-          ? null
-          : pieceCard(
-              defs[item.def],
-              buyer,
-              h(
-                'button',
-                { type: 'button', class: 'primary price', disabled: item.price > run.coins || !mayTake(run, content, item.def, buyer), onclick: () => ctx.act({ kind: 'buy', index: i, player: buyer }) },
-                icon('coin'),
-                String(item.price),
+      // The cards on offer, all as tall as the tallest.
+      h(
+        'div',
+        { class: 'shelf' },
+        shop.stock.map((item, i) =>
+          item === null || !onShelf(item)
+            ? null
+            : pieceCard(
+                defs[item.def],
+                buyer,
+                h(
+                  'button',
+                  { type: 'button', class: 'primary price', disabled: item.price > run.coins || !mayTake(run, content, item.def, buyer), onclick: () => ctx.act({ kind: 'buy', index: i, player: buyer }) },
+                  icon('coin'),
+                  String(item.price),
+                ),
+                // Another class's piece: say who it is for.
+                mayTake(run, content, item.def, buyer) ? null : h('span', { class: 'fine for-class' }, `For a ${classOfPiece(content, item.def)!.name}`),
               ),
-              // Another class's piece: say who it is for.
-              mayTake(run, content, item.def, buyer) ? null : h('span', { class: 'fine for-class' }, `For a ${classOfPiece(content, item.def)!.name}`),
-            ),
+        ),
       ),
       left > 0
         ? h(
@@ -432,7 +437,12 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
       h(
         'div',
         { class: 'actions' },
-        h('button', { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, onclick: () => ctx.act({ kind: 'leave' }) }, shop.start ? 'Set out' : 'Leave the shop'),
+        // The rules hold the party in the starting shop until each player has bought a piece.
+        h(
+          'button',
+          { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, disabled: stillToBuy(run, content).length > 0, onclick: () => ctx.act({ kind: 'leave' }) },
+          shop.start ? 'Set out' : 'Leave the shop',
+        ),
       ),
     ),
   ];

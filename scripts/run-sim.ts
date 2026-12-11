@@ -24,6 +24,7 @@ import {
   floorCount,
   healCost,
   leave,
+  mayTake,
   makeRng,
   occupancy,
   onBoard,
@@ -130,6 +131,17 @@ function startShop(start: Run): { run: Run; note: StartNote } {
         continue;
       }
       break;
+    }
+    // The party may not set out while a player who could buy a piece owns none: buy the cheapest one that player can afford.
+    if (bought === 0) {
+      const cheap = run.shop!.stock
+        .map((item, i) => ({ item, i }))
+        .filter(({ item }) => item && item.player === player && item.price <= run.coins && mayTake(run, content, item.def, player))
+        .sort((a, b) => a.item!.price - b.item!.price)[0];
+      if (cheap) {
+        run = must(buy(run, content, cheap.i, player));
+        bought += 1;
+      }
     }
     note.bought.push(bought);
     note.rerolls += rerolls;

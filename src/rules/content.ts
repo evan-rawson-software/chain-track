@@ -9,9 +9,9 @@ import rulesJson from '../../content/rules.json';
 import runJson from '../../content/run.json';
 import { defOf, findProblem, STEP } from './board';
 import { canStart, COPY_MARK, firstStartable } from './copies';
-import { changeFoe, foePool, makeFoe } from './foe';
+import { changeFoe, foePool, makeFoe, simplePool } from './foe';
 import { cornersOf } from './generate';
-import { effectStrength, heals, mainEffect, pieceStrength } from './strength';
+import { EFFECT_KINDS, effectStrength, heals, isSimple, mainEffect, pieceStrength } from './strength';
 import type { NodeKind } from './map';
 import { rowsGainedOn, SHELF_NEEDS } from './run';
 import type { ClassDef, Content, EventDef, RunRules } from './run';
@@ -180,6 +180,47 @@ export function floorProblems(c: Content): string[] {
   return out;
 }
 
+/**
+ * In a run's first few fights (`earlyFights`) an enemy builds only from the
+ * simple pieces of its set, none of its own. It must still be able to lay out a
+ * full board and keep changing it, for every party size, on the smallest
+ * board where it can be met, where pieces are tightest. That may be past floor
+ * 1, since how many fights it takes to climb depends on the map. It stops at
+ * the first problem.
+ */
+function earlyProblems(c: Content, e: EnemyDef, heights: number[]): string[] {
+  const early = c.run.earlyFights;
+  if (!early || early.fights <= 0 || !Array.isArray(early.simple?.kinds)) return [];
+  const pool = simplePool(foePool(e), c.defs, early.simple);
+  const first = `the run's first ${early.fights} fight${early.fights > 1 ? 's' : ''}`;
+  if (pool.length === 0) return [`${e.id}: its set has no simple pieces for ${first}.`];
+  for (const gained of [Math.min(...heights)]) {
+    for (let players = 1; players <= c.run.maxPlayers; players++) {
+      const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
+      const where = `${players} player${players > 1 ? 's' : ''}${gained > 0 ? ` and ${gained} row${gained > 1 ? 's' : ''} gained` : ''}`;
+      for (let seed = 1; seed <= 3; seed++) {
+        const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained, early.simple);
+        const plain = foe.placed.every((p) => isSimple(defOf(foe, c.defs, p.uid), early.simple) && !defOf(foe, c.defs, p.uid).enemy);
+        if (foe.placed.length < want || !plain || findProblem(foe, c.defs)) {
+          return [`${e.id}: has too few simple pieces to lay out its board in ${first}, for ${where} (seed ${seed * 7919}).`];
+        }
+        let board = foe;
+        for (let round = 1; round <= 6; round++) {
+          const next = changeFoe(board, c.defs, pool, c.rules, players, seed * 7919, round, undefined, early.simple);
+          if (next.changed.length === 0) {
+            return [`${e.id}: has too few simple pieces to keep changing its board in ${first}: it stopped in round ${round} for ${where} (seed ${seed * 7919}).`];
+          }
+          board = next.board;
+          if (!board.placed.every((p) => isSimple(defOf(board, c.defs, p.uid), early.simple) && !defOf(board, c.defs, p.uid).enemy)) {
+            return [`${e.id}: put a piece that is not simple on its board in round ${round} of an early fight, for ${where} (seed ${seed * 7919}).`];
+          }
+        }
+      }
+    }
+  }
+  return [];
+}
+
 /** Every problem with the content a run reads. Empty when it is sound. */
 export function runProblems(c: Content): string[] {
   const out: string[] = [];
@@ -261,6 +302,7 @@ export function runProblems(c: Content): string[] {
         }
       }
     }
+    out.push(...earlyProblems(c, e, heights));
   }
 
   out.push(...floorProblems(c));
@@ -283,6 +325,11 @@ export function runProblems(c: Content): string[] {
         else if (x.op === 'fight' && !TIERS.includes(x.tier)) out.push(`${e.id}: "${choice.label}" names an unknown tier.`);
       }
     }
+  }
+  const early = run.earlyFights;
+  if (!early || !Number.isInteger(early.fights) || early.fights < 0) out.push('The early fights need a number of fights, 0 or more.');
+  else if (!Array.isArray(early.simple?.kinds) || early.simple.kinds.length === 0 || early.simple.kinds.some((k) => !EFFECT_KINDS.includes(k)) || typeof early.simple.flagged !== 'boolean') {
+    out.push('The early fights need the kinds of effect a simple piece may have, all known kinds, and whether flagged effects count.');
   }
   if (!ids.has(run.restEvent)) out.push(`The rest event, ${run.restEvent}, is not in the events.`);
   if (c.events.length < 2) out.push('There must be at least one event besides the rest.');

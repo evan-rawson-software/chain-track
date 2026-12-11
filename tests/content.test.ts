@@ -20,6 +20,20 @@ describe('content', () => {
     expect(pieceProblems(defs.riptide)).toEqual([]);
   });
 
+  it('fails when an enemy has too few simple pieces for the first few fights, or the early fights are not set out', () => {
+    const brute = enemyList.find((e) => e.id === 'brute')!;
+    const plain = (id: string) => content.defs[id].effects.every((e) => (e.kind === 'damage' || e.kind === 'block') && Object.keys(e).every((k) => ['kind', 'amount', 'hits'].includes(k))) && !content.defs[id].anchor;
+    // Only one simple piece in its set: it cannot lay out a board of several pieces with it.
+    const thin = { ...brute, pool: [...brute.pool.filter((id) => !plain(id)), brute.pool.find(plain)!] };
+    const problems = (run: Partial<typeof content.run>, enemies = [thin]) => runProblems({ ...content, enemies, run: { ...content.run, ...run } }).join(' ');
+    expect(problems({})).toContain("brute: has too few simple pieces to keep changing its board in the run's first 3 fights");
+    expect(problems({ earlyFights: { ...content.run.earlyFights, fights: 0 } })).not.toContain('simple pieces');
+    const none = { ...brute, pool: brute.pool.filter((id) => !plain(id)) };
+    expect(problems({}, [none])).toContain("brute: its set has no simple pieces for the run's first 3 fights.");
+    expect(problems({ earlyFights: { fights: 3, simple: { kinds: ['damage', 'nonsense' as 'block'], flagged: false } } }, [brute])).toContain('all known kinds');
+    expect(problems({ earlyFights: { fights: -1, simple: content.run.earlyFights.simple } }, [brute])).toContain('a number of fights');
+  });
+
   it('keeps "~" out of written ids, since it marks a copy', () => {
     expect(pieceProblems({ ...defs.spark, id: 'spa~rk' }).join(' ')).toContain('marks a copy');
     expect([...pieceList, ...uniqueList].every((p) => baseOf(p.id) === p.id)).toBe(true);
@@ -101,13 +115,14 @@ describe('the classes', () => {
     expect(runProblems(content).join(' ')).not.toMatch(/start/);
   });
 
+  // Three full content checks, each of which lays out and changes every enemy's board many times, so it takes a while.
   it('can each find an attack, a block piece and a piece with two tabs among their own pieces and the generic ones', () => {
     const without = (drop: (p: PieceDef) => boolean) => runProblems({ ...content, pieces: content.pieces.filter((p) => !drop(p)) }).join(' ');
     const tabs = (p: PieceDef) => p.ports.filter((port) => port.kind === 'tab').length;
     expect(without((p) => mainEffect(p) === 'block')).toContain(`${first.id}: neither its own pieces nor the generic ones include a block piece.`);
     expect(without((p) => mainEffect(p) === 'damage' || mainEffect(p) === 'bash')).toContain(`${first.id}: neither its own pieces nor the generic ones include an attack.`);
     expect(without((p) => tabs(p) >= 2)).toContain(`${first.id}: neither its own pieces nor the generic ones include a piece with two tabs.`);
-  });
+  }, 20000);
 });
 
 describe('the enemies', () => {

@@ -120,17 +120,16 @@ export function makeFightScreen(app: App, drag: Dragging) {
     );
   }
 
-  /** The party's health and block. Nothing here says what the round will do: the owner wants players to work that out. */
-  function partyView(f: Fight): HTMLElement {
-    return h(
-      'section',
-      { class: 'party-card panel' },
-      h('div', { class: 'who' }, h('h2', {}, 'Party'), chip('party-block', 0, 'Party block')),
-      barView('party-health', f.party.health, f.party.maxHealth, 'party-bar'),
-    );
+  /**
+   * The party's name, block and health, at the top of its board as the enemy's are at the top of its own.
+   * Nothing here says what the round will do: the owner wants players to work that out.
+   */
+  function partyHead(f: Fight): HTMLElement[] {
+    return [h('div', { class: 'who' }, h('h2', {}, 'Party'), chip('party-block', 0, 'Party block')), barView('party-health', f.party.health, f.party.maxHealth, 'party-bar')];
   }
 
-  function boardView(b: Board, steps: ChainStep[]): HTMLElement {
+  /** The party's board. In a fight and before it, `head` is the party's health, drawn above the board. */
+  function boardView(b: Board, steps: ChainStep[], head: HTMLElement[] = []): HTMLElement {
     const sel = state.selected;
     const locked = lockedNow();
     const draw = (marks: Marks) =>
@@ -179,7 +178,8 @@ export function makeFightScreen(app: App, drag: Dragging) {
           : `${reached} of ${onBoardCount} pieces connected.${twice}`;
     return h(
       'section',
-      { class: 'board-panel panel' },
+      { class: `board-panel panel${head.length > 0 ? ' party-board' : ''}` },
+      head,
       // In a fight the board speaks for itself: the owner had its heading and the line about what the spark reaches removed there.
       state.screen === 'fight' ? null : h('div', { class: 'panel-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Run ${state.run!.seed}`)),
       state.screen === 'fight' ? null : h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
@@ -448,9 +448,9 @@ export function makeFightScreen(app: App, drag: Dragging) {
       statusStrip(run, content, false),
       inFight && over && !resultOpen() ? resultView(f, false) : null,
       enemyView(f, foeSteps),
-      over ? null : partyView(f),
       h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The sparks run…' : ''),
-      boardView(b, steps),
+      // Once the fight is over the result says how it went, so the party's health is not shown again.
+      boardView(b, steps, over ? [] : partyHead(f)),
       benchesView(b),
       state.lastRound.length > 0 && !state.playing
         ? h('details', { class: 'last-round panel' }, h('summary', {}, 'What happened last round'), h('ol', {}, state.lastRound.map((l) => h('li', {}, l))))

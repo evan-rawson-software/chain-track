@@ -6,6 +6,7 @@ import {
   buy,
   buyHeal,
   shopHeals,
+  stillToBuy,
   chooseEvent,
   createRun,
   encounterEnemy,
@@ -60,6 +61,8 @@ const runRules: RunRules = {
   rewards: { offers: 3, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1, '3': 1 } }] },
   shop: { stock: 3, rareStock: 1, prices: { '1': 10, '2': 20, '3': 30 }, rarePrice: 80, sellPercent: 50, heal: { coinsPerPlayer: 10, percent: 25 }, free: { start: 15, step: 10 }, reroll: { start: 5, step: 5 } },
   restEvent: 'rest',
+  // No early fights unless a test asks: an enemy's own piece is on its board from the first fight.
+  earlyFights: { fights: 0, simple: { kinds: ['damage', 'block'], flagged: false } },
 };
 
 /** An enemy with one piece on its board: its own, which hits for `attack`. It builds from a few plain pieces besides. */
@@ -89,10 +92,11 @@ const kits: Record<string, string[]> = { a: ['ee', 'blk', 'bar'], b: ['tt', 'et'
 
 /** A run past its starting shop, on the map, with each player owning their class's kit and the starting coins. */
 function begin(c: Content, players: number, seed: number, mode: Mode, picked?: string[]): Run {
-  const run = must(leave(createRun(c, players, seed, mode, picked), c));
+  const start = createRun(c, players, seed, mode, picked);
   let count = 0;
-  const hands = run.classes.map((cls, owner) => kits[cls].map((def) => ({ uid: `p${owner + 1}-${++count}`, def, owner })));
-  return { ...run, board: makeBoard(c.rules, hands), pieceCount: count };
+  const hands = start.classes.map((cls, owner) => kits[cls].map((def) => ({ uid: `p${owner + 1}-${++count}`, def, owner })));
+  // Owning pieces, the party may set out from the starting shop.
+  return must(leave({ ...start, board: makeBoard(c.rules, hands), pieceCount: count }, c));
 }
 
 function contentWith(events: EventDef[], enemies?: EnemyDef[]): Content {
@@ -466,6 +470,89 @@ describe('fights in a run', () => {
     run = must(travel(run, content, 0));
     expect(run.encounter).toMatchObject({ enemyId: 'boss', tier: 'boss' });
     expect(winFight(run).phase).toBe('won');
+  });
+});
+
+describe("the run's first few fights", () => {
+  // An enemy whose set has plain pieces and pieces with tricks, and whose own piece is on its board after the early fights.
+  const tricky = (id: string, tier: EnemyDef['tier'], health = 1): EnemyDef => ({ ...foe(id, tier, health, 1), pieces: 3, pool: ['ee', 'blk', 'bar', 'bend', 'thorn', 'jamc', 'pierce', 'wnd'] });
+  const early = (fights: number, rules = testRules): Content => {
+    const c = contentWith([event('nothing', [])], [tricky('weak', 'normal'), tricky('tough', 'elite'), foe('boss', 'boss', 1, 1)]);
+    return { ...c, rules, run: { ...runRules, earlyFights: { fights, simple: { kinds: ['damage', 'block'], flagged: false } } } };
+  };
+  const simple = (c: Content, board: Run['board']) => {
+    return board.placed.every((p) => {
+      const def = runDefs({ generated: board.defs ?? {} } as Run, c)[board.pieces[p.uid].def];
+      return !def.enemy && def.effects.every((e) => (e.kind === 'damage' || e.kind === 'block') && Object.keys(e).every((k) => ['kind', 'amount', 'hits'].includes(k))) && !def.anchor;
+    });
+  };
+  const ownOn = (b: Run['board']) => b.placed.filter((p) => baseOf(b.pieces[p.uid].def).startsWith('own-')).length;
+
+  it('gives the enemy only simple pieces and none of its own until the party has won the number of fights in the data', () => {
+    for (const fights of [3, 1]) {
+      const c = early(fights);
+      let run = runOn(['fight', 'fight', 'fight', 'fight'], c);
+      for (let won = 0; won < 4; won++) {
+        run = must(travel(run, c, 0));
+        expect(run.fightsWon).toBe(won);
+        const foeBoard = run.encounter!.foe;
+        expect(run.encounter!.early).toBe(won < fights);
+        if (won < fights) {
+          expect(ownOn(foeBoard)).toBe(0);
+          expect(simple(c, foeBoard)).toBe(true);
+        } else expect(ownOn(foeBoard)).toBe(1);
+        expect(foeBoard.placed.length).toBe(3);
+        const fight = must(beginFight(run, c)).fight!;
+        expect(fight.foe).toEqual(foeBoard);
+        expect(fight.foeSimple).toEqual(won < fights ? c.run.earlyFights.simple : undefined);
+        run = must(pickReward(winFight(run, c), c, 0, null));
+      }
+    }
+  });
+
+  it('keeps the rule for every round of an early fight, as the enemy changes its board', () => {
+    const changing = { ...testRules, partyHealthPerPlayer: 1000, foe: { ...testRules.foe, changesPerRound: 1, movePercent: 35 } };
+    const c = { ...early(3, changing), enemies: [tricky('weak', 'normal', 100000), foe('boss', 'boss', 1, 1)] };
+    for (const seed of [1, 2, 3, 4, 5]) {
+      let run: Run = { ...begin(c, 1, seed, 'free'), map: line('fight') };
+      run = must(beginFight(must(travel(run, c, 0)), c));
+      for (let round = 1; round <= 6; round++) {
+        run = fightRound(run, c).run;
+        expect(run.fight!.result).toBe('ongoing');
+        expect(run.fight!.foeChanged.length).toBeGreaterThan(0);
+        expect(simple(c, run.fight!.foe)).toBe(true);
+      }
+    }
+  });
+
+  it('still offers one of the enemy\'s own pieces after an early fight', () => {
+    const c = early(3);
+    const run = winFight(must(travel(runOn(['fight'], c), c, 0)), c);
+    expect(baseOf(run.offers![0]![0])).toBe('own-weak');
+  });
+
+  it('applies to a hard fight met early, and its rare piece, made and offered as before, is put on its board only if simple', () => {
+    const c = early(3);
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const run = must(travel({ ...begin(c, 1, seed, 'free'), map: line('elite') }, c, 0));
+      expect(run.encounter!.early).toBe(true);
+      const foeBoard = run.encounter!.foe;
+      expect(simple(c, foeBoard)).toBe(true);
+      const rare = runDefs(run, c)[run.encounter!.rare!];
+      expect(rare.rare).toBe(true);
+      const on = foeBoard.placed.some((p) => foeBoard.pieces[p.uid].def === rare.id);
+      const plain = rare.effects.every((e) => (e.kind === 'damage' || e.kind === 'block') && !('pierce' in e) && !('finish' in e));
+      if (!plain) expect(on).toBe(false);
+      const after = winFight(run, c);
+      expect(after.offers![0]).toContain(rare.id);
+    }
+  });
+
+  it('counts a run saved before the rule as not early', () => {
+    const c = early(3);
+    const run = must(travel(runOn(['fight'], c), c, 0));
+    const { early: _, ...old } = run.encounter!;
+    expect(must(beginFight({ ...run, encounter: old }, c)).fight!.foeSimple).toBeUndefined();
   });
 });
 
@@ -977,11 +1064,45 @@ describe('the starting shop', () => {
   });
 
   it('is left for the map, with floor 1 ahead and the coins not spent', () => {
-    const run = must(buy(start(), content, 0, 0));
+    const run = must(buy(start(1), content, 0, 0));
     const on = must(leave(run, content));
     expect([on.phase, on.shop, on.path, on.coins]).toEqual(['map', null, [], run.coins]);
     expect(on.board.benches[0].length).toBe(1);
     expect(reachable(on.map, on.path).length).toBeGreaterThan(0);
+  });
+
+  it('is not left until the player has bought a piece', () => {
+    const run = start(1);
+    expect(stillToBuy(run, content)).toEqual([0]);
+    expect(leave(run, content)).toEqual({ ok: false, reason: 'Buy a piece first.' });
+    const bought = must(buy(run, content, 0, 0));
+    expect(stillToBuy(bought, content)).toEqual([]);
+    expect(leave(bought, content).ok).toBe(true);
+    // Selling it again puts the player back where they started.
+    const sold = must(sell(bought, content, bought.board.benches[0][0]));
+    expect(leave(sold, content)).toEqual({ ok: false, reason: 'Buy a piece first.' });
+  });
+
+  it('with several players, is not left while any of them has no piece, and says who', () => {
+    const run = { ...start(3), coins: 500 };
+    const on = (r: Run, player: number) => r.shop!.stock.findIndex((item) => item !== null && item.player === player);
+    expect(leave(run, content)).toEqual({ ok: false, reason: 'Player 1, Player 2 and Player 3 have not bought a piece.' });
+    const one = must(buy(run, content, on(run, 1), 1));
+    expect(leave(one, content)).toEqual({ ok: false, reason: 'Player 1 and Player 3 have not bought a piece.' });
+    const two = must(buy(one, content, on(one, 0), 0));
+    expect(leave(two, content)).toEqual({ ok: false, reason: 'Player 3 has not bought a piece.' });
+    expect(leave(must(buy(two, content, on(two, 2), 2)), content).ok).toBe(true);
+  });
+
+  it('lets off a player who cannot afford any piece left on their shelf, since the coins are shared', () => {
+    const run = start(2);
+    const theirs = run.shop!.stock.findIndex((item) => item !== null && item.player === 1);
+    const bought = must(buy(run, content, theirs, 1));
+    const cheapest = Math.min(...bought.shop!.stock.filter((item) => item !== null && item.player === 0).map((item) => item!.price));
+    expect(leave({ ...bought, coins: cheapest }, content)).toEqual({ ok: false, reason: 'Player 1 has not bought a piece.' });
+    const broke = { ...bought, coins: cheapest - 1 };
+    expect(stillToBuy(broke, content)).toEqual([]);
+    expect(leave(broke, content).ok).toBe(true);
   });
 });
 
@@ -1088,5 +1209,12 @@ describe('the shop', () => {
   it('is left for the map', () => {
     const on = must(leave(shop(), content));
     expect([on.phase, on.shop]).toEqual(['map', null]);
+  });
+
+  it('can be left by a party that owns no piece and buys none', () => {
+    const run = shop(2);
+    const bare = { ...run, board: makeBoard(content.rules, [[], []]) };
+    expect(stillToBuy(bare, content)).toEqual([]);
+    expect(leave(bare, content).ok).toBe(true);
   });
 });

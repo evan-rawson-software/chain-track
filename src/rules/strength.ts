@@ -1,7 +1,7 @@
 // How strong a piece is and what kind of piece it is, worked out from its
 // effects alone. No content is read here, so the run's rules can use it too.
 
-import type { Effect, PieceDef } from './types';
+import type { Effect, PieceDef, SimpleRule } from './types';
 
 /**
  * A rough measure of how hard a piece hits, for checking that strength follows
@@ -80,4 +80,29 @@ export function mainEffect(p: PieceDef): Effect['kind'] {
 /** Does this piece restore health, by healing or by damage that heals? No piece a player can be given may. */
 export function heals(p: PieceDef): boolean {
   return p.effects.some((e) => e.kind === 'heal' || (e.kind === 'damage' && e.leech === true));
+}
+
+/** Every kind of effect. The compiler checks that none is missing. */
+const KIND_LIST: Record<Effect['kind'], true> = {
+  damage: true, block: true, heal: true, weaken: true, charge: true, thorns: true, strip: true, stagger: true, clear: true,
+  backlash: true, bash: true, ward: true, expose: true, burn: true, steal: true, echo: true, jam: true, cut: true,
+};
+export const EFFECT_KINDS = Object.keys(KIND_LIST) as Effect['kind'][];
+
+/** The parts of an effect that are not a flag: what it is, how much, how many hits and which way it runs. */
+const PLAIN = new Set(['kind', 'amount', 'hits', 'line']);
+
+/** Does this effect carry a flag that changes how it works, such as pierce, leech, grow, near, wounded or finish? */
+export function flagged(e: Effect): boolean {
+  return Object.entries(e).some(([key, value]) => !PLAIN.has(key) && Boolean(value));
+}
+
+/**
+ * Is this piece simple by the rule: every effect of a kind the rule allows and,
+ * unless it allows flags, none flagged and the piece not anchored?
+ */
+export function isSimple(p: PieceDef, rule: SimpleRule): boolean {
+  if (p.effects.length === 0) return false;
+  if (!rule.flagged && p.anchor) return false;
+  return p.effects.every((e) => rule.kinds.includes(e.kind) && (rule.flagged || !flagged(e)));
 }

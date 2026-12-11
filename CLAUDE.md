@@ -112,11 +112,20 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   in `runscreens.ts`): three floor marks, one line, tiles, the buttons in the same card, then the board.
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
   and "The spark reaches..." removed from the fight screen. They are still shown while arranging.
+- **The party's health is above its board, as the enemy's is above the enemy's** (the owner's
+  request): before and in a fight, `partyHead` in `fightscreen.ts` (the "Party" line with its block
+  counter and the health bar, made like the enemy's) is the top of the board's section in
+  `boardView`, at every width; there is no separate party card. `playback.ts` finds the bars and
+  counters by id, so keep `party-health` and `party-block`.
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
   the bottom.
 - The board can be arranged on the map and in the starting shop as well as before a fight
-  (`canArrange` in `run.ts`).
+  (`canArrange` in `run.ts`). The party cannot set out from the starting shop while a player
+  owns no piece, unless that player can afford nothing on their shelf (the owner's rule; the
+  exception is a proposal): `stillToBuy` in `run.ts`, which `leave` checks and "Set out" asks.
+- **The pieces for sale in a shop are cards of one height** (the owner's request): the `.shelf` grid
+  in `style.css`, as tall as its tallest card, in every shop and at every width.
 - **The shop's "Sell pieces" is an open section of tiles, not an accordion** (the owner's request):
   one tile a piece (picture, name, a tag only when on the board or Fixed, a "Sell [coin] N" button),
   spare pieces first. `sellPanel` in `runscreens.ts`; online it shows only this player's pieces.
@@ -253,7 +262,11 @@ the board has. `contentProblems()` checks that every enemy can lay out a board a
 for every party size and every height it can meet on the floors where it appears (`rowsGainedOn`),
 so a change to a pool can fail the content test. The enemy's pieces are a percent as strong as
 written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
-the screens, so what an enemy's piece says it does is what it does. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
+the screens, so what an enemy's piece says it does is what it does. In a run's first few fights (the owner's rule) an
+enemy builds and changes its board only from its simple pieces and none of its own: `earlyFights` in
+`content/run.json` holds how many fights and what counts as simple (`isSimple` in `strength.ts`); `startEncounter`
+decides it into `Run.encounter.early`, the fight keeps the rule in `Fight.foeSimple`, and `makeFoe` and `changeFoe`
+take it as their last argument. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
 beaten enemy's pool, always one of the pieces only it has (a new copy, not the one on its board); one from the pool of the player's
 class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal). After a
 boss, the enemy's own place never offers a piece that heals (`heals` in `strength.ts`); with none

@@ -9,12 +9,17 @@
 // on the board itself (`Board.defs`), so they go when the fight ends. A piece
 // that is moved keeps its connectors. A rare piece made for the fight is put
 // down as it is.
+//
+// Early in a run (`SimpleRule`, set by the run) the enemy builds only from its
+// simple pieces: none of its own, and nothing but plain damage and block by
+// the run's data. That holds for its opening board and every change it makes.
 
 import { boardFrame, defOf, findProblem, linksOf, occupancy, onBoard, OPPOSITE, pathOf, placePiece, shapeOf, STEP } from './board';
 import { baseOf, copyId, drawType, effectLeaning, rollPlaces, turnsBetween } from './copies';
 import { makeRng } from './rng';
+import { isSimple } from './strength';
 import type { Rng } from './rng';
-import type { Board, Connector, Defs, EnemyDef, PieceDef, Placed, Rot, Rules, Side } from './types';
+import type { Board, Connector, Defs, EnemyDef, PieceDef, Placed, Rot, Rules, Side, SimpleRule } from './types';
 
 /** How many of the same ordinary piece an enemy will put down. It never doubles a piece of its own or a rare one. */
 const COPIES = 2;
@@ -22,6 +27,15 @@ const COPIES = 2;
 /** Every piece an enemy builds from: its own, its ordinary ones, and any made for this fight. */
 export function foePool(enemy: EnemyDef, extra: string[] = []): string[] {
   return [...enemy.unique.map((p) => p.id), ...enemy.pool, ...extra];
+}
+
+/**
+ * What the enemy may build from under the early rule: the pieces of its pool
+ * that are simple by it, never one of its own. With no rule, the whole pool.
+ */
+export function simplePool(pool: string[], defs: Defs, simple?: SimpleRule): string[] {
+  if (!simple) return pool;
+  return pool.filter((id) => defs[id] && !defs[baseOf(id)]?.enemy && isSimple(defs[id], simple));
 }
 
 const mix = (seed: number, n: number): number => (Math.imul(seed, 0x9e3779b1) ^ Math.imul(n + 1, 0x85ebca6b)) >>> 0;
@@ -236,9 +250,9 @@ const layout = (board: Board, defs: Defs): string =>
 /**
  * Take the last piece or few off the end of a branch and build that end again
  * differently. This is what an enemy does when its board has nowhere left to
- * grow. It keeps at least one of its own pieces.
+ * grow. It keeps at least one of its own pieces, except early in a run, when it has none.
  */
-function rebuild(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rng, sizes?: SizeWeights): { board: Board; changed: string[] } | null {
+function rebuild(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rng, sizes?: SizeWeights, early = false): { board: Board; changed: string[] } | null {
   for (const depth of [1, 2, 3, 4]) {
     for (const start of shuffled(looseEnds(board, defs), rng)) {
       let cut: Board = { ...board, pieces: { ...board.pieces } };
@@ -260,7 +274,7 @@ function rebuild(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rn
       let grown: Board = cut;
       for (let i = 0; i < depth; i++) {
         // If its last own piece came off, one of its own goes back first.
-        const lacking = !grown.placed.some((p) => defOf(grown, defs, p.uid).enemy);
+        const lacking = !early && !grown.placed.some((p) => defOf(grown, defs, p.uid).enemy);
         // The first piece back must not be the one that came off that spot, or the branch would grow back the same.
         const step = grow(grown, defs, rules, pool, rng, lacking ? shuffled(own, rng) : [], false, i === 0 ? [gone[gone.length - 1]] : [], sizes);
         // A shorter branch than before will do, so long as it is a different one.
@@ -269,7 +283,7 @@ function rebuild(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rn
         changed.push(step.uid);
       }
       if (changed.length === 0 || layout(grown, defs) === layout(board, defs)) continue;
-      if (!grown.placed.some((p) => defOf(grown, defs, p.uid).enemy)) continue;
+      if (!early && !grown.placed.some((p) => defOf(grown, defs, p.uid).enemy)) continue;
       // Forget the pieces that came off, and their copies.
       const pieces = Object.fromEntries(Object.entries(grown.pieces).filter(([uid]) => grown.placed.some((p) => p.uid === uid)));
       const kept = new Set(Object.values(pieces).map((p) => p.def));
@@ -285,8 +299,10 @@ function rebuild(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rn
  * bigger party, every one of them on the spark's path, and at least one of the
  * enemy's own. `sizes` leans it towards small pieces early in a run and big
  * ones late. `gained` is the rows the party's board has gained in the run: the
- * enemy's board is always the same size as the party's. The same seed always
- * gives the same board.
+ * enemy's board is always the same size as the party's. With `simple`, early in
+ * a run, it holds only pieces simple by that rule and none of the enemy's own;
+ * a piece made for the fight that is not simple is left off. The same seed
+ * always gives the same board.
  */
 export function makeFoe(
   enemy: EnemyDef,
@@ -297,16 +313,18 @@ export function makeFoe(
   extra: string[] = [],
   sizes?: SizeWeights,
   gained = 0,
+  simple?: SimpleRule,
 ): Board {
-  const pool = foePool(enemy, extra);
-  const own = enemy.unique.map((p) => p.id);
+  const pool = simplePool(foePool(enemy, extra), defs, simple);
+  const own = simple ? [] : enemy.unique.map((p) => p.id);
   const want = enemy.pieces + rules.foe.piecesPerExtraPlayer * (players - 1);
   let best: Board | null = null;
   let bestScore = -1;
   for (let attempt = 0; attempt < 40; attempt++) {
     const rng = makeRng(mix(seed, attempt));
     // One of its own pieces and any piece made for the fight each get a turn to go down first.
-    const featured = [own[rng.int(own.length)], ...extra];
+    // Early in a run it has none of its own to put down, and only a simple piece made for the fight.
+    const featured = simple ? extra.filter((id) => pool.includes(id)) : [own[rng.int(own.length)], ...extra];
     const turn = featured.map(() => rng.int(want));
     let board = emptyFoe(rules, players, gained);
     for (let i = 0; i < want; i++) {
@@ -317,7 +335,7 @@ export function makeFoe(
       if (!grown) break;
       board = grown.board;
     }
-    const hasOwn = own.some((id) => countOf(board, id) > 0);
+    const hasOwn = simple !== undefined || own.some((id) => countOf(board, id) > 0);
     const score = board.placed.length + (hasOwn ? 1000 : 0);
     if (score > bestScore) [best, bestScore] = [board, score];
     if (hasOwn && board.placed.length === want) break;
@@ -329,7 +347,8 @@ export function makeFoe(
  * What the enemy does to its board before the next round: it adds a piece, or
  * moves one that nothing hangs from, or, when it can do neither, builds the end
  * of a branch again. A bigger party faces more changes. The board keeps its
- * size, whatever it is: it was made the size of the party's.
+ * size, whatever it is: it was made the size of the party's. With `simple`,
+ * early in a run, it adds only pieces simple by that rule and none of its own.
  */
 export function changeFoe(
   foe: Board,
@@ -340,7 +359,9 @@ export function changeFoe(
   seed: number,
   round: number,
   sizes?: SizeWeights,
+  simple?: SimpleRule,
 ): { board: Board; changed: string[] } {
+  const from = simplePool(pool, defs, simple);
   const rng = makeRng(mix(seed ^ 0x51ed, round));
   const times = rules.foe.changesPerRound + Math.floor((players - 1) / 2);
   let board = foe;
@@ -348,13 +369,13 @@ export function changeFoe(
   for (let i = 0; i < times; i++) {
     const wantsMove = rng.int(100) < rules.foe.movePercent;
     const done =
-      (wantsMove ? move(board, defs, rng, changed) : null) ?? grow(board, defs, rules, pool, rng, [], false, [], sizes) ?? move(board, defs, rng, changed);
+      (wantsMove ? move(board, defs, rng, changed) : null) ?? grow(board, defs, rules, from, rng, [], false, [], sizes) ?? move(board, defs, rng, changed);
     if (done) {
       board = done.board;
       changed.push(done.uid);
       continue;
     }
-    const rebuilt = rebuild(board, defs, rules, pool, rng, sizes);
+    const rebuilt = rebuild(board, defs, rules, from, rng, sizes, simple !== undefined);
     if (!rebuilt) break;
     board = rebuilt.board;
     changed.push(...rebuilt.changed);

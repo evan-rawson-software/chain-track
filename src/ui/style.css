@@ -838,6 +838,11 @@ button.quiet {
   gap: 6px;
 }
 
+/* While arranging, the party's health bar and the board's heading are kept a little apart. */
+.party-board .bar + .panel-head {
+  margin-top: 4px;
+}
+
 .panel-head {
   display: flex;
   align-items: baseline;
@@ -1573,6 +1578,17 @@ button.quiet {
   background: #fff3bf;
 }
 
+/* The shop's cards: every row as tall as the tallest card, so the list is not ragged. */
+.shelf {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+
+.shelf:empty {
+  display: none;
+}
+
 .piece-card .detail-shape {
   min-width: 60px;
   display: flex;
@@ -1916,7 +1932,7 @@ button.quiet {
     margin: 0 auto;
   }
 
-  /* A tall enemy board (a big party, late in a run) shrinks so the party's card and the buttons stay in view beside it. */
+  /* A tall enemy board (a big party, late in a run) shrinks so the buttons stay in view beside it. */
   .col-side .foe-board {
     max-width: calc((100vh - 380px) * var(--ratio, 1.3));
   }
@@ -1944,6 +1960,10 @@ button.quiet {
   .shop > :not(.piece-card),
   .reward > :not(.piece-card) {
     grid-column: 1 / -1;
+  }
+
+  .shelf {
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   }
 
   .col-main > .reward + .reward {

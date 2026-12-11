@@ -20,6 +20,8 @@ const content: Content = {
     rewards: { offers: 2, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1 } }] },
     shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 }, reroll: { start: 5, step: 5 } },
     restEvent: 'rest',
+    // No early fights unless a test asks: an enemy's own piece is on its board from the first fight.
+    earlyFights: { fights: 0, simple: { kinds: ['damage', 'block'], flagged: false } },
   },
   classes: [{ id: 'a', name: 'A', blurb: '', pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', pool: ['heal'] }],
   pieces: Object.values(testDefs).filter((p) => !p.enemy),
@@ -43,12 +45,13 @@ const kits: Record<string, string[]> = { a: ['ee', 'blk'], b: ['tt', 'et'] };
 
 /** Start the run and put the party past the starting shop, on the map, each player owning their class's kit. */
 const begin = (core: HostCore, seed = 5): Run => {
-  core.start(seed);
-  const left = leave(core.run!, content);
-  if (!left.ok) throw new Error(left.reason);
+  const start = core.start(seed);
   let count = 0;
-  const hands = left.value.classes.map((cls, owner) => kits[cls].map((def) => ({ uid: `p${owner + 1}-${++count}`, def, owner })));
-  core.run = { ...left.value, board: makeBoard(content.rules, hands), pieceCount: count };
+  const hands = start.classes.map((cls, owner) => kits[cls].map((def) => ({ uid: `p${owner + 1}-${++count}`, def, owner })));
+  // Owning pieces, the party may set out from the starting shop.
+  const left = leave({ ...start, board: makeBoard(content.rules, hands), pieceCount: count }, content);
+  if (!left.ok) throw new Error(left.reason);
+  core.run = left.value;
   return core.run;
 };
 
@@ -168,6 +171,11 @@ describe('who may do what', () => {
     expect(core.act(0, { kind: 'reroll', player: 1 })).toEqual({ kind: 'refused', reason: 'That belongs to another player.' });
     expect(core.act(1, { kind: 'reroll', player: 1 }).kind).toBe('done');
     expect(core.act(1, { kind: 'buy', index: theirs, player: 1 }).kind).toBe('done');
+    // Nobody may ask to set out while a player has bought nothing.
+    expect(core.act(1, { kind: 'leave' })).toEqual({ kind: 'refused', reason: 'Player 1 has not bought a piece.' });
+    expect(core.votes).toEqual({});
+    const mine = core.run!.shop!.stock.findIndex((item) => item !== null && item.player === 0);
+    expect(core.act(0, { kind: 'buy', index: mine, player: 0 }).kind).toBe('done');
     // Setting out waits for everyone, as leaving any shop does.
     expect(core.act(0, { kind: 'leave' }).kind).toBe('waiting');
     expect(core.act(1, { kind: 'leave' }).kind).toBe('done');

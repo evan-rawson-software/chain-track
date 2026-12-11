@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buy,
   baseOf,
   canLinkAll,
   canStart,
@@ -138,7 +139,9 @@ describe('the starting shelf', () => {
   it('forgets copies that nobody bought once the party sets out', () => {
     const run = createRun(content, 1, 4, 'free');
     expect(Object.keys(run.generated).length).toBe(content.run.startShop.stock);
-    const left = leave(run, content);
-    expect(left.ok && Object.keys(left.value.generated)).toEqual([]);
+    const bought = buy(run, content, 0, 0);
+    if (!bought.ok) throw new Error(bought.reason);
+    const left = leave(bought.value, content);
+    expect(left.ok && Object.keys(left.value.generated)).toEqual([run.shop!.stock[0]!.def]);
   });
 });

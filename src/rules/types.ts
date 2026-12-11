@@ -233,6 +233,18 @@ export interface EnemyDef {
   pool: string[];
 }
 
+/**
+ * Which pieces count as simple: every effect is of one of `kinds`, and, unless
+ * `flagged` is set, no effect carries a flag that changes how it works (such as
+ * pierce, leech, grow, near, wounded or finish; several hits are not a flag) and
+ * the piece is not anchored. In a run's first few fights an enemy builds its
+ * board only from simple pieces, and none of its own.
+ */
+export interface SimpleRule {
+  kinds: Effect['kind'][];
+  flagged: boolean;
+}
+
 /** A line between two columns ('v') or two rows ('h'): after column or row `after`. */
 /**
  * What the other side has done to a board so far this round. A piece with a
@@ -260,6 +272,8 @@ export interface Fight {
   foePool: string[];
   /** How likely the enemy is to reach for a piece of each size when it adds one. Unset: every size alike. */
   foeSizes?: Record<string, number>;
+  /** Set early in a run: the enemy builds and changes its board only with pieces simple by this rule, and none of its own. */
+  foeSimple?: SimpleRule;
   /** Decides how the enemy changes its board each round. */
   seed: number;
   enemyId: string;
