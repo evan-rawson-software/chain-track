@@ -8,3 +8,4 @@ export * from './rng';
 export * from './map';
 export * from './run';
 export * from './action';
+export * from './strength';

@@ -57,36 +57,17 @@ describe('the classes', () => {
     expect(withFirst({ pool: [] }).join(' ')).toContain('no pieces of its own');
   });
 
-  it('start with generic pieces and their own, one of them with two tabs and one with none', () => {
-    const own = second.pool.find((id) => !second.starters.includes(id))!;
-    expect(withFirst({ starters: [...first.starters, own] }).join(' ')).toContain(`it starts with ${own}, which belongs to ${second.id}`);
-    const tabs = (id: string) => defs[id].ports.filter((port) => port.kind === 'tab').length;
-    expect(withFirst({ starters: first.starters.filter((id) => tabs(id) !== 2) }).join(' ')).toContain('exactly one with two tabs');
-    expect(withFirst({ starters: first.starters.filter((id) => tabs(id) !== 0) }).join(' ')).toContain('exactly one with no tabs');
+  it('have no starting pieces: a run starts in a shop', () => {
+    for (const cls of content.classes) expect(Object.keys(cls).sort(), cls.id).toEqual(['blurb', 'id', 'name', 'pool']);
+    expect(runProblems(content).join(' ')).not.toMatch(/start/);
   });
 
-  it('start with at least one attack and one block piece', () => {
-    const kind = (id: string) => mainEffect(defs[id]);
-    const attacks = (id: string) => kind(id) === 'damage' || kind(id) === 'bash';
-    for (const cls of content.classes) {
-      expect(cls.starters.some(attacks), cls.id).toBe(true);
-      expect(cls.starters.some((id) => kind(id) === 'block'), cls.id).toBe(true);
-    }
-    expect(withFirst({ starters: first.starters.filter((id) => !attacks(id)) }).join(' ')).toContain('must include an attack');
-    expect(withFirst({ starters: first.starters.filter((id) => kind(id) !== 'block') }).join(' ')).toContain('must include a block piece');
-  });
-
-  it('start with a set that is mostly their own pieces', () => {
-    for (const cls of content.classes) expect(cls.starters.filter((id) => cls.pool.includes(id)).length, cls.id).toBeGreaterThan(cls.starters.length / 2);
-    const generic = pieceList.filter((p) => content.classes.every((c) => !c.pool.includes(p.id))).map((p) => p.id);
-    expect(withFirst({ starters: generic.slice(0, 5) }).join(' ')).toContain('most of its starting pieces must be its own');
-  });
-
-  it('can link up everything they start with, alone on the smallest board', () => {
-    // Delta's second tab points up, and Ram standing on it would poke its own tab past the edge of the board.
-    const keeper = content.classes.find((c) => c.id === 'keeper')!;
-    const problems = runProblems({ ...content, classes: content.classes.map((c) => (c === keeper ? { ...c, starters: ['ripple', 'barnacle', 'delta', 'ram', 'lull'] } : c)) });
-    expect(problems).toEqual(['keeper: its starting pieces cannot all be linked on a board for one player.']);
+  it('can each find an attack, a block piece and a piece with two tabs among their own pieces and the generic ones', () => {
+    const without = (drop: (p: PieceDef) => boolean) => runProblems({ ...content, pieces: content.pieces.filter((p) => !drop(p)) }).join(' ');
+    const tabs = (p: PieceDef) => p.ports.filter((port) => port.kind === 'tab').length;
+    expect(without((p) => mainEffect(p) === 'block')).toContain(`${first.id}: neither its own pieces nor the generic ones include a block piece.`);
+    expect(without((p) => mainEffect(p) === 'damage' || mainEffect(p) === 'bash')).toContain(`${first.id}: neither its own pieces nor the generic ones include an attack.`);
+    expect(without((p) => tabs(p) >= 2)).toContain(`${first.id}: neither its own pieces nor the generic ones include a piece with two tabs.`);
   });
 });
 

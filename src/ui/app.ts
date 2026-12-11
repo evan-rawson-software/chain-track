@@ -6,7 +6,7 @@
 // drag.ts and tooltip.ts handle the pointer. The screens hold no rules: they
 // ask src/rules what is legal and what happens, and draw the answer.
 
-import { actionKey, applyAction, createRun, encounterEnemy, resolveChain, runDefs } from '../rules';
+import { actionKey, applyAction, canArrange, createRun, encounterEnemy, resolveChain, runDefs } from '../rules';
 import type { Action, Adjustment, Board, Defs, EnemyDef, FightEvent, Run } from '../rules';
 import { hostSession, joinSession, savedGuest, savedHost, savedName, saveName } from '../net/session';
 import type { Session, SessionEvents } from '../net/session';
@@ -32,7 +32,6 @@ export function startApp(root: HTMLElement): void {
     run: null,
     mode: 'free',
     classId: content.classes[0].id,
-    kitShown: null,
     buyer: 0,
     players: 1,
     board: null,
@@ -63,9 +62,9 @@ export function startApp(root: HTMLElement): void {
     if (state.screen === 'fight') return state.fight?.locked ?? [];
     return state.run && arranging() ? state.run.locked : [];
   }
-  /** True when the board can be arranged freely: before a fight, and on the map. */
+  /** True when the board can be arranged freely: before a fight, on the map and in the starting shop. */
   function arranging(): boolean {
-    return state.screen === 'arrange' || (state.screen === 'run' && state.run?.phase === 'map');
+    return state.screen === 'arrange' || (state.screen === 'run' && state.run !== null && canArrange(state.run));
   }
   const board = (): Board => (state.screen === 'fight' ? state.fight!.board : state.board!);
 
@@ -391,8 +390,8 @@ export function startApp(root: HTMLElement): void {
   function render(): void {
     const scroll = window.scrollY;
     const run = state.screen === 'run' ? state.run : null;
-    // On the map the party can arrange its board, so the map screen gets the real board, not a picture of it.
-    const onMap = run?.phase === 'map';
+    // On the map and in the starting shop the party can arrange its board, so those screens get the real board, not a picture of it.
+    const onMap = run !== null && canArrange(run);
     const mapSteps = run ? resolveChain(run.board, defs, rules) : [];
     if (run) app.shown.steps = mapSteps;
     tooltip.hide();
@@ -438,7 +437,7 @@ export function startApp(root: HTMLElement): void {
                       : undefined,
                   }),
                 ],
-                run.phase === 'won' || run.phase === 'lost' ? ['map-panel'] : onMap ? ['legend', 'board-panel', 'benches'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
+                run.phase === 'won' || run.phase === 'lost' ? ['map-panel'] : onMap ? ['legend', 'board-panel', 'benches', 'sell'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
               )
             : columns(fight.playScreen(), ['result', 'enemy', 'party-card', 'ticker'], true);
     root.replaceChildren(...screen);

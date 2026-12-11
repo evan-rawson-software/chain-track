@@ -7,13 +7,17 @@ import eventsJson from '../../content/events.json';
 import piecesJson from '../../content/pieces.json';
 import rulesJson from '../../content/rules.json';
 import runJson from '../../content/run.json';
-import { findProblem, legalSpots, makeBoard, pathOf, placePiece, STEP } from './board';
+import { findProblem, STEP } from './board';
 import { changeFoe, foePool, makeFoe } from './foe';
 import { cornersOf } from './generate';
+import { effectStrength, mainEffect, pieceStrength } from './strength';
 import type { NodeKind } from './map';
+import { SHELF_NEEDS } from './run';
 import type { ClassDef, Content, EventDef, RunRules } from './run';
 import { CONNECTORS, SIDES } from './types';
-import type { Board, Defs, Effect, EnemyDef, PieceDef, Rot, Rules, Tier } from './types';
+import type { Defs, EnemyDef, PieceDef, Rules, Tier } from './types';
+
+export { effectStrength, mainEffect, pieceStrength };
 
 export const rules: Rules = rulesJson as Rules;
 export const pieceList: PieceDef[] = piecesJson as PieceDef[];
@@ -32,80 +36,6 @@ export const enemies: Record<string, EnemyDef> = Object.fromEntries(enemyList.ma
 
 /** Everything a run reads. */
 export const content: Content = { rules, run: runRules, classes: classList, pieces: pieceList, defs, enemies: enemyList, events: eventList };
-
-/**
- * A rough measure of how hard a piece hits, for checking that strength follows
- * the connectors: damage counts every hit, block, heal and weaken count as
- * written, and a point of extra Charge counts as 4.
- */
-export function pieceStrength(p: PieceDef): number {
-  return p.effects.reduce((n, e) => n + effectStrength(e), 0) + (p.anchor ? 2 : 0);
-}
-
-/** What one effect adds to a piece's strength. */
-export function effectStrength(e: Effect): number {
-  // A piece that grows is counted as three rounds in, and one that likes a crowd as having two neighbours.
-  const extra = (x: { grow?: number; near?: number }) => (x.grow ?? 0) * 3 + (x.near ?? 0) * 2;
-  switch (e.kind) {
-    case 'damage': {
-      const base = e.amount * (e.hits ?? 1);
-      // Ignoring block is worth a third more, and healing by the damage done half as much again.
-      // So is doubling when one side or the other is at half health: it holds about half the time.
-      return Math.floor((base * (e.pierce ? 4 : 3) * (e.leech ? 3 : 2) * (e.wounded || e.finish ? 3 : 2)) / 12) + extra(e);
-    }
-    case 'block':
-      return Math.floor((e.amount * (e.wounded ? 3 : 2)) / 2) + extra(e);
-    case 'charge':
-      return e.amount * 4;
-    // Weaken is a percent: three points of it count as one.
-    case 'weaken':
-      return Math.floor(e.amount / 3);
-    case 'thorns':
-      return e.amount * 4;
-    // Burn lands once for each piece the other side has yet to fire: counted as four.
-    case 'burn':
-      return e.amount * 4;
-    // A ward stops one hit, whatever its size.
-    case 'ward':
-      return e.amount * 5;
-    // Expose is a percent, like weaken.
-    case 'expose':
-      return Math.floor(e.amount / 3);
-    // Stolen block is only there to take when the other side has raised some.
-    case 'steal':
-      return Math.floor((e.amount * 2) / 3);
-    // What an echo is worth depends on the piece after it.
-    case 'echo':
-      return 10;
-    case 'jam':
-    case 'cut':
-      return 6;
-    case 'strip':
-      return Math.floor(e.amount / 2);
-    case 'stagger':
-      return 8;
-    case 'clear':
-      return 4;
-    // What a piece costs its own side counts against it.
-    case 'backlash':
-      return -Math.floor(e.amount / 2);
-    // A percent of the side's block: ten points of it count as one.
-    case 'bash':
-      return Math.floor(e.amount / 10);
-    case 'heal':
-      return e.amount;
-  }
-}
-
-/**
- * The effect that makes up most of a piece's strength, for showing at a glance
- * what kind of piece it is. Of two that count the same, the one written first.
- */
-export function mainEffect(p: PieceDef): Effect['kind'] {
-  let best = p.effects[0];
-  for (const e of p.effects) if (effectStrength(e) > effectStrength(best)) best = e;
-  return best.kind;
-}
 
 /** Does this piece restore health, by healing or by damage that heals? */
 export function heals(p: PieceDef): boolean {
@@ -198,25 +128,6 @@ const KINDS: NodeKind[] = ['fight', 'elite', 'event', 'shop', 'rest', 'boss'];
 const TIERS: Tier[] = ['normal', 'elite', 'boss'];
 const OPS = ['gainCoins', 'loseCoins', 'heal', 'healPercent', 'loseHealth', 'gainMaxHealth', 'gainPiece', 'gainRare', 'losePiece', 'copyPiece', 'pick', 'fight'];
 
-/** How many pieces the spark reaches. */
-const reached = (board: Board, defs: Defs): number => new Set(pathOf(board, defs).map((visit) => visit.uid)).size;
-
-/** Can all of these spare pieces be put on the spark's path at once? Tries every way of adding them one at a time. */
-function canLinkAll(board: Board, defs: Defs, left: string[]): boolean {
-  if (left.length === 0) return true;
-  const before = reached(board, defs);
-  for (const uid of left) {
-    for (const rot of [0, 1, 2, 3] as Rot[]) {
-      for (const spot of legalSpots(board, defs, uid, rot)) {
-        const placed = placePiece(board, defs, uid, spot.x, spot.y, rot);
-        if (!placed.ok || reached(placed.value, defs) !== before + 1) continue;
-        if (canLinkAll(placed.value, defs, left.filter((other) => other !== uid))) return true;
-      }
-    }
-  }
-  return false;
-}
-
 /** Every problem with the content a run reads. Empty when it is sound. */
 export function runProblems(c: Content): string[] {
   const out: string[] = [];
@@ -229,7 +140,6 @@ export function runProblems(c: Content): string[] {
   const owned = new Map<string, string>();
   for (const cls of c.classes) {
     if (c.classes.filter((x) => x.id === cls.id).length > 1) out.push(`Class id ${cls.id} is used twice.`);
-    if (cls.starters.length === 0) out.push(`${cls.id}: it has no starting pieces.`);
     if (cls.pool.length === 0) out.push(`${cls.id}: it has no pieces of its own.`);
     for (const id of cls.pool) {
       if (!c.pieces.some((p) => p.id === id)) out.push(`${cls.id}: its set names ${id}, which is not an ordinary piece.`);
@@ -241,30 +151,14 @@ export function runProblems(c: Content): string[] {
       if (!cls.pool.some((id) => c.defs[id]?.cells.length === size)) out.push(`${cls.id}: it has no piece of its own of ${size} cell${size > 1 ? 's' : ''}.`);
     }
   }
+  // A starting shop puts an attack, a block piece and a piece with two tabs on every shelf, so each class must
+  // be able to find each of those among its own pieces and the generic ones.
   for (const cls of c.classes) {
-    const kit = cls.starters;
-    for (const id of kit) {
-      if (!c.pieces.some((p) => p.id === id)) out.push(`${cls.id}: it starts with ${id}, which is not an ordinary piece.`);
-      else if (owned.has(id) && owned.get(id) !== cls.id) out.push(`${cls.id}: it starts with ${id}, which belongs to ${owned.get(id)}.`);
-    }
-    // The owner's rule: a starting set has one piece with two tabs and one with none.
-    const tabs = kit.filter((id) => c.defs[id]).map((id) => c.defs[id].ports.filter((port) => port.kind === 'tab').length);
-    if (tabs.filter((n) => n === 2).length !== 1) out.push(`${cls.id}: its starting pieces must include exactly one with two tabs.`);
-    if (tabs.filter((n) => n === 0).length !== 1) out.push(`${cls.id}: its starting pieces must include exactly one with no tabs.`);
-    // The owner's rule: a starting set has at least one attack and one block piece. A piece is counted by the
-    // effect that makes up most of it, which is also its colour on the board; a hit with your block is an attack.
-    const mains = kit.filter((id) => c.defs[id]).map((id) => mainEffect(c.defs[id]));
-    if (!mains.some((kind) => kind === 'damage' || kind === 'bash')) out.push(`${cls.id}: its starting pieces must include an attack.`);
-    if (!mains.includes('block')) out.push(`${cls.id}: its starting pieces must include a block piece.`);
-    // The owner's rule: a starting set is themed. A proposal for holding it: most of the set is the class's own pieces.
-    if (kit.filter((id) => owned.get(id) === cls.id).length * 2 <= kit.length) out.push(`${cls.id}: most of its starting pieces must be its own.`);
-    // The owner's rule: the whole set can be played. A player alone has the smallest board, and must be able
-    // to link up everything they start with.
-    if (kit.every((id) => c.defs[id])) {
-      const board = makeBoard(c.rules, [kit.map((def, i) => ({ uid: `k${i}`, def, owner: 0 }))]);
-      if (!canLinkAll(board, c.defs, board.benches[0])) out.push(`${cls.id}: its starting pieces cannot all be linked on a board for one player.`);
-    }
+    const offered = c.pieces.filter((p) => !p.rare && (!owned.has(p.id) || owned.get(p.id) === cls.id));
+    for (const [name, ok] of SHELF_NEEDS) if (!offered.some(ok)) out.push(`${cls.id}: neither its own pieces nor the generic ones include ${name}.`);
   }
+  if (!whole(run.startShop.stock) || run.startShop.classPercent < 0 || run.startShop.classPercent > 100) out.push('The starting shop needs a number of pieces and a percent of them from the class.');
+  if (!whole(run.shop.reroll.start) || run.shop.reroll.step < 0) out.push('A reroll needs a price.');
   // Something generic of every size, for shops, events and the last place in a reward.
   for (const size of sizes) {
     if (!c.pieces.some((p) => !owned.has(p.id) && p.cells.length === size)) out.push(`No generic piece has ${size} cell${size > 1 ? 's' : ''}.`);

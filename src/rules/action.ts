@@ -15,6 +15,7 @@ import {
   freePiece,
   leave,
   pickReward,
+  reroll,
   sell,
   travel,
 } from './run';
@@ -32,6 +33,8 @@ export type Action =
   | { kind: 'chooseEvent'; index: number }
   | { kind: 'leave' }
   | { kind: 'buy'; index: number; player: number }
+  /** Replace what is left on the player's shelf, for coins. */
+  | { kind: 'reroll'; player: number }
   | { kind: 'sell'; uid: string }
   | { kind: 'buyHeal' }
   | { kind: 'freePiece'; uid: string };
@@ -62,6 +65,8 @@ export function applyAction(run: Run, content: Content, action: Action): OpResul
       return plain(leave(run, content));
     case 'buy':
       return plain(buy(run, content, action.index, action.player));
+    case 'reroll':
+      return plain(reroll(run, content, action.player));
     case 'sell':
       return plain(sell(run, content, action.uid));
     case 'buyHeal':
@@ -73,7 +78,7 @@ export function applyAction(run: Run, content: Content, action: Action): OpResul
 
 /**
  * Whose action this is. A piece is moved, sold or freed by its owner, and a
- * player chooses and buys for themselves. Null when anyone in the party may do it.
+ * player chooses, buys and rerolls for themselves. Null when anyone in the party may do it.
  */
 export function seatOf(run: Run, action: Action): number | null {
   switch (action.kind) {
@@ -85,6 +90,7 @@ export function seatOf(run: Run, action: Action): number | null {
       return run.board.pieces[action.uid]?.owner ?? null;
     case 'pickReward':
     case 'buy':
+    case 'reroll':
       return action.player;
     default:
       return null;

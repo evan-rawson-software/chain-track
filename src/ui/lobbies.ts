@@ -6,12 +6,10 @@ import { floorOf } from '../rules';
 import type { Mode } from '../rules';
 import { forgetHost, savedHost, saveName } from '../net/session';
 import { CODE_LENGTH, tidyCode } from '../net/protocol';
-import { content, defs as writtenDefs } from '../rules/content';
+import { content } from '../rules/content';
 import type { App } from './appstate';
 import { h } from './dom';
-import { OWNER_COLOR, pieceSvg } from './draw';
-import { connChips, pieceNotes } from './parts';
-import { effectText } from './text';
+import { OWNER_COLOR } from './draw';
 
 export function makeLobbies(app: App) {
   const { root, state, render, toMenu, saveChoices, startRun, resumeRun, createGame, resumeGame, joinGame, me, message } = app;
@@ -69,44 +67,9 @@ export function makeLobbies(app: App) {
     return h('section', { class: 'panel settings' }, h('h2', {}, 'Run settings'), modePick(current, set), set ? null : h('p', { class: 'fine' }, 'The host chooses.'));
   }
 
-  /** A small picture of a piece in the class picker. Resting the pointer on it, or tapping it, shows what it does. */
-  function kitPiece(id: string, owner: number): HTMLElement {
-    const on = state.kitShown === id;
-    return h(
-      'button',
-      {
-        type: 'button',
-        class: `bench-piece kit-piece${on ? ' selected' : ''}`,
-        'data-def': id,
-        'aria-pressed': String(on),
-        style: `--pc:${OWNER_COLOR[owner]}`,
-        onclick: () => {
-          state.kitShown = on ? null : id;
-          render();
-        },
-      },
-      h('span', { html: pieceSvg(writtenDefs[id], 0, 18) }),
-      h('span', { class: 'bench-name' }, writtenDefs[id].name),
-    );
-  }
-
-  /** What the piece tapped in the class picker does. */
-  function kitDetail(ids: string[]): HTMLElement | null {
-    const def = state.kitShown && ids.includes(state.kitShown) ? writtenDefs[state.kitShown] : null;
-    if (!def) return null;
-    return h(
-      'div',
-      { class: 'kit-detail' },
-      h('div', { class: 'detail-head' }, h('h3', {}, def.name)),
-      connChips(def),
-      h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), pieceNotes(def).map((n) => h('li', {}, n))),
-    );
-  }
-
-  /** Choose a class: its name, what it is like and the pieces it starts with. The owner had the list of the pieces only it is offered removed. */
+  /** Choose a class: its name and what it is like, in a few words. A run starts in a shop, so a class has no starting pieces to show. */
   function classPick(current: string, set: (classId: string) => void): HTMLElement {
     const chosen = content.classes.find((c) => c.id === current) ?? content.classes[0];
-    const own = me();
     return h(
       'section',
       { class: 'panel settings classes' },
@@ -118,15 +81,11 @@ export function makeLobbies(app: App) {
           h('button', { type: 'button', class: c.id === chosen.id ? 'on' : '', 'aria-pressed': String(c.id === chosen.id), 'data-class': c.id, onclick: () => set(c.id) }, h('strong', {}, c.name), h('span', {}, c.blurb)),
         ),
       ),
-      h('h3', {}, 'Starting pieces'),
-      h('div', { class: 'kit' }, chosen.starters.map((id) => kitPiece(id, own))),
-      kitDetail(chosen.starters),
     );
   }
 
   const pickClass = (classId: string): void => {
     state.classId = classId;
-    state.kitShown = null;
     saveChoices();
     app.session?.setClass(classId);
     render();

@@ -29,7 +29,10 @@ import {
   STEP,
   pickReward,
   reachable,
+  reroll,
+  rerollCost,
   runDefs,
+  SHELF_NEEDS,
   shapeOf,
   travel,
 } from '../src/rules';
@@ -67,6 +70,72 @@ function want(run: Run, def: PieceDef): number {
   return strength + (fits ? 100 : 0) + (tabs > 0 ? 20 : 0);
 }
 
+/** What the automated party did in the starting shop. */
+interface StartNote {
+  /** Pieces each player bought. */
+  bought: number[];
+  rerolls: number;
+  coinsLeft: number;
+}
+
+/**
+ * The starting shop. Each player in turn spends their share of the purse: the
+ * strongest piece on their shelf that the party's pieces can link to, an
+ * attack and a block piece first and then a piece with two tabs if the party
+ * has none, keeping enough for four pieces in all, and nothing without a tab
+ * before the party has one. When nothing on the shelf
+ * will do, they reroll, at most twice, if that still leaves enough for a piece.
+ */
+function startShop(start: Run): { run: Run; note: StartNote } {
+  let run = start;
+  const note: StartNote = { bought: [], rerolls: 0, coinsLeft: 0 };
+  const cheapest = Math.min(...Object.values(content.run.shop.prices));
+  const [attack, block, twoTabs] = SHELF_NEEDS.map(([, ok]) => ok);
+  for (let player = 0; player < run.players; player++) {
+    let budget = content.run.startingCoinsPerPlayer;
+    let bought = 0;
+    let rerolls = 0;
+    for (;;) {
+      const defs = runDefs(run, content);
+      const party = Object.values(run.board.pieces).map((p) => defs[p.def]);
+      const mine = Object.values(run.board.pieces).filter((p) => p.owner === player).map((p) => defs[p.def]);
+      const tabs = new Set(party.flatMap((d) => d.ports.filter((port) => port.kind === 'tab').map((port) => port.type)));
+      // The first pieces can take the spark at an entry; after that a piece needs a tab of the right kind to link to.
+      // A piece with no tab of its own would leave nothing to link to, so it waits until the party has a tab.
+      const links = (d: PieceDef) =>
+        (party.length < run.board.sources.length || d.ports.some((port) => port.kind === 'socket' && tabs.has(port.type))) &&
+        (tabs.size > 0 || d.ports.some((port) => port.kind === 'tab'));
+      const reserve = cheapest * Math.max(0, 4 - bought - 1);
+      const worth = (d: PieceDef) =>
+        want(run, d) + (!mine.some(attack) && attack(d) ? 1000 : 0) + (!mine.some(block) && block(d) ? 1000 : 0) + (!party.some(twoTabs) && twoTabs(d) ? 500 : 0);
+      const shelf = run.shop!.stock
+        .map((item, i) => ({ item, i }))
+        .filter(({ item }) => item && item.player === player && item.price <= Math.min(budget, run.coins) && budget - item.price >= reserve && links(defs[item.def]));
+      if (shelf.length > 0) {
+        shelf.sort((a, b) => worth(defs[b.item!.def]) - worth(defs[a.item!.def]));
+        budget -= shelf[0].item!.price;
+        bought += 1;
+        run = must(buy(run, content, shelf[0].i, player));
+        continue;
+      }
+      const cost = rerollCost(run, content, player);
+      if (rerolls < 2 && cost + cheapest <= Math.min(budget, run.coins)) {
+        const again = reroll(run, content, player);
+        if (!again.ok) break;
+        run = again.value;
+        budget -= cost;
+        rerolls += 1;
+        continue;
+      }
+      break;
+    }
+    note.bought.push(bought);
+    note.rerolls += rerolls;
+  }
+  note.coinsLeft = run.coins;
+  return { run: must(leave(run, content)), note };
+}
+
 const must = (r: OpResult<Run>): Run => {
   if (!r.ok) throw new Error(r.reason);
   return r.value;
@@ -85,7 +154,8 @@ interface FightNote {
 
 function playRun(seed: number) {
   const rng = makeRng(seed * 31 + 7);
-  let run = createRun(content, players, seed, mode, classes);
+  const opening = startShop(createRun(content, players, seed, mode, classes));
+  let run = opening.run;
   const fights: FightNote[] = [];
   let fill = 0;
   for (let guard = 0; guard < 400 && run.phase !== 'won' && run.phase !== 'lost'; guard++) {
@@ -152,6 +222,7 @@ function playRun(seed: number) {
   const defs = runDefs(run, content);
   const owned = Object.values(run.board.pieces);
   return {
+    start: opening.note,
     won: run.phase === 'won',
     classes: run.classes.map((id) => content.classes.find((c) => c.id === id)!.name),
     floor: floorOf(run),
@@ -175,6 +246,9 @@ console.log(`${runs} runs, ${players} player(s): ${results[0].classes.join(', ')
 console.log(`Runs won: ${won.length} of ${runs} (${Math.round((won.length * 100) / runs)}%)`);
 console.log(`Runs that reached the boss: ${results.filter((r) => r.floor === boss).length}`);
 console.log(`Health left after a win: ${avg(won.map((r) => r.health))} of ${avg(won.map((r) => r.maxHealth))}`);
+const bought = results.flatMap((r) => r.start.bought);
+const spread = [...new Set(bought)].sort((a, b) => a - b).map((n) => `${n}: ${bought.filter((b) => b === n).length}`).join(', ');
+console.log(`Starting shop: ${avg(bought)} pieces bought a player (${spread}), ${avg(results.map((r) => r.start.rerolls / players))} rerolls a player, ${avg(results.map((r) => r.start.coinsLeft))} coins left`);
 console.log(`At the end: ${avg(results.map((r) => r.pieces / players))} pieces a player, ${avg(results.map((r) => r.cells))} cells owned for a board of ${results[0].boardCells}, board ${avg(results.map((r) => r.fill))}% full in the last fight, ${avg(results.map((r) => r.coins))} coins unspent\n`);
 console.log('floor  fights  won   rounds  health lost');
 for (let floor = 1; floor <= boss; floor++) {

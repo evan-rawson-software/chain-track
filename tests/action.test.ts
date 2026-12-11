@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionKey, applyAction, createRun, needsEveryone, seatOf } from '../src/rules';
+import { actionKey, applyAction, createRun, makeBoard, needsEveryone, seatOf } from '../src/rules';
 import type { Action, Content, Run } from '../src/rules';
 import { testDefs, testEnemy, testRules } from './helpers';
 
@@ -7,6 +7,7 @@ const content: Content = {
   rules: testRules,
   run: {
     startingCoinsPerPlayer: 20,
+    startShop: { stock: 4, classPercent: 50 },
     maxPlayers: 4,
     map: { floors: 2, nodesMin: 1, nodesMax: 1, fixed: { '1': ['fight'], '2': ['shop'] }, weights: { fight: 1 }, minFloor: {}, noRepeat: [] },
     tiers: {
@@ -16,10 +17,10 @@ const content: Content = {
     },
     modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
     rewards: { offers: 2, sizeWeights: [{ fromFloor: 1, weights: { '1': 1, '2': 1 } }] },
-    shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 } },
+    shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 }, reroll: { start: 5, step: 5 } },
     restEvent: 'rest',
   },
-  classes: [{ id: 'a', name: 'A', blurb: '', starters: ['ee', 'blk'], pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', starters: ['tt', 'et'], pool: ['heal'] }],
+  classes: [{ id: 'a', name: 'A', blurb: '', pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', pool: ['heal'] }],
   pieces: Object.values(testDefs).filter((p) => !p.enemy),
   defs: testDefs,
   enemies: [testEnemy(15, 1, 'dummy', 'normal'), testEnemy(15, 1, 'dummy', 'elite'), testEnemy(15, 1, 'dummy', 'boss')],
@@ -36,8 +37,18 @@ const go = (run: Run, ...actions: Action[]): Run =>
     return done.value.run;
   }, run);
 
+/**
+ * Past the starting shop, with player 1 owning "ee" and "blk" and player 2 "tt" and "et". The seed is one
+ * whose first enemy does not stand its jamming piece in the first column, where "ee" goes.
+ */
+const begun = (): Run => {
+  const run = go(createRun(content, 2, 2, 'free'), { kind: 'leave' });
+  const hands = [['ee', 'blk'], ['tt', 'et']].map((defs, owner) => defs.map((def, i) => ({ uid: `p${owner + 1}-${owner * 2 + i + 1}`, def, owner })));
+  return { ...run, board: makeBoard(content.rules, hands), pieceCount: 4 };
+};
+
 describe('actions', () => {
-  const start = createRun(content, 2, 3, 'free');
+  const start = begun();
   const ee = Object.values(start.board.pieces).find((p) => p.def === 'ee')!.uid;
   const tt = Object.values(start.board.pieces).find((p) => p.def === 'tt')!.uid;
   const place: Action = { kind: 'arrange', op: { kind: 'place', uid: ee, x: 0, y: start.board.sources[0].y, rot: 0 } };
@@ -60,6 +71,17 @@ describe('actions', () => {
     expect(go(run, { kind: 'leave' }).phase).toBe('map');
   });
 
+  it('start a run in a shop where each player buys and rerolls from their own shelf, then set out', () => {
+    let run = createRun(content, 2, 3, 'free');
+    expect(run.phase).toBe('shop');
+    const mine = run.shop!.stock.findIndex((item) => item!.player === 1);
+    const price = run.shop!.stock[mine]!.price;
+    run = go(run, { kind: 'buy', index: mine, player: 1 }, { kind: 'reroll', player: 0 });
+    expect(run.coins).toBe(40 - price - 5);
+    expect(run.board.benches.map((bench) => bench.length)).toEqual([0, 1]);
+    expect(go(run, { kind: 'leave' }).phase).toBe('map');
+  });
+
   it('survive being written out and read back, so they can be sent to another player', () => {
     const sent = JSON.parse(JSON.stringify([{ kind: 'travel', index: 0 }, place, { kind: 'beginFight' }, { kind: 'round' }])) as Action[];
     expect(go(JSON.parse(JSON.stringify(start)) as Run, ...sent)).toEqual(go(start, { kind: 'travel', index: 0 }, place, { kind: 'beginFight' }, { kind: 'round' }));
@@ -78,6 +100,7 @@ describe('actions', () => {
     expect(seatOf(start, { kind: 'freePiece', uid: ee })).toBe(0);
     expect(seatOf(start, { kind: 'pickReward', player: 1, choice: 0 })).toBe(1);
     expect(seatOf(start, { kind: 'buy', index: 0, player: 1 })).toBe(1);
+    expect(seatOf(start, { kind: 'reroll', player: 1 })).toBe(1);
   });
 
   it('belong to anyone when they are not about one player\'s pieces', () => {

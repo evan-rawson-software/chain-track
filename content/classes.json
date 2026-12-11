@@ -3,28 +3,24 @@
     "id": "stoker",
     "name": "Stoker",
     "blurb": "Big hits and burn.",
-    "starters": ["brand", "twinflame", "breakwater", "inferno", "hammerfall"],
     "pool": ["bellows", "sparkler", "fork", "twinflame", "inferno", "zigzag", "hammerfall", "meteor", "forge", "kindling", "smoulder", "embertrail", "wildfire", "meltdown", "maul", "pyre", "flareup", "furnace"]
   },
   {
     "id": "keeper",
     "name": "Keeper",
     "blurb": "Builds block, then hits with it.",
-    "starters": ["ripple", "spray", "barnacle", "ram", "stillwater"],
     "pool": ["seawall", "tidalwall", "bulwark", "bastion", "monsoon", "delta", "sluice", "spray", "cobble", "barnacle", "mooring", "stockade", "ram", "batteringram", "citadel", "gatehouse", "laststand"]
   },
   {
     "id": "skirmisher",
     "name": "Skirmisher",
     "blurb": "Many small hits, and staggers.",
-    "starters": ["crosswind", "galeblade", "eddy", "bola", "harpoon"],
     "pool": ["crosswind", "galeblade", "tempest", "thunderhead", "trident", "crossroads", "cyclone", "needle", "splinter", "harpoon", "caltrop", "bola", "trip", "scour", "recoil", "stiletto", "hamstring", "killingblow"]
   },
   {
     "id": "weaver",
     "name": "Weaver",
     "blurb": "Splits the spark and makes pieces fire twice.",
-    "starters": ["prism", "echo", "breakwater", "cinderfall", "siphon"],
     "pool": ["prism", "mend", "confluence", "nexus", "whirlpool", "siphon", "leechvine", "reaver", "tidewraith", "sweep", "tidebreak", "riffle", "riptide", "backdraft", "echo", "chorus", "sanctuary"]
   }
 ]

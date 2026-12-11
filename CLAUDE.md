@@ -90,10 +90,17 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   pieces fill at once, and a board is drawn again when a jam or cut lands, so `lit` in `playback.ts`
   remembers them. It is the `.wipe` path in `boardSvg`, animated in `style.css` over the
   `--beat` that `light` in `playback.ts` sets from `PIECE_BEAT` and the playback speed.
-- **The lobby shows a class's starting pieces and not its pool.** The owner had the section
-  listing the pieces only that class is offered removed, and found two-sentence class
-  descriptions too long: keep a class's `blurb` in `content/classes.json` to a few words. Do not
-  list a class's pool in the lobby.
+- **The lobby's class picker is each class's name and a few words, nothing more.** A class has no
+  starting pieces to show, and the owner had the section listing the pieces only that class is
+  offered removed: do not list a class's pool in the lobby. The owner found two-sentence class
+  descriptions too long: keep a class's `blurb` in `content/classes.json` to a few words.
+- **A run begins in a shop** (the owner's decision, 2026-12-11): no starting pieces, enough coins
+  for about 4 to 6 pieces and one or two rerolls. It is an ordinary shop with `Shop.start` set:
+  each player has a shelf of their own (`ShopItem.player`), the heading is "Choose your first
+  pieces", the leave button reads "Set out", and the board can be arranged there as on the map.
+  What a shelf holds and the reroll's price are proposals in `content/run.json` (`startShop`,
+  `shop.reroll`); `SHELF_NEEDS` in `run.ts` is what every shelf must have. Every shop has the
+  Reroll button. No paragraph of instructions on that screen.
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
   board works" list and the sentence naming its new or moved pieces removed; those pieces are
   ringed on the board instead.
@@ -102,10 +109,12 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
   the bottom.
-- The board can be arranged on the map as well as before a fight (`arrange` allows both phases).
+- The board can be arranged on the map and in the starting shop as well as before a fight
+  (`canArrange` in `run.ts`).
 - **The shop's "Sell pieces" is an open section of tiles, not an accordion** (the owner's request):
   one tile a piece (picture, name, a tag only when on the board or Fixed, a "Sell [coin] N" button),
   spare pieces first. `sellPanel` in `runscreens.ts`; online it shows only this player's pieces.
+  It is left out while there is nothing to sell, as at the start of a run.
 - **The app is split by job.** `app.ts` holds the state, the run and `dispatch`, playing together,
   and `render`, which picks the screen. It makes one `App` (`appstate.ts`) and hands it to the
   parts: `lobbies.ts` (menu, lobbies, settings), `fightscreen.ts` (arranging and the fight),
@@ -217,7 +226,8 @@ plays three seats on one screen with no network.
 
 `src/rules/run.ts` holds a run as plain data (`Run`) and pure functions that each return a new
 run: `createRun`, `travel`, `arrange`, `beginFight`, `fightAdjust`, `fightRound`, `finishFight`,
-`pickReward`, `chooseEvent`, `buy`, `sell`, `buyHeal`, `freePiece`, `leave`. `applyAction` in
+`pickReward`, `chooseEvent`, `buy`, `sell`, `reroll`, `buyHeal`, `freePiece`, `leave`. `createRun`
+returns a run in the starting shop; leaving it goes to the map. `applyAction` in
 `action.ts` calls these for the screens and the host, and nothing else changes a run. A run carries its own fight, so it can be saved at any point and,
 later, sent between players. Every function takes a `Content` bundle (rules, run rules, pieces,
 enemies, events); the app passes the real one from `content.ts` and the tests pass a small fixed
@@ -230,18 +240,18 @@ Numbers for the map, enemy scaling by floor, rewards, the shop and the two modes
 (`EventEffect`). Event amounts are per player. The text describing a choice is built from its
 effects in `src/ui/parts.ts`, so add a line there when adding an effect.
 
-Classes are data in `content/classes.json` (`ClassDef`: `starters` and `pool`). Each player
-chooses one in the lobby and `Run.classes` holds them by seat. The owner decided that the class
-sets the starting pieces and that each class has its own pool, offered in rewards beside the
-generic pieces everyone is offered; which classes, which pieces and the rest are proposals (see
-docs/DESIGN.md). A piece in a class's `pool` is that class's; a piece in no pool is generic
-(`classOfPiece`, `genericPieces`). No player is ever given another class's piece: use `mayTake`
-and `piecesFor` in `run.ts` when adding a way to gain pieces. `runProblems()` checks that no piece
-is in two pools, that each starting set has exactly one piece with two tabs and one with none, an attack and a
-block piece (by `mainEffect`), mostly the class's own pieces, and that a player alone can link all
-of it on the smallest board. The first two and the last are the owner's rules; "mostly its own" is
-a proposal for holding the owner's rule that a set is themed. So changing a starting set can fail
-the content test.
+Classes are data in `content/classes.json` (`ClassDef`: a `pool`, and no starting pieces). Each
+player chooses one in the lobby and `Run.classes` holds them by seat. The owner decided that each
+class has its own pool, offered in rewards beside the generic pieces everyone is offered, and
+(2026-12-11) that a class has no default deck: a run starts in a shop. Which classes, which pieces
+and the rest are proposals (see docs/DESIGN.md). A piece in a class's `pool` is that class's; a
+piece in no pool is generic (`classOfPiece`, `genericPieces`). No player is ever given another
+class's piece: use `mayTake` and `piecesFor` in `run.ts` when adding a way to gain pieces.
+`runProblems()` checks that no piece is in two pools and that each class, from its own pool and
+the generic pieces, can be offered everything `SHELF_NEEDS` asks of a starting shelf (an attack, a
+block piece, by `mainEffect`, and a piece with two tabs). So a change to a pool can fail the
+content test. `mainEffect` and `pieceStrength` are in `strength.ts`, so the run's rules can use
+them.
 
 Two modes, chosen when a run starts (`Run.mode`): `free`, and `fixed`, where a piece that has been
 through a fight on the board cannot be moved (`Run.locked`, `Fight.locked`). The owner asked for

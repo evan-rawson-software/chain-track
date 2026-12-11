@@ -1,7 +1,7 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import { choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, resolveChain, sellPrice, shopHeals } from '../rules';
+import { choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, rerollCost, resolveChain, sellPrice, shopHeals } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, INK, OWNER_COLOR, pieceSvg } from './draw';
@@ -33,7 +33,7 @@ export interface RunCtx {
   home(): void;
   newRun(): void;
   /**
-   * On the map the party can arrange its board. The app supplies the board and
+   * On the map and in the starting shop the party can arrange its board. The app supplies the board and
    * spare pieces that can be worked on, and the detail card for the dock.
    */
   workbench?: { board: HTMLElement[]; detail: HTMLElement | null };
@@ -319,9 +319,12 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
   const heal = healCost(run, content);
   const healBy = Math.floor((run.maxHealth * content.run.shop.heal.percent) / 100);
   const fee = freeCost(run, content);
-  const left = shop.stock.filter((item) => item !== null).length;
+  // In the starting shop each player has a shelf of their own; elsewhere the party shares one.
+  const onShelf = (item: { player?: number } | null): boolean => item !== null && (item.player === undefined || item.player === buyer);
+  const left = shop.stock.filter(onShelf).length;
+  const reroll = rerollCost(run, content, buyer);
   return [
-    h('header', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null), h('h1', {}, 'Shop')),
+    h('header', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null), h('h1', {}, shop.start ? 'Choose your first pieces' : 'Shop')),
     statusStrip(run),
     h(
       'section',
@@ -343,7 +346,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
         : null,
       left === 0 ? h('p', { class: 'fine' }, 'Sold out.') : null,
       shop.stock.map((item, i) =>
-        item === null
+        item === null || !onShelf(item)
           ? null
           : pieceCard(
               defs[item.def],
@@ -358,6 +361,13 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
               mayTake(run, content, item.def, buyer) ? null : h('span', { class: 'fine for-class' }, `For a ${classOfPiece(content, item.def)!.name}`),
             ),
       ),
+      left > 0
+        ? h(
+            'div',
+            { class: 'service reroll' },
+            h('button', { type: 'button', class: 'price', disabled: reroll > run.coins, onclick: () => ctx.act({ kind: 'reroll', player: buyer }) }, 'Reroll', icon('coin'), String(reroll)),
+          )
+        : null,
     ),
     // Shops sell healing only when the run's rules give them some to sell.
     ...(shopHeals(content)
@@ -380,14 +390,20 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
           ),
         ]
       : []),
-    sellPanel(ctx, fee),
-    boardPeek(ctx),
+    ...[sellPanel(ctx, fee)].filter((el): el is HTMLElement => el !== null),
+    // In the starting shop the pieces just bought can be put on the board, as on the map.
+    ...(ctx.workbench ? ctx.workbench.board : [boardPeek(ctx)]),
     h(
       'div',
       { class: 'dock' },
       messageLine(ctx.message),
       ctx.waiting,
-      h('div', { class: 'actions' }, h('button', { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, onclick: () => ctx.act({ kind: 'leave' }) }, 'Leave the shop')),
+      ctx.workbench?.detail ?? null,
+      h(
+        'div',
+        { class: 'actions' },
+        h('button', { type: 'button', class: `primary${ctx.asked({ kind: 'leave' }) ? ' asked' : ''}`, onclick: () => ctx.act({ kind: 'leave' }) }, shop.start ? 'Set out' : 'Leave the shop'),
+      ),
     ),
   ];
 }
@@ -399,15 +415,17 @@ const sellOrder = (p: { placed: boolean; locked: boolean }): number => (p.locked
  * Selling, the counterpart of the pieces for sale: always open, one tile per piece. Online a player sees only
  * their own pieces, since the others' cannot be sold from this device; on one device each player has a group.
  */
-function sellPanel(ctx: RunCtx, fee: number): HTMLElement {
+function sellPanel(ctx: RunCtx, fee: number): HTMLElement | null {
   const { run, defs, content } = ctx;
   const owners = ctx.seat !== null ? [ctx.seat] : run.board.benches.map((_, owner) => owner);
+  // Nothing to sell yet, as at the start of a run: no section at all.
+  if (owners.every((owner) => ownedPieces(run, defs, owner).length === 0)) return null;
   const grid = (owner: number): HTMLElement => {
     const mine = ownedPieces(run, defs, owner)
       .map((p, i) => ({ p, i }))
       .sort((a, b) => sellOrder(a.p) - sellOrder(b.p) || a.i - b.i)
       .map(({ p }) => p);
-    if (mine.length === 0) return h('p', { class: 'fine' }, 'No pieces left to sell.');
+    if (mine.length === 0) return h('p', { class: 'fine' }, 'No pieces to sell.');
     return h(
       'div',
       { class: 'sell-grid' },

@@ -1,5 +1,9 @@
 {
-  "startingCoinsPerPlayer": 15,
+  "startingCoinsPerPlayer": 120,
+  "startShop": {
+    "stock": 6,
+    "classPercent": 67
+  },
   "maxPlayers": 4,
   "map": {
     "floors": 8,
@@ -109,6 +113,10 @@
     "free": {
       "start": 15,
       "step": 10
+    },
+    "reroll": {
+      "start": 5,
+      "step": 5
     }
   },
   "restEvent": "campfire",

@@ -79,19 +79,23 @@ the board, and the party can only add spare pieces.
 
 ## The run
 
+- **The start.** A run begins in a shop, with 120 coins a player and nothing owned. Each player
+  has a shelf of six pieces of their own, mostly of their class, always with an attack, a block
+  piece and a piece with two tabs. A reroll replaces what is left on the shelf (5 coins, then 10,
+  15…). What is not spent is kept. "Set out" goes to the map.
 - **Map.** 8 floors of 2 or 3 places, then a boss. Start anywhere on floor 1 and follow the paths.
   A place is a fight, a hard fight, an event, a shop or a rest.
-- **Classes.** Each player chooses a class in the lobby: Stoker, Keeper, Skirmisher or Weaver. The
-  class sets the five starting pieces, one of them with two tabs and one with none, and has a
-  pool of pieces only its players are offered. The other pieces are generic: everyone is offered
-  them. The party starts with 15 coins a player.
+- **Classes.** Each player chooses a class in the lobby: Stoker, Keeper, Skirmisher or Weaver. A
+  class has a pool of pieces only its players are offered, and no starting pieces. The other
+  pieces are generic: everyone is offered them.
 - **Fights.** Enemies are scaled by floor: more health, stronger and bigger pieces. A win pays
   coins and a choice of three pieces each: one of the enemy's own, one of your class, and a
   generic one. A hard enemy always has a rare piece to win as well, offered as a fourth.
 - **Events.** Ten, each with two or three choices, written as data in `content/events.json`. The
   description of each choice is made from its effects. A rest is an event: heal, or train. Three other events have a choice that heals a little.
 - **Shops.** Five pieces (generic, or of a class in the party and sold only to that class) and a
-  rare one, and any piece can be sold for half its price. Spare pieces cost nothing to keep.
+  rare one, and any piece can be sold for half its price. The stock can be rerolled, as in the
+  starting shop. Spare pieces cost nothing to keep.
 - **Space.** The board is 8 wide and 5 rows for one player, with 2 more rows for each further
   player. It does not grow, and collections do. By the boss a party of four owns more than it can
   place; one or two players do not quite.
@@ -109,9 +113,9 @@ Multiplayer each open a lobby where the player chooses a class and the run's set
 
 A multiplayer lobby has four slots and a four-letter invite code. To play in someone else's lobby,
 a player chooses Multiplayer on their own device and types that lobby's code under "Join a game".
-Each player moves only their own pieces. Steps that move the whole party on (where to go, starting
-a fight, playing a round, an event choice, leaving) happen once every connected player has asked
-for the same one.
+Each player moves only their own pieces, and buys and rerolls only for themselves. Steps that
+move the whole party on (where to go, starting a fight, playing a round, an event choice, leaving
+a shop or an event) happen once every connected player has asked for the same one.
 
 The host's device runs the rules and sends the result to the others. There is no server: devices
 connect to each other directly (WebRTC) and find each other through
@@ -132,22 +136,23 @@ or tap it, to see the numbers.
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
 party health, how an enemy builds and changes its board), `pieces.json` (95 written pieces; rare
 ones are generated), `enemies.json` (8 enemies in three tiers, each with its own pieces and the
-set it builds from), `classes.json` (four classes: their starting pieces and the pieces only they are
-offered), `run.json` (the map, enemy scaling, rewards, shop prices, the two modes) and
-`events.json` (10 events and the rest).
+set it builds from), `classes.json` (four classes and the pieces only they are offered),
+`run.json` (starting coins, the starting shop, the map, enemy scaling, rewards, shop prices and
+rerolls, the two modes) and `events.json` (10 events and the rest).
 
 `npm run sim:run` plays whole runs with an automated party. With the current numbers (measured
-2026-12-09, after the sparks began firing by distance):
+2026-12-11, with the starting shop):
 
 | Party | Pieces can move | Pieces stay put |
 |---|---|---|
-| 1 player | Stoker 44%, Keeper 54%, Skirmisher 26%, Weaver 49% of 200 runs each | not measured |
-| 2 players (Stoker, Keeper) | 64% of 100 | 55% of 60 |
-| 4 players (one of each class) | 60% of 40 | not measured |
+| 1 player | Stoker 30%, Keeper 77%, Skirmisher 31%, Weaver 60% of 100 runs each | not measured |
+| 2 players (Stoker, Keeper) | 48% of 60 | 48% of 60 |
+| 4 players (one of each class) | 55% of 40 | not measured |
 
-Nothing has been retuned since pieces and shops stopped healing or since the firing order
-changed, so these are where the numbers happen to stand, not a target. Earlier measurements are in
-docs/DESIGN.md.
+In the starting shop the automated party buys 4 to 6 pieces a player in almost every run (about 5
+on average). Nothing has been retuned since pieces and shops stopped healing, since the firing order
+changed or since runs began in a shop, so these are where the numbers happen to stand, not a
+target. Earlier measurements are in docs/DESIGN.md.
 
 `npm run sim` plays single fights against every enemy with two automated parties, one that never
 adjusts and one that does. The automated party is poor at arranging a 2D board (it connects about

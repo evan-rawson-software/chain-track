@@ -1028,28 +1028,6 @@ button:disabled {
   grid-template-columns: 1fr 1fr;
 }
 
-.classes h3 {
-  margin: 2px 0 0;
-  font-size: 15px;
-}
-
-.kit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px;
-  background: var(--well);
-  border: 2.5px solid var(--ink);
-  border-radius: 14px;
-}
-
-.kit-detail {
-  padding: 8px 10px;
-  background: var(--well);
-  border: 2.5px solid var(--ink);
-  border-radius: 14px;
-}
-
 /* A choice between two: the one in force is yellow. */
 .row.pick button.on {
   background: var(--yellow);
@@ -1384,8 +1362,13 @@ button:disabled {
   gap: 10px;
 }
 
+/* A shelf's Reroll button, under its pieces. */
+.service.reroll {
+  justify-content: flex-end;
+}
+
 /*
- * Selling: one small tile per piece, on the --well like the enemy's detail and the lobby's kit. Three across
+ * Selling: one small tile per piece, on the --well like the enemy's detail. Three across
  * on a phone, four in the wide layout's side column (the designer asked for the section to be smaller).
  */
 .sell-grid {

@@ -21,8 +21,6 @@ export interface State {
   mode: Mode;
   /** The class chosen in the lobby. */
   classId: string;
-  /** The piece whose facts are shown in the class picker. */
-  kitShown: string | null;
   /** The player a shop is selling to. */
   buyer: number;
   /** How many seats are played on this one screen. One, unless the address asks for more (?seats=3), which is for testing. */
@@ -54,7 +52,7 @@ export function loadRun(): Run | null {
   try {
     const raw = localStorage.getItem(RUN_KEY);
     const saved = raw ? (JSON.parse(raw) as Run) : null;
-    return saved && saved.version === 4 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
+    return saved && saved.version === 5 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
   } catch {
     return null;
   }

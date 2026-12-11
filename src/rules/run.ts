@@ -13,7 +13,8 @@ import { generateMap, reachable } from './map';
 import type { MapNode, MapRules, NodeKind, RunMap } from './map';
 import { makeRng } from './rng';
 import type { Rng } from './rng';
-import type { Board, Defs, EnemyDef, Fight, FightEvent, OpResult, PieceDef, PieceInstance, Rules, Tier } from './types';
+import { mainEffect } from './strength';
+import type { Board, Defs, EnemyDef, Fight, FightEvent, OpResult, PieceDef, Rules, Tier } from './types';
 
 export type { MapNode, NodeKind, RunMap };
 
@@ -70,23 +71,28 @@ export interface TierRules {
 }
 
 /**
- * A class: what a player chooses to be in the lobby. It sets the pieces they
- * start with, and it has a set of pieces of its own that only its players are
- * offered. Every ordinary piece that is in no class's set is generic, and is
- * offered to everyone.
+ * A class: what a player chooses to be in the lobby. It has a set of pieces of
+ * its own that only its players are offered, and no starting pieces: a run
+ * begins in a shop. Every ordinary piece that is in no class's set is generic,
+ * and is offered to everyone.
  */
 export interface ClassDef {
   id: string;
   name: string;
   blurb: string;
-  /** The pieces a player of this class starts with: its own or generic ones. */
-  starters: string[];
   /** The pieces only this class is offered. */
   pool: string[];
 }
 
 export interface RunRules {
+  /** The party's coins at the start, for each player. Most are spent in the starting shop. */
   startingCoinsPerPlayer: number;
+  /**
+   * The shop a run begins in. Each player has a shelf of their own of this many
+   * pieces, sized as on floor 1, about this percent of them from their class's
+   * pool and the rest generic, and none rare.
+   */
+  startShop: { stock: number; classPercent: number };
   /** The most players in one run. */
   maxPlayers: number;
   map: MapRules;
@@ -117,6 +123,8 @@ export interface RunRules {
     heal: { coinsPerPlayer: number; percent: number };
     /** Fixed mode only: the fee to take a piece off the board, and how much it rises each time. */
     free: { start: number; step: number };
+    /** The price of the first reroll in a shop, and how much it rises each time in that shop. */
+    reroll: { start: number; step: number };
   };
   /** The event used for a rest. */
   restEvent: string;
@@ -143,8 +151,24 @@ export interface PieceChange {
   change: 'gained' | 'lost';
 }
 
+/** A piece for sale. `player` marks a piece on one player's own shelf; without it the whole party shares the shelf. */
+export interface ShopItem {
+  def: string;
+  price: number;
+  player?: number;
+}
+
+export interface Shop {
+  stock: (ShopItem | null)[];
+  healed: boolean;
+  /** The shop a run begins in: a shelf for each player, and nothing to arrange on yet. */
+  start: boolean;
+  /** Rerolls so far in this shop, by shelf: one shelf a player in the starting shop, one shared shelf elsewhere. */
+  rerolls: number[];
+}
+
 export interface Run {
-  version: 4;
+  version: 5;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
@@ -181,7 +205,7 @@ export interface Run {
   seenEvents: string[];
   /** A fight an event has set up, which starts when the party moves on. */
   pendingFight: Tier | null;
-  shop: { stock: ({ def: string; price: number } | null)[]; healed: boolean } | null;
+  shop: Shop | null;
   /** How many pieces have been freed in shops, which sets the next fee. */
   freed: number;
   fightsWon: number;
@@ -311,6 +335,51 @@ function makeOffers(d: Run, content: Content, weights: Record<string, number>): 
 }
 
 /**
+ * What every shelf in the starting shop has at least one of, so that a board
+ * can always be started: an attack, a block piece and a piece with two or
+ * more tabs. A piece counts by its main effect, which is also its colour.
+ */
+export const SHELF_NEEDS: [string, (p: PieceDef) => boolean][] = [
+  ['an attack', (p) => mainEffect(p) === 'damage' || mainEffect(p) === 'bash'],
+  ['a block piece', (p) => mainEffect(p) === 'block'],
+  ['a piece with two tabs', (p) => p.ports.filter((port) => port.kind === 'tab').length >= 2],
+];
+
+/**
+ * `count` pieces for one player's shelf in the starting shop: sized as on
+ * floor 1, about `classPercent` of them from the player's class and the rest
+ * generic, never another class's and never rare. What `SHELF_NEEDS` asks for
+ * comes first, as far as there is room, and then the shelf is shuffled.
+ */
+function drawShelf(d: Run, content: Content, player: number, count: number): string[] {
+  const rng = rngOf(d);
+  const weights = sizeWeights(content, 1);
+  const own = ownPieces(d, content, player);
+  const generic = genericPieces(content);
+  const list: string[] = [];
+  // A piece not yet on the shelf, of a size for floor 1 if there is one.
+  const fresh = (from: PieceDef[]): string | null => randomPiece(rng, from, weights, list) ?? randomPiece(rng, from, ANY_SIZE, list);
+  while (list.length < count) {
+    const classFirst = rng.int(100) < content.run.startShop.classPercent;
+    const sources = classFirst ? [own, generic] : [generic, own];
+    const missing = SHELF_NEEDS.find(([, ok]) => !list.some((id) => ok(content.defs[id])));
+    const fits = missing ? missing[1] : () => true;
+    let next: string | null = null;
+    for (const from of sources) next ??= fresh(from.filter(fits));
+    // Only when the pools are too small: a second copy of what meets the need, then anything at all.
+    for (const from of sources) next ??= randomPiece(rng, from.filter(fits), ANY_SIZE, []);
+    for (const from of sources) next ??= fresh(from) ?? randomPiece(rng, from, ANY_SIZE, []);
+    if (!next) break;
+    list.push(next);
+  }
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+/**
  * What each player may choose from after beating an enemy (the owner's rule):
  * one piece from the enemy's pool, which is always one of the pieces only
  * that enemy has; one from the pool of the player's class; and one generic
@@ -342,21 +411,19 @@ function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | n
 }
 
 /**
- * Start a run. `classes` is each player's class by seat; a seat with none, or
- * with one that does not exist, is given the classes in turn.
+ * Start a run, in the starting shop: the party owns nothing yet and buys its
+ * first pieces there. `classes` is each player's class by seat; a seat with
+ * none, or with one that does not exist, is given the classes in turn.
  */
 export function createRun(content: Content, players: number, seed: number, mode: Mode, classes: string[] = []): Run {
-  const hands: PieceInstance[][] = [];
   const chosen: string[] = [];
-  let pieceCount = 0;
   for (let owner = 0; owner < players; owner++) {
     const cls = content.classes.find((c) => c.id === classes[owner]) ?? content.classes[owner % content.classes.length];
     chosen.push(cls.id);
-    hands.push(cls.starters.map((def) => ({ uid: `p${owner + 1}-${++pieceCount}`, def, owner })));
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
-  return {
-    version: 4,
+  const run: Run = {
+    version: 5,
     seed,
     draws: 0,
     mode,
@@ -367,11 +434,11 @@ export function createRun(content: Content, players: number, seed: number, mode:
     health: maxHealth,
     maxHealth,
     coins: content.run.startingCoinsPerPlayer * players,
-    board: makeBoard(content.rules, hands),
+    board: makeBoard(content.rules, Array.from({ length: players }, () => [])),
     generated: {},
-    pieceCount,
+    pieceCount: 0,
     locked: [],
-    phase: 'map',
+    phase: 'shop',
     encounter: null,
     lastEnemy: null,
     fight: null,
@@ -383,6 +450,12 @@ export function createRun(content: Content, players: number, seed: number, mode:
     freed: 0,
     fightsWon: 0,
   };
+  const stock: ShopItem[] = [];
+  for (let player = 0; player < players; player++) {
+    for (const def of drawShelf(run, content, player, content.run.startShop.stock)) stock.push({ def, price: priceOf(content.defs[def], content), player });
+  }
+  run.shop = { stock, healed: false, start: true, rerolls: Array.from({ length: players }, () => 0) };
+  return run;
 }
 
 // ---- fights ---------------------------------------------------------------
@@ -424,9 +497,14 @@ export function encounterStrength(run: Run, content: Content): number {
   return Math.max(1, Math.floor((byFloor * (100 + content.rules.foe.strengthPerExtraPlayerPercent * (run.players - 1))) / 100));
 }
 
-/** On the map and before a fight: put down, move or take off a piece, as often as the party likes. */
+/** Can the board be arranged now? On the map, before a fight, and in the starting shop. */
+export function canArrange(run: Run): boolean {
+  return run.phase === 'arrange' || run.phase === 'map' || (run.phase === 'shop' && run.shop?.start === true);
+}
+
+/** On the map, before a fight and in the starting shop: put down, move or take off a piece, as often as the party likes. */
 export function arrange(run: Run, content: Content, op: Adjustment): OpResult<Run> {
-  if (run.phase !== 'arrange' && run.phase !== 'map') return fail('The party is not arranging the board now.');
+  if (!canArrange(run)) return fail('The party is not arranging the board now.');
   if (!run.board.pieces[op.uid]) return fail('There is no such piece.');
   if (run.locked.includes(op.uid)) {
     return fail('That piece has been through a fight on the board, so in this mode it stays where it is. A shop can free it.');
@@ -524,22 +602,26 @@ export function pickReward(run: Run, content: Content, player: number, choice: n
 
 // ---- the map --------------------------------------------------------------
 
+/** A shop stocks generic pieces and pieces of the classes in the party. A class's piece is sold only to that class. */
+function partyPieces(d: Run, content: Content): PieceDef[] {
+  return content.pieces.filter((p) => {
+    const cls = classOfPiece(content, p.id);
+    return !cls || d.classes.includes(cls.id);
+  });
+}
+
 function enterShop(d: Run, content: Content): void {
   const rng = rngOf(d);
   const shop = content.run.shop;
   const weights = sizeWeights(content, floorOf(d));
-  // A shop stocks generic pieces and pieces of the classes in the party. A class's piece is sold only to that class.
-  const inParty = content.pieces.filter((p) => {
-    const cls = classOfPiece(content, p.id);
-    return !cls || d.classes.includes(cls.id);
-  });
-  const stock: { def: string; price: number }[] = [];
+  const inParty = partyPieces(d, content);
+  const stock: ShopItem[] = [];
   for (let i = 0; i < shop.stock; i++) {
     const pick = randomPiece(rng, inParty, weights, stock.map((s) => s.def));
     if (pick) stock.push({ def: pick, price: shop.prices[String(content.defs[pick].cells.length)] });
   }
   for (let i = 0; i < shop.rareStock; i++) stock.push({ def: makeRare(d, content), price: shop.rarePrice });
-  d.shop = { stock, healed: false };
+  d.shop = { stock, healed: false, start: false, rerolls: [0] };
   d.phase = 'shop';
 }
 
@@ -685,6 +767,7 @@ export function buy(run: Run, content: Content, index: number, player: number): 
   const item = run.phase === 'shop' ? run.shop?.stock[index] : null;
   if (!item) return fail('That is not for sale.');
   if (player < 0 || player >= run.players) return fail('There is no such player.');
+  if (item.player !== undefined && item.player !== player) return fail('That is on another player\'s shelf.');
   if (!mayTake(run, content, item.def, player)) {
     const cls = classOfPiece(content, item.def)!;
     return fail(`That is a ${cls.name} piece. Only a ${cls.name} can take it.`);
@@ -724,6 +807,58 @@ export function buyHeal(run: Run, content: Content): OpResult<Run> {
   d.coins -= cost;
   d.health = Math.min(d.maxHealth, d.health + Math.floor((d.maxHealth * content.run.shop.heal.percent) / 100));
   d.shop!.healed = true;
+  return { ok: true, value: d };
+}
+
+/** Which shelf of the shop a player buys from and rerolls: their own in the starting shop, the shared one elsewhere. */
+const shelfOf = (shop: Shop, player: number): number => (shop.start ? player : 0);
+
+/** What the next reroll costs this player. It rises with each reroll of the same shelf, in this shop. */
+export function rerollCost(run: Run, content: Content, player: number): number {
+  const done = run.shop ? run.shop.rerolls[shelfOf(run.shop, player)] ?? 0 : 0;
+  return content.run.shop.reroll.start + content.run.shop.reroll.step * done;
+}
+
+/**
+ * Replace every piece still for sale on this player's shelf with new ones, for
+ * coins. In the starting shop that is the player's own shelf, drawn by the same
+ * rules as at first; in any other shop it is the shared stock, drawn as that
+ * shop draws it, a rare piece for a rare piece. Places already sold stay empty.
+ */
+export function reroll(run: Run, content: Content, player: number): OpResult<Run> {
+  if (run.phase !== 'shop' || !run.shop) return fail('There is no shop here.');
+  if (player < 0 || player >= run.players) return fail('There is no such player.');
+  const shelf = shelfOf(run.shop, player);
+  const places = run.shop.stock.map((item, i) => (item && (!run.shop!.start || item.player === player) ? i : -1)).filter((i) => i >= 0);
+  if (places.length === 0) return fail('There is nothing left to reroll.');
+  const cost = rerollCost(run, content, player);
+  if (cost > run.coins) return fail(`A reroll costs ${cost} coins and the party has ${run.coins}.`);
+  const d = draft(run);
+  const shop = d.shop!;
+  d.coins -= cost;
+  shop.rerolls[shelf] = (shop.rerolls[shelf] ?? 0) + 1;
+  const defs = runDefs(d, content);
+  if (shop.start) {
+    const fresh = drawShelf(d, content, player, places.length);
+    places.forEach((at, i) => {
+      shop.stock[at] = fresh[i] ? { def: fresh[i], price: priceOf(content.defs[fresh[i]], content), player } : null;
+    });
+  } else {
+    const rng = rngOf(d);
+    const inParty = partyPieces(d, content);
+    const weights = sizeWeights(content, floorOf(d));
+    const rares = places.filter((at) => defs[shop.stock[at]!.def].rare);
+    const plain = places.filter((at) => !rares.includes(at));
+    // Pieces kept on the shelf are not drawn again; those being replaced may be.
+    const not = shop.stock.filter((item, at) => item && !places.includes(at)).map((item) => item!.def);
+    for (const at of plain) {
+      const pick = randomPiece(rng, inParty, weights, not);
+      shop.stock[at] = pick ? { def: pick, price: priceOf(content.defs[pick], content) } : null;
+      if (pick) not.push(pick);
+    }
+    for (const at of rares) shop.stock[at] = { def: makeRare(d, content), price: content.run.shop.rarePrice };
+  }
+  prune(d);
   return { ok: true, value: d };
 }
 

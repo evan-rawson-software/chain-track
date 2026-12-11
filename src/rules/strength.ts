@@ -1,0 +1,78 @@
+// How strong a piece is and what kind of piece it is, worked out from its
+// effects alone. No content is read here, so the run's rules can use it too.
+
+import type { Effect, PieceDef } from './types';
+
+/**
+ * A rough measure of how hard a piece hits, for checking that strength follows
+ * the connectors: damage counts every hit, block, heal and weaken count as
+ * written, and a point of extra Charge counts as 4.
+ */
+export function pieceStrength(p: PieceDef): number {
+  return p.effects.reduce((n, e) => n + effectStrength(e), 0) + (p.anchor ? 2 : 0);
+}
+
+/** What one effect adds to a piece's strength. */
+export function effectStrength(e: Effect): number {
+  // A piece that grows is counted as three rounds in, and one that likes a crowd as having two neighbours.
+  const extra = (x: { grow?: number; near?: number }) => (x.grow ?? 0) * 3 + (x.near ?? 0) * 2;
+  switch (e.kind) {
+    case 'damage': {
+      const base = e.amount * (e.hits ?? 1);
+      // Ignoring block is worth a third more, and healing by the damage done half as much again.
+      // So is doubling when one side or the other is at half health: it holds about half the time.
+      return Math.floor((base * (e.pierce ? 4 : 3) * (e.leech ? 3 : 2) * (e.wounded || e.finish ? 3 : 2)) / 12) + extra(e);
+    }
+    case 'block':
+      return Math.floor((e.amount * (e.wounded ? 3 : 2)) / 2) + extra(e);
+    case 'charge':
+      return e.amount * 4;
+    // Weaken is a percent: three points of it count as one.
+    case 'weaken':
+      return Math.floor(e.amount / 3);
+    case 'thorns':
+      return e.amount * 4;
+    // Burn lands once for each piece the other side has yet to fire: counted as four.
+    case 'burn':
+      return e.amount * 4;
+    // A ward stops one hit, whatever its size.
+    case 'ward':
+      return e.amount * 5;
+    // Expose is a percent, like weaken.
+    case 'expose':
+      return Math.floor(e.amount / 3);
+    // Stolen block is only there to take when the other side has raised some.
+    case 'steal':
+      return Math.floor((e.amount * 2) / 3);
+    // What an echo is worth depends on the piece after it.
+    case 'echo':
+      return 10;
+    case 'jam':
+    case 'cut':
+      return 6;
+    case 'strip':
+      return Math.floor(e.amount / 2);
+    case 'stagger':
+      return 8;
+    case 'clear':
+      return 4;
+    // What a piece costs its own side counts against it.
+    case 'backlash':
+      return -Math.floor(e.amount / 2);
+    // A percent of the side's block: ten points of it count as one.
+    case 'bash':
+      return Math.floor(e.amount / 10);
+    case 'heal':
+      return e.amount;
+  }
+}
+
+/**
+ * The effect that makes up most of a piece's strength, for showing at a glance
+ * what kind of piece it is. Of two that count the same, the one written first.
+ */
+export function mainEffect(p: PieceDef): Effect['kind'] {
+  let best = p.effects[0];
+  for (const e of p.effects) if (effectStrength(e) > effectStrength(best)) best = e;
+  return best.kind;
+}

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { HostCore } from '../src/net/host';
 import { tidyCode } from '../src/net/protocol';
-import type { Action, Content } from '../src/rules';
+import { leave, makeBoard } from '../src/rules';
+import type { Action, Content, Run } from '../src/rules';
 import { testDefs, testEnemy, testRules } from './helpers';
 
 const tier = { healthPercent: 100, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerFloor: 0, coinsPerPlayer: 10, rarePercent: 0 };
@@ -9,15 +10,16 @@ const content: Content = {
   rules: testRules,
   run: {
     startingCoinsPerPlayer: 20,
+    startShop: { stock: 4, classPercent: 50 },
     maxPlayers: 4,
     map: { floors: 2, nodesMin: 2, nodesMax: 2, fixed: { '1': ['fight'], '2': ['shop'] }, weights: { fight: 1 }, minFloor: {}, noRepeat: [] },
     tiers: { normal: tier, elite: tier, boss: tier },
     modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
     rewards: { offers: 2, sizeWeights: [{ fromFloor: 1, weights: { '1': 1, '2': 1 } }] },
-    shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 } },
+    shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 }, reroll: { start: 5, step: 5 } },
     restEvent: 'rest',
   },
-  classes: [{ id: 'a', name: 'A', blurb: '', starters: ['ee', 'blk'], pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', starters: ['tt', 'et'], pool: ['heal'] }],
+  classes: [{ id: 'a', name: 'A', blurb: '', pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', pool: ['heal'] }],
   pieces: Object.values(testDefs).filter((p) => !p.enemy),
   defs: testDefs,
   enemies: [testEnemy(1000, 1, 'dummy', 'normal'), testEnemy(1000, 1, 'dummy', 'elite'), testEnemy(1000, 1, 'dummy', 'boss')],
@@ -33,6 +35,20 @@ const game = (guests = 1) => {
   return core;
 };
 const go: Action = { kind: 'travel', index: 0 };
+
+/** What each class's players own in these tests. A run starts with nothing, so a test that needs pieces is given these. */
+const kits: Record<string, string[]> = { a: ['ee', 'blk'], b: ['tt', 'et'] };
+
+/** Start the run and put the party past the starting shop, on the map, each player owning their class's kit. */
+const begin = (core: HostCore, seed = 5): Run => {
+  core.start(seed);
+  const left = leave(core.run!, content);
+  if (!left.ok) throw new Error(left.reason);
+  let count = 0;
+  const hands = left.value.classes.map((cls, owner) => kits[cls].map((def) => ({ uid: `p${owner + 1}-${++count}`, def, owner })));
+  core.run = { ...left.value, board: makeBoard(content.rules, hands), pieceCount: count };
+  return core.run;
+};
 
 describe('the lobby', () => {
   it('seats the host first and guests in the order they arrive', () => {
@@ -113,7 +129,9 @@ describe('the lobby', () => {
     expect(core.lobby.seats.map((s) => s.classId)).toEqual(['b', 'b', 'a', 'a']);
     const run = core.start(5);
     expect(run.classes).toEqual(['b', 'b', 'a', 'a']);
-    expect(run.board.benches.map((bench) => bench.map((uid) => run.board.pieces[uid].def))).toEqual([['tt', 'et'], ['tt', 'et'], ['ee', 'blk'], ['ee', 'blk']]);
+    // Each starts in the shop with a shelf of their own, and nothing of another class's on it.
+    expect(run.phase).toBe('shop');
+    for (const item of run.shop!.stock) expect(content.classes.find((c) => c.id !== run.classes[item!.player!])!.pool).not.toContain(item!.def);
     // Once the game has started, the class is settled.
     core.setClass('g2', 'b');
     expect(core.lobby.seats[2].classId).toBe('a');
@@ -132,7 +150,7 @@ describe('who may do what', () => {
 
   it('lets a player move only their own pieces', () => {
     const core = game();
-    const run = core.start(5);
+    const run = begin(core);
     const mine = Object.values(run.board.pieces).find((p) => p.owner === 0 && p.def === 'ee')!.uid;
     const place: Action = { kind: 'arrange', op: { kind: 'place', uid: mine, x: 0, y: run.board.sources[0].y, rot: 0 } };
     expect(core.act(1, place)).toEqual({ kind: 'refused', reason: 'That belongs to another player.' });
@@ -140,16 +158,30 @@ describe('who may do what', () => {
     expect(core.run!.board.placed).toHaveLength(1);
   });
 
+  it('lets a player buy and reroll only on their own shelf in the starting shop', () => {
+    const core = game();
+    const run = core.start(5);
+    const theirs = run.shop!.stock.findIndex((item) => item!.player === 1);
+    expect(core.act(0, { kind: 'buy', index: theirs, player: 0 })).toEqual({ kind: 'refused', reason: 'That is on another player\'s shelf.' });
+    expect(core.act(0, { kind: 'reroll', player: 1 })).toEqual({ kind: 'refused', reason: 'That belongs to another player.' });
+    expect(core.act(1, { kind: 'reroll', player: 1 }).kind).toBe('done');
+    expect(core.act(1, { kind: 'buy', index: theirs, player: 1 }).kind).toBe('done');
+    // Setting out waits for everyone, as leaving any shop does.
+    expect(core.act(0, { kind: 'leave' }).kind).toBe('waiting');
+    expect(core.act(1, { kind: 'leave' }).kind).toBe('done');
+    expect(core.run!.phase).toBe('map');
+  });
+
   it('lets a player choose and buy only for themselves', () => {
     const core = game();
-    core.start(5);
+    begin(core);
     expect(core.act(0, { kind: 'pickReward', player: 1, choice: 0 })).toMatchObject({ kind: 'refused' });
     expect(core.act(0, { kind: 'buy', index: 0, player: 1 })).toMatchObject({ kind: 'refused' });
   });
 
   it('passes on the rules\' own refusal', () => {
     const core = game();
-    core.start(5);
+    begin(core);
     expect(core.act(0, { kind: 'beginFight' })).toEqual({ kind: 'refused', reason: 'There is no fight to start.' });
     expect(core.votes).toEqual({});
   });
@@ -158,7 +190,7 @@ describe('who may do what', () => {
 describe('steps that move the whole party on', () => {
   it('wait until every player has asked for the same one', () => {
     const core = game(2);
-    core.start(5);
+    begin(core);
     expect(core.act(0, go)).toEqual({ kind: 'waiting', votes: { 'travel:0': [0] } });
     expect(core.act(2, go)).toEqual({ kind: 'waiting', votes: { 'travel:0': [0, 2] } });
     expect(core.run!.phase).toBe('map');
@@ -169,14 +201,14 @@ describe('steps that move the whole party on', () => {
 
   it('take a request back when the player asks again', () => {
     const core = game();
-    core.start(5);
+    begin(core);
     core.act(0, go);
     expect(core.act(0, go)).toEqual({ kind: 'waiting', votes: {} });
   });
 
   it('give each player one request: asking for something else replaces it', () => {
     const core = game();
-    core.start(5);
+    begin(core);
     core.act(0, go);
     expect(core.act(0, { kind: 'travel', index: 1 })).toEqual({ kind: 'waiting', votes: { 'travel:1': [0] } });
     // The other player agrees with the first idea, which the first player has dropped.
@@ -186,13 +218,13 @@ describe('steps that move the whole party on', () => {
 
   it('happen at once with one player', () => {
     const core = game(0);
-    core.start(5);
+    begin(core);
     expect(core.act(0, go).kind).toBe('done');
   });
 
   it('do not wait for a player who has dropped out, and drop that player\'s requests', () => {
     const core = game(2);
-    core.start(5);
+    begin(core);
     core.act(2, go);
     core.leave('g2');
     expect(core.votes).toEqual({});
@@ -202,7 +234,7 @@ describe('steps that move the whole party on', () => {
 
   it('are asked afresh once anything changes the run', () => {
     const core = game();
-    const run = core.start(5);
+    const run = begin(core);
     core.act(0, go);
     const mine = Object.values(run.board.pieces).find((p) => p.owner === 1)!.uid;
     const spot = { kind: 'place' as const, uid: mine, x: 5, y: 0, rot: 0 as const };
@@ -212,7 +244,7 @@ describe('steps that move the whole party on', () => {
 
   it('do not hold up what a player does alone', () => {
     const core = game();
-    core.start(5);
+    begin(core);
     core.act(0, go);
     core.act(1, go);
     // In the fight, an adjustment by one player needs nobody else.
