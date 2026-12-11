@@ -18,8 +18,10 @@ Three questions. Is arranging the board, then repairing it round by round, fun? 
 collection that outgrows the board make for good choices over a run? And is reading the enemy's
 board, and timing your own against it, a good puzzle?
 
-It has a short run: a map of 8 floors and a boss, with fights, events, shops and rests. Health,
-coins, pieces and the board carry on from place to place. It can be played alone, or by up to
+A run is three floors. Each floor is a map of 8 stops (fights, events, shops and rests) and then a
+boss. Beating the first and second boss heals the party, adds a row to the board and opens the next
+floor; beating the third wins the run. Health, coins, pieces and the board carry on from place to
+place. It can be played alone, or by up to
 four players on a device each: one creates a game and the others join with its invite code.
 
 There are two modes. In one, pieces can be moved: rearrange before every fight and spend
@@ -89,12 +91,15 @@ the board, and the party can only add spare pieces.
   has a shelf of six pieces of their own, mostly of their class, always with an attack, a block
   piece and a piece with two tabs. A reroll replaces what is left on the shelf (5 coins, then 10,
   15…). What is not spent is kept. "Set out" goes to the map.
-- **Map.** 8 floors of 2 or 3 places, then a boss. Start anywhere on floor 1 and follow the paths.
-  A place is a fight, a hard fight, an event, a shop or a rest.
+- **Floors and the map.** Three floors, each with its own map: 8 stops of 2 or 3 places, then the
+  floor's boss (Rust Colossus, Mirror Warden, The Unraveller). Start anywhere at stop 1 and follow
+  the paths. A place is a fight, a hard fight, an event, a shop or a rest; stop 8 is a rest or a
+  shop. After the first and second boss: coins, a piece each, healed to full, a new row on the
+  board (and on every enemy's), and the next floor's map.
 - **Classes.** Each player chooses a class in the lobby: Stoker, Keeper, Skirmisher or Weaver. A
   class has a pool of pieces only its players are offered, and no starting pieces. The other
   pieces are generic: everyone is offered them.
-- **Fights.** Enemies are scaled by floor: more health, stronger and bigger pieces. A win pays
+- **Fights.** Enemies are scaled by stop and by floor: more health, stronger and bigger pieces. A win pays
   coins and a choice of three pieces each: one of the enemy's own, one of your class, and a
   generic one. A hard enemy always has a rare piece to win as well, offered as a fourth.
 - **Events.** Ten, each with two or three choices, written as data in `content/events.json`. The
@@ -103,8 +108,9 @@ the board, and the party can only add spare pieces.
   rare one, and any piece can be sold for half its price. The stock can be rerolled, as in the
   starting shop. Spare pieces cost nothing to keep.
 - **Space.** The board is 8 wide and 5 rows for one player, with 2 more rows for each further
-  player. It does not grow, and collections do. By the boss a party of four owns more than it can
-  place; one or two players do not quite.
+  player, and a row more after each of the first two bosses (5, 6 and 7 rows alone). The enemy's
+  board is always the same size. Collections grow much faster: from the second boss on every party
+  owns more than its board holds.
 - **Pieces stay put.** In that mode a piece that has been through a fight on the board is drawn
   with a pin and cannot be moved, turned or taken off. A shop will free one for a rising fee.
   Enemies have 45% of their health and their pieces 65% of their strength.
@@ -131,7 +137,7 @@ drops can join again with the same code. The host can leave and carry the game o
 For testing: `?seats=3` plays three seats on one screen, and `?net=local` connects pages in the
 same browser without the network.
 
-Simplifications, to be replaced later: one act; the host cannot be changed; any player can spend
+Simplifications, to be replaced later: later floors have the same enemies and events as the first; the host cannot be changed; any player can spend
 the shared purse.
 
 A piece shows an icon for each kind of thing it does and no amounts. Rest the pointer on a piece,
@@ -145,22 +151,26 @@ party health, how an enemy builds and changes its board, how copies roll their c
 rolls where they sit and their shapes; rare ones are generated), `enemies.json` (8 enemies in three tiers, each with its own pieces and the
 set it builds from), `classes.json` (four classes, the pieces only they are offered and the
 connector shapes they lean to),
-`run.json` (starting coins, the starting shop, the map, enemy scaling, rewards, shop prices and
+`run.json` (starting coins, the starting shop, the floors and their bosses, what a boss brings, each floor's map, enemy scaling, rewards, shop prices and
 rerolls, the two modes) and `events.json` (10 events and the rest).
 
-`npm run sim:run` plays whole runs with an automated party. With the current numbers (measured
-2026-12-11, with the starting shop and rolled connectors):
+`npm run sim:run` plays whole three-floor runs with an automated party and prints how many runs
+reached and beat each boss, and how full the board was at each. With the current numbers
+(measured 2026-12-11, after the enemy's strength was tuned for three floors):
 
-| Party | Pieces can move | Pieces stay put |
-|---|---|---|
-| 1 player | Stoker 27%, Keeper 65%, Skirmisher 25%, Weaver 43% of 100 runs each | not measured |
-| 2 players (Stoker, Keeper) | 52% of 60 | 48% of 60 |
-| 4 players (one of each class) | 50% of 40 | not measured |
+| Party | Runs | Beat boss 1 | Beat boss 2 | Won |
+|---|---|---|---|---|
+| Stoker alone | 60 | 38 | 20 | 12% |
+| Keeper alone | 60 | 43 | 39 | 60% |
+| Skirmisher alone | 60 | 45 | 31 | 20% |
+| Weaver alone | 60 | 44 | 36 | 48% |
+| Stoker and Keeper | 40 | 30 | 22 | 35% |
+| Stoker and Keeper, pieces stay put | 30 | 21 | 14 | 30% |
+| One of each class | 20 | 16 | 8 | 20% |
 
-In the starting shop the automated party buys 4 to 6 pieces a player in almost every run (about 5
-on average). Nothing has been retuned since pieces and shops stopped healing, since the firing order
-changed, since runs began in a shop or since connectors were rolled, so these are where the numbers happen to stand, not a
-target. Earlier measurements are in docs/DESIGN.md.
+A lone player wins 35% on average over the classes, which are far apart. By the last boss a lone
+player owns about 88 cells of pieces for a board of 56, two players 188 for 72, four 368 for 104.
+Earlier measurements, and the board-space table, are in docs/DESIGN.md.
 
 `npm run sim` plays single fights against every enemy with two automated parties, one that never
 adjusts and one that does. The automated party is poor at arranging a 2D board (it connects about

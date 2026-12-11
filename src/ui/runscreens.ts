@@ -1,13 +1,13 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import { baseOf, choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, rerollCost, resolveChain, sellPrice, shopHeals } from '../rules';
+import { baseOf, choiceCost, classOf, classOfPiece, floorCount, freeCost, healCost, linksOf, mayTake, NO_MARKS, onLastFloor, reachable, rerollCost, resolveChain, sellPrice, shopHeals } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, INK, OWNER_COLOR, pieceSvg } from './draw';
 import { iconAt } from './icons';
 import { effectsText, icon, keywordChip, menuButton, messageLine, ownedPieces, pieceCard, pieceName } from './parts';
-import { effectText, KEYWORDS } from './text';
+import { effectText, KEYWORDS, whereText } from './text';
 
 export interface RunCtx {
   run: Run;
@@ -46,22 +46,28 @@ const KIND_ABOUT: Record<NodeKind, string> = {
   event: 'Something on the road, with a choice to make.',
   shop: 'Buy pieces, and sell ones you do not use.',
   rest: 'Heal, or train to raise max health.',
-  boss: 'The end of the run.',
+  boss: 'Beat it to climb to the next floor.',
 };
+/** What the boss at the top of the last floor is. */
+const LAST_BOSS_ABOUT = 'The last boss. Beat it to win the run.';
 const KIND_COLOR: Record<NodeKind, string> = { fight: '#ff8a3d', elite: '#f03e5a', event: '#b88cff', shop: '#ffd23f', rest: '#7df2a8', boss: '#ffffff' };
 const KIND_ICON: Record<NodeKind, 'damage' | 'thorns' | 'shop' | 'rest' | 'boss' | null> = { fight: 'damage', elite: 'thorns', event: null, shop: 'shop', rest: 'rest', boss: 'boss' };
 
-/** Where the party stands: floor and mode on the left, health and coins as counters on the right. Shown at the top of every screen of a run. */
-export function statusStrip(run: Run, showHealth = true): HTMLElement {
-  const floors = run.map.floors.length;
+/**
+ * Where the party stands: floor, stop and mode on the left, health and coins as
+ * counters on the right. Shown at the top of every screen of a run.
+ */
+export function statusStrip(run: Run, content: Content, showHealth = true): HTMLElement {
+  const where = whereText(run, floorCount(content));
+  const mode = run.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move';
   return h(
     'div',
     { class: 'run-strip' },
     h(
       'div',
       { class: 'strip-where' },
-      h('strong', {}, floorOf(run) === 0 ? 'Setting out' : `Floor ${floorOf(run)} of ${floors}`),
-      h('span', {}, run.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move'),
+      h('strong', {}, run.shop?.start ? 'Setting out' : where.floor),
+      h('span', {}, run.shop?.start || !where.stop ? mode : `${where.stop} · ${mode}`),
     ),
     h(
       'div',
@@ -85,8 +91,8 @@ const MAP_W = 340;
  * can go next carry a "Go" tag.
  */
 function mapSvg(run: Run): string {
-  const floors = run.map.floors;
-  // Floor 1 is the bottom row and the boss is the top one.
+  // This floor's map only. Stop 1 is the bottom row and the floor's boss is the top one.
+  const floors = run.map.stops;
   const rowY = (f: number) => 40 + (floors.length - 1 - f) * ROW;
   const at = (f: number, i: number) => ({ x: Math.round(18 + ((MAP_W - 18) * (i + 1)) / (floors[f].length + 1)), y: rowY(f) });
   const open = reachable(run.map, run.path);
@@ -132,7 +138,8 @@ function mapSvg(run: Run): string {
           : `<text x="${a.x}" y="${a.y + r + 16}" font-size="11" font-weight="${next ? 700 : 500}" text-anchor="middle" fill="${missed ? '#aab1f2' : '#ffffff'}" stroke="#1b1f5e" stroke-width="4" paint-order="stroke">${KIND_NAME[node.kind]}</text>`) +
         '</g>';
     }
-    far += `<text x="15" y="${rowY(f)}" font-size="11"font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#aab1f2">${f + 1}</text>`;
+    // Each stop is numbered; the boss's row is not a stop.
+    if (f < floors.length - 1) far += `<text x="15" y="${rowY(f)}" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#aab1f2">${f + 1}</text>`;
   }
   return (
     `<svg viewBox="0 0 ${MAP_W} ${height}" class="map-svg" role="img" aria-label="The map">` +
@@ -174,10 +181,11 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
       if (node) ctx.act({ kind: 'travel', index: Number(node.getAttribute('data-index')) });
     },
   });
-  const kinds = [...new Set(run.map.floors.flat().map((n) => n.kind))];
+  const kinds = [...new Set(run.map.stops.flat().map((n) => n.kind))];
+  const about = (kind: NodeKind) => (kind === 'boss' && onLastFloor(run, ctx.content) ? LAST_BOSS_ABOUT : KIND_ABOUT[kind]);
   return [
     h('header', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null), h('h1', {}, 'The map'), h('span', { class: 'fine' }, `Run ${run.seed}`)),
-    statusStrip(run),
+    statusStrip(run, ctx.content),
     h(
       'section',
       { class: 'panel map-panel' },
@@ -188,7 +196,7 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
       'details',
       { class: 'panel legend' },
       h('summary', {}, 'What the places are'),
-      h('ul', {}, kinds.map((kind) => h('li', {}, h('span', { class: 'legend-dot', style: `background:${KIND_COLOR[kind]}` }), h('span', {}, h('strong', {}, KIND_NAME[kind]), ` ${KIND_ABOUT[kind]}`)))),
+      h('ul', {}, kinds.map((kind) => h('li', {}, h('span', { class: 'legend-dot', style: `background:${KIND_COLOR[kind]}` }), h('span', {}, h('strong', {}, KIND_NAME[kind]), ` ${about(kind)}`)))),
     ),
     ...(ctx.workbench ? ctx.workbench.board : [boardPeek(ctx), piecesPanel(ctx)]),
     h(
@@ -218,11 +226,33 @@ function boardPeek(ctx: RunCtx): HTMLElement {
 
 // ---- rewards --------------------------------------------------------------
 
+/**
+ * After beating a floor's boss, until the party moves on: three short lines
+ * saying the party is healed, the board has a new row, and the next floor begins.
+ */
+function climbNote(ctx: RunCtx): HTMLElement | null {
+  const { run } = ctx;
+  if (!run.climb) return null;
+  return h('section', { class: 'panel climb' }, h('h2', {}, `Floor ${run.floor - 1} cleared`), climbList(run.health >= run.maxHealth, run.climb.healed, run.climb.rows, run.floor));
+}
+
+/** "Healed to full", "+1 board row" (with the icon for rows) and "Floor 2 begins", as a short list. Also on the fight's result, before the climb. */
+export function climbList(full: boolean, healed: number, rows: number, floor: number): HTMLElement {
+  return h(
+    'ul',
+    { class: 'climb-list' },
+    h('li', {}, icon('heart'), full ? 'Healed to full' : `Healed ${healed}`),
+    rows > 0 ? h('li', {}, icon('across'), `+${rows} board row${rows > 1 ? 's' : ''}`) : null,
+    h('li', {}, `Floor ${floor} begins`),
+  );
+}
+
 function rewardScreen(ctx: RunCtx): HTMLElement[] {
   const { run, defs, content } = ctx;
   return [
     h('header', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null), h('h1', {}, run.players > 1 ? 'A piece each' : 'Choose a piece')),
-    statusStrip(run),
+    statusStrip(run, content),
+    climbNote(ctx),
     ...run.offers!.map((list, player) =>
       h(
         'section',
@@ -296,7 +326,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
     // The event's name is on a sticker, so the way back to the menu has a row of its own above it.
     h('div', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null)),
     h('header', { class: 'top sticker' }, h('h1', {}, event.name)),
-    statusStrip(run),
+    statusStrip(run, content),
     h('section', { class: 'panel event' }, h('p', { class: 'event-text' }, event.text), body),
     boardPeek(ctx),
     piecesPanel(ctx),
@@ -325,7 +355,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
   const reroll = rerollCost(run, content, buyer);
   return [
     h('header', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null), h('h1', {}, shop.start ? 'Choose your first pieces' : 'Shop')),
-    statusStrip(run),
+    statusStrip(run, content),
     h(
       'section',
       { class: 'panel shop', style: `--pc:${OWNER_COLOR[buyer]}` },
@@ -463,21 +493,25 @@ function sellPanel(ctx: RunCtx, fee: number): HTMLElement | null {
 // ---- the end --------------------------------------------------------------
 
 function endScreen(ctx: RunCtx): HTMLElement[] {
-  const { run } = ctx;
+  const { run, content } = ctx;
   const won = run.phase === 'won';
-  const node = run.map.floors[run.path.length - 1]?.[run.path[run.path.length - 1]];
+  const node = run.map.stops[run.path.length - 1]?.[run.path[run.path.length - 1]];
+  const where = whereText(run, floorCount(content));
+  // Where it ended: "Floor 2 of 3, stop 5: a hard fight." or "Floor 3 of 3: the boss."
+  const what = node?.kind === 'boss' ? 'the boss' : node?.kind === 'elite' ? 'a hard fight' : 'a fight';
+  const at = `${where.floor}${where.stop && node?.kind !== 'boss' ? `, ${where.stop.toLowerCase()}` : ''}: ${what}.`;
   return [
     h('header', { class: 'top' }, h('h1', {}, won ? 'The run is won' : 'The run is over'), h('span', { class: 'fine' }, `Run ${run.seed}`)),
     h(
       'section',
       { class: `result panel ${won ? 'won' : 'lost'}` },
-      h('h2', {}, won ? 'The boss is down' : `The party fell on floor ${floorOf(run)} of ${run.map.floors.length}`),
+      h('h2', {}, won ? `All ${floorCount(content)} floors climbed` : at),
       h(
         'p',
         {},
         won
           ? `You finished with ${run.health} of ${run.maxHealth} health, ${run.coins} coins and ${Object.keys(run.board.pieces).length} pieces, after ${run.fightsWon} fights.`
-          : `It was ${node ? (node.kind === 'boss' ? 'the boss' : node.kind === 'elite' ? 'a hard fight' : 'a fight') : 'a fight'}. You had won ${run.fightsWon} fight${run.fightsWon === 1 ? '' : 's'} and owned ${Object.keys(run.board.pieces).length} pieces.`,
+          : `You had won ${run.fightsWon} fight${run.fightsWon === 1 ? '' : 's'} and owned ${Object.keys(run.board.pieces).length} pieces.`,
       ),
       h('div', { class: 'row' }, ctx.seat === null ? h('button', { type: 'button', class: 'primary', onclick: ctx.newRun }, 'New run') : null, h('button', { type: 'button', onclick: ctx.home }, 'Home')),
     ),

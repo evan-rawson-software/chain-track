@@ -1,10 +1,15 @@
-// A run: the party travels a map of fights, events, shops and rests to a boss,
-// carrying its health, coins, pieces and board from place to place.
+// A run: three floors, each a map of fights, events, shops and rests that ends
+// in a boss. The party carries its health, coins, pieces and board from place
+// to place. Beating a floor's boss heals the party, adds a row to the board and
+// opens the next floor's map; beating the last floor's boss wins the run.
+//
+// Words: a "floor" is one of the big parts of a run, and only that. A "stop" is
+// one row of a floor's map (map.ts). A board's "rows" are its rows of cells.
 //
 // A run is plain data and every function here returns a new run, so a run can
 // be saved, sent to another player or replayed from its seed.
 
-import { benchPiece, makeBoard, placePiece } from './board';
+import { benchPiece, growBoard, makeBoard, placePiece } from './board';
 import { baseOf, canLinkAll, copyId, makeCopy } from './copies';
 import { adjust, playRound, startFight } from './fight';
 import { makeFoe } from './foe';
@@ -14,7 +19,7 @@ import { generateMap, reachable } from './map';
 import type { MapNode, MapRules, NodeKind, RunMap } from './map';
 import { makeRng } from './rng';
 import type { Rng } from './rng';
-import { mainEffect } from './strength';
+import { heals, mainEffect } from './strength';
 import type { Board, Defs, EnemyDef, Fight, FightEvent, Leaning, OpResult, PieceDef, Rules, Tier } from './types';
 
 export type { MapNode, NodeKind, RunMap };
@@ -59,12 +64,18 @@ export interface EventDef {
   choices: EventChoice[];
 }
 
+/**
+ * How an enemy of one tier is scaled. Its health and the strength of its pieces
+ * are a percent of what is written: the first number at the first stop of floor
+ * 1, plus `PerStop` for each stop further along a floor (the boss is the stop
+ * after the last) and `PerFloor` for each floor climbed.
+ */
 export interface TierRules {
-  /** Enemy health on floor 1, as a percent of what is written, and how much that grows each floor. */
   healthPercent: number;
+  healthPercentPerStop: number;
   healthPercentPerFloor: number;
-  /** How strong the enemy's pieces are on floor 1, as a percent of what is written, and how much that grows each floor. */
   strengthPercent: number;
+  strengthPercentPerStop: number;
   strengthPercentPerFloor: number;
   coinsPerPlayer: number;
   /** The chance that the enemy has a rare piece, made for the fight, which the players can then win. */
@@ -87,7 +98,26 @@ export interface ClassDef {
   connectors?: Leaning;
 }
 
+/** One floor of a run. */
+export interface FloorRules {
+  /** The enemy at the top of this floor's map. */
+  boss: string;
+  /** Bosses that may also be met as hard fights on this floor, besides the hard enemies. */
+  alsoHard?: string[];
+}
+
 export interface RunRules {
+  /** The floors of a run, in order, each ending in its boss. Beating the last one wins the run. */
+  floors: FloorRules[];
+  /** What beating the boss of a floor before the last brings, besides a reward as after a hard fight. */
+  afterBoss: {
+    /** Rows added to the bottom of the party's board, and so to every enemy's. */
+    rows: number;
+    /** The most rows a board can gain in a run. */
+    mostRows: number;
+    /** Healing, as a percent of full health. */
+    healPercent: number;
+  };
   /** The party's coins at the start, for each player. Most are spent in the starting shop. */
   startingCoinsPerPlayer: number;
   /**
@@ -109,10 +139,10 @@ export interface RunRules {
     /** How many pieces each player chooses from after a fight. They come from the beaten enemy's own set. */
     offers: number;
     /**
-     * How likely each size of piece is, from a given floor on. The last entry that applies is used.
-     * The same numbers decide what sizes an enemy reaches for when it builds its board.
+     * How likely each size of piece is, from a given floor and stop on (both from 1). The last entry
+     * that applies is used. The same numbers decide what sizes an enemy reaches for when it builds its board.
      */
-    sizeWeights: { fromFloor: number; weights: Record<string, number> }[];
+    sizeWeights: { floor: number; stop: number; weights: Record<string, number> }[];
   };
   shop: {
     stock: number;
@@ -171,7 +201,7 @@ export interface Shop {
 }
 
 export interface Run {
-  version: 6;
+  version: 7;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
@@ -179,9 +209,19 @@ export interface Run {
   players: number;
   /** Each player's class, by seat. */
   classes: string[];
+  /** The floor the party is on, counting from 1. */
+  floor: number;
+  /** The map of this floor, made when the party reached it. */
   map: RunMap;
-  /** The place visited on each floor so far. */
+  /** The place visited at each stop of this floor so far. */
   path: number[];
+  /** Rows the board has gained in this run, by beating bosses. The enemy's board gains them too. */
+  rowsGained: number;
+  /**
+   * What beating the last floor's boss brought (the health healed and the rows
+   * added), kept until the party first travels on the new floor, so the screens can say so.
+   */
+  climb: { healed: number; rows: number } | null;
   health: number;
   maxHealth: number;
   /** One purse for the party. */
@@ -237,11 +277,28 @@ export function runDefs(run: Run, content: Content): Defs {
   return { ...content.defs, ...run.generated, ...run.encounter?.foe.defs, ...run.fight?.foe.defs };
 }
 
-/** The floor the party is on, counting from 1. 0 before the first move. */
-export const floorOf = (run: Run): number => run.path.length;
+/**
+ * The stop the party is at on this floor, counting from 1: 0 before its first
+ * move on the floor, and one more than the floor's stops at its boss.
+ */
+export const stopOf = (run: Run): number => run.path.length;
+
+/** How many floors a run has. */
+export const floorCount = (content: Content): number => content.run.floors.length;
+
+/** The rows a board has gained on this floor (from 1): a boss's rows for each floor climbed, up to the most. */
+export function rowsGainedOn(content: Content, floor: number): number {
+  return Math.min(content.run.afterBoss?.mostRows ?? 0, (content.run.afterBoss?.rows ?? 0) * (floor - 1));
+}
+
+/** Is the party at a boss: the last stop of its floor's map? */
+export const atBoss = (run: Run): boolean => currentNode(run)?.kind === 'boss';
+
+/** Is the party on the last floor, whose boss ends the run? */
+export const onLastFloor = (run: Run, content: Content): boolean => run.floor >= floorCount(content);
 
 export function currentNode(run: Run): MapNode | null {
-  return run.path.length === 0 ? null : run.map.floors[run.path.length - 1][run.path[run.path.length - 1]];
+  return run.path.length === 0 ? null : run.map.stops[run.path.length - 1][run.path[run.path.length - 1]];
 }
 
 function addPiece(d: Run, owner: number, def: string): string {
@@ -296,9 +353,16 @@ function prune(d: Run): void {
   for (const id of Object.keys(d.generated)) if (!kept.has(id)) delete d.generated[id];
 }
 
-function sizeWeights(content: Content, floor: number): Record<string, number> {
+/**
+ * How likely each size of piece is where the party is now: by floor, then by
+ * stop (before the first move of a floor, as at its first stop).
+ */
+export function sizeWeights(content: Content, run: Pick<Run, 'floor' | 'path'>): Record<string, number> {
+  const stop = Math.max(1, run.path.length);
   let weights = content.run.rewards.sizeWeights[0].weights;
-  for (const entry of content.run.rewards.sizeWeights) if (floor >= entry.fromFloor) weights = entry.weights;
+  for (const entry of content.run.rewards.sizeWeights) {
+    if (run.floor > entry.floor || (run.floor === entry.floor && stop >= entry.stop)) weights = entry.weights;
+  }
   return weights;
 }
 
@@ -386,7 +450,7 @@ export const SHELF_NEEDS: [string, (p: PieceDef) => boolean][] = [
  */
 function drawShelf(d: Run, content: Content, player: number, count: number): string[] {
   const rng = rngOf(d);
-  const weights = sizeWeights(content, 1);
+  const weights = sizeWeights(content, { floor: 1, path: [] });
   const own = ownPieces(d, content, player);
   const generic = genericPieces(content);
   const list: string[] = [];
@@ -456,7 +520,8 @@ function shelfCopies(d: Run, content: Content, rng: Rng, ids: string[]): string[
  * that enemy has; one from the pool of the player's class; and one generic
  * piece, in that order. If the run asks for more offers than three, the rest
  * are generic. A rare piece made for the fight is offered as well, last, to
- * every player.
+ * every player. A boss's own piece that heals is never offered (no piece a
+ * player can be given may heal); if it has no other, a generic piece takes its place.
  */
 function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | null, weights: Record<string, number>): (string[] | null)[] {
   const generic = genericPieces(content);
@@ -467,7 +532,8 @@ function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | n
     // The sizes that suit the floor come first; if there is none of those, any size will do.
     const one = (from: PieceDef[]) => randomPiece(rng, from, weights, list) ?? randomPiece(rng, from, ANY_SIZE, list);
     // An enemy has few pieces of its own, so each is as likely as the next whatever its size.
-    if (enemy.unique.length > 0) list.push(enemy.unique[rng.int(enemy.unique.length)].id);
+    const theirs = enemy.unique.filter((p) => !heals(p));
+    if (theirs.length > 0) list.push(theirs[rng.int(theirs.length)].id);
     const own = one(ownPieces(d, content, player));
     if (own) list.push(own);
     do {
@@ -496,14 +562,17 @@ export function createRun(content: Content, players: number, seed: number, mode:
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
   const run: Run = {
-    version: 6,
+    version: 7,
     seed,
     draws: 0,
     mode,
     players,
     classes: chosen,
-    map: generateMap(content.run.map, makeRng(seed)),
+    floor: 1,
+    map: { stops: [] },
     path: [],
+    rowsGained: 0,
+    climb: null,
     health: maxHealth,
     maxHealth,
     coins: content.run.startingCoinsPerPlayer * players,
@@ -524,6 +593,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
     freed: 0,
     fightsWon: 0,
   };
+  run.map = generateMap(content.run.map, rngOf(run), 1);
   const stock: ShopItem[] = [];
   for (let player = 0; player < players; player++) {
     const ids = drawShelf(run, content, player, content.run.startShop.stock);
@@ -537,8 +607,21 @@ export function createRun(content: Content, players: number, seed: number, mode:
 
 const TIER_OF: Partial<Record<NodeKind, Tier>> = { fight: 'normal', elite: 'elite', boss: 'boss' };
 
-function startEncounter(d: Run, content: Content, tier: Tier): void {
+/**
+ * Who the party can meet in a fight of this tier on its floor: the floor's own
+ * boss at the top; for a hard fight the hard enemies, and any boss the floor
+ * lets in as one; otherwise the enemies of that tier.
+ */
+export function enemiesFor(content: Content, floor: number, tier: Tier): EnemyDef[] {
+  const here = content.run.floors[Math.min(floor, content.run.floors.length) - 1];
+  if (tier === 'boss') return content.enemies.filter((e) => e.id === here?.boss && e.tier === 'boss');
   const pool = content.enemies.filter((e) => (e.tier ?? 'normal') === tier);
+  if (tier === 'elite') pool.push(...content.enemies.filter((e) => here?.alsoHard?.includes(e.id) && !pool.includes(e)));
+  return pool;
+}
+
+function startEncounter(d: Run, content: Content, tier: Tier): void {
+  const pool = enemiesFor(content, d.floor, tier);
   const fresh = pool.filter((e) => e.id !== d.lastEnemy);
   const from = fresh.length > 0 ? fresh : pool;
   if (from.length === 0) throw new Error(`No ${tier} enemy in content.`);
@@ -546,20 +629,24 @@ function startEncounter(d: Run, content: Content, tier: Tier): void {
   const enemy = from[rng.int(from.length)];
   const seed = rng.int(0x7fffffff);
   const rare = rng.int(100) < content.run.tiers[tier].rarePercent ? makeRare(d, content) : null;
-  const foe = makeFoe(enemy, runDefs(d, content), content.rules, d.players, seed, rare ? [rare] : [], sizeWeights(content, floorOf(d)));
+  const foe = makeFoe(enemy, runDefs(d, content), content.rules, d.players, seed, rare ? [rare] : [], sizeWeights(content, d), d.rowsGained);
   d.encounter = { enemyId: enemy.id, tier, foe, seed, rare };
   d.fight = null;
   d.phase = 'arrange';
 }
 
-/** The enemy the party is facing, with its health scaled for its tier, the floor and the mode. Null when there is no fight on. */
+/** A tier's percent where the party is: by the stops it has come along this floor and the floors it has climbed. */
+function tierPercent(run: Run, base: number, perStop: number, perFloor: number): number {
+  return base + perStop * Math.max(0, stopOf(run) - 1) + perFloor * Math.max(0, run.floor - 1);
+}
+
+/** The enemy the party is facing, with its health scaled for its tier, how far through the run the party is, and the mode. Null when there is no fight on. */
 export function encounterEnemy(run: Run, content: Content): EnemyDef | null {
   if (!run.encounter) return null;
   const base = content.enemies.find((e) => e.id === run.encounter!.enemyId);
   if (!base) return null;
   const t = content.run.tiers[run.encounter.tier];
-  const steps = Math.max(0, floorOf(run) - 1);
-  const percent = Math.floor(((t.healthPercent + t.healthPercentPerFloor * steps) * content.run.modes[run.mode].healthPercent) / 100);
+  const percent = Math.floor((tierPercent(run, t.healthPercent, t.healthPercentPerStop, t.healthPercentPerFloor) * content.run.modes[run.mode].healthPercent) / 100);
   return { ...base, healthPerPlayer: Math.max(1, Math.floor((base.healthPerPlayer * percent) / 100)) };
 }
 
@@ -567,9 +654,8 @@ export function encounterEnemy(run: Run, content: Content): EnemyDef | null {
 export function encounterStrength(run: Run, content: Content): number {
   if (!run.encounter) return 100;
   const t = content.run.tiers[run.encounter.tier];
-  const steps = Math.max(0, floorOf(run) - 1);
-  const byFloor = Math.floor(((t.strengthPercent + t.strengthPercentPerFloor * steps) * content.run.modes[run.mode].strengthPercent) / 100);
-  return Math.max(1, Math.floor((byFloor * (100 + content.rules.foe.strengthPerExtraPlayerPercent * (run.players - 1))) / 100));
+  const here = Math.floor((tierPercent(run, t.strengthPercent, t.strengthPercentPerStop, t.strengthPercentPerFloor) * content.run.modes[run.mode].strengthPercent) / 100);
+  return Math.max(1, Math.floor((here * (100 + content.rules.foe.strengthPerExtraPlayerPercent * (run.players - 1))) / 100));
 }
 
 /** Can the board be arranged now? On the map, before a fight, and in the starting shop. */
@@ -599,7 +685,7 @@ export function beginFight(run: Run, content: Content): OpResult<Run> {
     foe: run.encounter!.foe,
     foePercent: encounterStrength(run, content),
     extraPool: run.encounter!.rare ? [run.encounter!.rare] : [],
-    sizes: sizeWeights(content, floorOf(run)),
+    sizes: sizeWeights(content, run),
   });
   return { ok: true, value: { ...run, fight, phase: 'fight' } };
 }
@@ -637,7 +723,40 @@ function advance(d: Run, content: Content): void {
   d.phase = 'map';
 }
 
-/** After a fight ends: take the winnings and move on, or end the run. */
+/**
+ * What beating the boss being fought would bring: the health it would heal and
+ * the rows it would add, and the floor the party would climb to. Null when the
+ * fight is not a boss's, or is the last floor's, whose boss ends the run.
+ */
+export function bossPrize(run: Run, content: Content): { healed: number; rows: number; floor: number } | null {
+  if (run.encounter?.tier !== 'boss' || onLastFloor(run, content)) return null;
+  const after = content.run.afterBoss;
+  const health = run.fight?.party.health ?? run.health;
+  return {
+    healed: Math.min(run.maxHealth - health, Math.floor((run.maxHealth * after.healPercent) / 100)),
+    rows: Math.max(0, Math.min(after.rows, after.mostRows - run.rowsGained)),
+    floor: run.floor + 1,
+  };
+}
+
+/** Climb to the next floor after beating a boss: heal, add rows to the board, and make the new floor's map. */
+function climb(d: Run, content: Content): void {
+  const prize = bossPrize(d, content)!;
+  d.health += prize.healed;
+  d.rowsGained += prize.rows;
+  d.board = growBoard(d.board, prize.rows);
+  d.floor = prize.floor;
+  d.map = generateMap(content.run.map, rngOf(d), d.floor);
+  d.path = [];
+  d.climb = { healed: prize.healed, rows: prize.rows };
+}
+
+/**
+ * After a fight ends: take the winnings and move on, or end the run. Beating a
+ * boss of a floor before the last also heals the party, adds a row to the
+ * board and opens the next floor's map (`climb`), and then the party chooses
+ * pieces as after a hard fight. Beating the last floor's boss wins the run.
+ */
 export function finishFight(run: Run, content: Content): OpResult<Run> {
   if (run.phase !== 'fight' || !run.fight || !run.encounter || run.fight.result === 'ongoing') return fail('The fight is not over.');
   const d = draft(run);
@@ -653,12 +772,15 @@ export function finishFight(run: Run, content: Content): OpResult<Run> {
   d.fightsWon += 1;
   d.lastEnemy = d.encounter!.enemyId;
   d.coins += content.run.tiers[tier].coinsPerPlayer * d.players;
-  if (tier === 'boss') {
+  if (tier === 'boss' && onLastFloor(d, content)) {
     d.phase = 'won';
     return { ok: true, value: d };
   }
+  // Pieces sized for where the fight was, before any climb.
+  const weights = sizeWeights(content, d);
   const enemy = content.enemies.find((e) => e.id === d.encounter!.enemyId)!;
-  d.offers = fightOffers(d, content, enemy, d.encounter!.rare, sizeWeights(content, floorOf(d)));
+  if (tier === 'boss') climb(d, content);
+  d.offers = fightOffers(d, content, enemy, d.encounter!.rare, weights);
   advance(d, content);
   return { ok: true, value: d };
 }
@@ -688,7 +810,7 @@ function partyPieces(d: Run, content: Content): PieceDef[] {
 function enterShop(d: Run, content: Content): void {
   const rng = rngOf(d);
   const shop = content.run.shop;
-  const weights = sizeWeights(content, floorOf(d));
+  const weights = sizeWeights(content, d);
   const inParty = partyPieces(d, content);
   const stock: ShopItem[] = [];
   const picked: string[] = [];
@@ -716,12 +838,13 @@ function enterEvent(d: Run, content: Content, rest: boolean): void {
   d.phase = 'event';
 }
 
-/** Go to a place on the next floor. `index` is its position on that floor. */
+/** Go to a place at the next stop of this floor. `index` is its position there. */
 export function travel(run: Run, content: Content, index: number): OpResult<Run> {
   if (run.phase !== 'map') return fail('The party is busy where it is.');
   if (!reachable(run.map, run.path).includes(index)) return fail('No path leads there from here.');
   const d = draft(run);
   d.path.push(index);
+  d.climb = null;
   const kind = currentNode(d)!.kind;
   const tier = TIER_OF[kind];
   if (tier) startEncounter(d, content, tier);
@@ -927,7 +1050,7 @@ export function reroll(run: Run, content: Content, player: number): OpResult<Run
   } else {
     const rng = rngOf(d);
     const inParty = partyPieces(d, content);
-    const weights = sizeWeights(content, floorOf(d));
+    const weights = sizeWeights(content, d);
     const rares = places.filter((at) => defs[shop.stock[at]!.def].rare);
     const plain = places.filter((at) => !rares.includes(at));
     // Pieces kept on the shelf are not drawn again; those being replaced may be.

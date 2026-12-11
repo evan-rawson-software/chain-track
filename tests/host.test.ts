@@ -5,17 +5,19 @@ import { leave, makeBoard } from '../src/rules';
 import type { Action, Content, Run } from '../src/rules';
 import { testDefs, testEnemy, testRules } from './helpers';
 
-const tier = { healthPercent: 100, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerFloor: 0, coinsPerPlayer: 10, rarePercent: 0 };
+const tier = { healthPercent: 100, healthPercentPerStop: 0, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerStop: 0, strengthPercentPerFloor: 0, coinsPerPlayer: 10, rarePercent: 0 };
 const content: Content = {
   rules: testRules,
   run: {
     startingCoinsPerPlayer: 20,
     startShop: { stock: 4, classPercent: 50 },
     maxPlayers: 4,
-    map: { floors: 2, nodesMin: 2, nodesMax: 2, fixed: { '1': ['fight'], '2': ['shop'] }, weights: { fight: 1 }, minFloor: {}, noRepeat: [] },
+    floors: [{ boss: 'dummy' }],
+    afterBoss: { rows: 1, mostRows: 2, healPercent: 100 },
+    map: { stops: 2, nodesMin: 2, nodesMax: 2, fixed: { '1': ['fight'], '2': ['shop'] }, weights: { fight: 1 }, minStop: {}, noRepeat: [] },
     tiers: { normal: tier, elite: tier, boss: tier },
     modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
-    rewards: { offers: 2, sizeWeights: [{ fromFloor: 1, weights: { '1': 1, '2': 1 } }] },
+    rewards: { offers: 2, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1 } }] },
     shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 }, reroll: { start: 5, step: 5 } },
     restEvent: 'rest',
   },

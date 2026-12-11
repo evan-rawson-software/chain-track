@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseOf, changeFoe, defOf, findProblem, foePool, makeFoe, onBoard, pathOf, playRound, portCounts, startFight } from '../src/rules';
+import { baseOf, changeFoe, defOf, findProblem, foePool, makeBoard, makeFoe, onBoard, pathOf, playRound, portCounts, startFight } from '../src/rules';
 import type { Board } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules } from './helpers';
 
@@ -17,6 +17,37 @@ describe("the enemy's opening board", () => {
       const foe = makeFoe(enemy, defs, testRules, players, 7);
       const theirs = board(players, []);
       expect([foe.width, foe.height, foe.sources]).toEqual([theirs.width, theirs.height, theirs.sources]);
+    }
+  });
+
+  it('is the size of the party\'s board after rows are gained in a run, with the entries where they were', () => {
+    for (const players of [1, 2, 3, 4]) {
+      for (const gained of [0, 1, 2]) {
+        const foe = makeFoe(enemy, defs, testRules, players, 7, [], undefined, gained);
+        const theirs = makeBoard(testRules, Array.from({ length: players }, () => []), gained);
+        expect([foe.width, foe.height, foe.sources]).toEqual([theirs.width, theirs.height, theirs.sources]);
+      }
+    }
+  });
+
+  it('can be laid out and keeps changing at every height a run reaches', () => {
+    const rules = { ...testRules, foe: { ...testRules.foe, changesPerRound: 1, movePercent: 35 } };
+    for (const gained of [1, 2]) {
+      for (const players of [1, 4]) {
+        for (const seed of seeds.slice(0, 6)) {
+          let foe = makeFoe(enemy, defs, rules, players, seed, [], undefined, gained);
+          expect(foe.placed.length).toBe(enemy.pieces + rules.foe.piecesPerExtraPlayer * (players - 1));
+          expect(findProblem(foe, defs)).toBeNull();
+          expect(reached(foe)).toBe(foe.placed.length);
+          for (let round = 1; round <= 6; round++) {
+            const next = changeFoe(foe, defs, pool, rules, players, seed, round);
+            expect(next.changed.length).toBeGreaterThan(0);
+            expect(next.board.height).toBe(foe.height);
+            expect(findProblem(next.board, defs)).toBeNull();
+            foe = next.board;
+          }
+        }
+      }
     }
   });
 
@@ -150,6 +181,13 @@ describe('a fight against an enemy board', () => {
     const f = startFight(board(1, []), enemy, adding, defs, { seed: 11 });
     expect(f.foe).toEqual(makeFoe(enemy, defs, adding, 1, 11));
     expect(f.foeChanged).toEqual([]);
+  });
+
+  it('lays it out the size of the party\'s board, rows gained and all', () => {
+    const tall = makeBoard(adding, [[]], 2);
+    const f = startFight(tall, enemy, adding, defs, { seed: 11 });
+    expect([f.foe.height, f.foe.sources]).toEqual([tall.height, tall.sources]);
+    expect(f.foe).toEqual(makeFoe(enemy, defs, adding, 1, 11, [], undefined, 2));
   });
 
   it('uses the board the party was shown when it is given one', () => {

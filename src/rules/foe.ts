@@ -10,7 +10,7 @@
 // that is moved keeps its connectors. A rare piece made for the fight is put
 // down as it is.
 
-import { defOf, findProblem, linksOf, occupancy, onBoard, OPPOSITE, pathOf, placePiece, shapeOf, sourcesFor, STEP } from './board';
+import { boardFrame, defOf, findProblem, linksOf, occupancy, onBoard, OPPOSITE, pathOf, placePiece, shapeOf, STEP } from './board';
 import { baseOf, copyId, drawType, effectLeaning, rollPlaces, turnsBetween } from './copies';
 import { makeRng } from './rng';
 import type { Rng } from './rng';
@@ -56,10 +56,12 @@ function inOrder(ids: string[], defs: Defs, rng: Rng, sizes?: SizeWeights): stri
   return [...out, ...shuffled(ids.filter((id) => weight(id) <= 0), rng)];
 }
 
-/** An empty board for an enemy facing this many players: the same size as theirs. */
-function emptyFoe(rules: Rules, players: number): Board {
-  const height = rules.rowsBase + rules.rowsPerPlayer * players;
-  return { width: rules.boardWidth, height, sources: sourcesFor(height, players), pieces: {}, placed: [], benches: [[]] };
+/**
+ * An empty board for an enemy facing this many players, whose board has gained
+ * `gained` rows in the run: the same size as theirs, with the same entries.
+ */
+function emptyFoe(rules: Rules, players: number, gained: number): Board {
+  return { ...boardFrame(rules, players, gained), pieces: {}, placed: [], benches: [[]] };
 }
 
 /** Somewhere a new piece could take the spark: an empty entry cell, or the empty cell a tab points at. */
@@ -282,7 +284,9 @@ function rebuild(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rn
  * An enemy's opening board. It holds `enemy.pieces` pieces, and more for a
  * bigger party, every one of them on the spark's path, and at least one of the
  * enemy's own. `sizes` leans it towards small pieces early in a run and big
- * ones late. The same seed always gives the same board.
+ * ones late. `gained` is the rows the party's board has gained in the run: the
+ * enemy's board is always the same size as the party's. The same seed always
+ * gives the same board.
  */
 export function makeFoe(
   enemy: EnemyDef,
@@ -292,6 +296,7 @@ export function makeFoe(
   seed: number,
   extra: string[] = [],
   sizes?: SizeWeights,
+  gained = 0,
 ): Board {
   const pool = foePool(enemy, extra);
   const own = enemy.unique.map((p) => p.id);
@@ -303,7 +308,7 @@ export function makeFoe(
     // One of its own pieces and any piece made for the fight each get a turn to go down first.
     const featured = [own[rng.int(own.length)], ...extra];
     const turn = featured.map(() => rng.int(want));
-    let board = emptyFoe(rules, players);
+    let board = emptyFoe(rules, players, gained);
     for (let i = 0; i < want; i++) {
       const has = (id: string) => countOf(board, id) > 0;
       const last = i === want - 1;
@@ -323,7 +328,8 @@ export function makeFoe(
 /**
  * What the enemy does to its board before the next round: it adds a piece, or
  * moves one that nothing hangs from, or, when it can do neither, builds the end
- * of a branch again. A bigger party faces more changes.
+ * of a branch again. A bigger party faces more changes. The board keeps its
+ * size, whatever it is: it was made the size of the party's.
  */
 export function changeFoe(
   foe: Board,

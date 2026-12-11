@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 chain-track is a prototype of a co-op roguelite where players arrange shaped pieces on one shared
-board and a spark runs through them by itself. Every enemy has a board of its own. It has a short
-run (map, fights, events, shop, boss), played alone or by up to four players on a device each, who
+board and a spark runs through them by itself. Every enemy has a board of its own. A run is three
+floors (each a map of fights, events, shops and rests, ending in a boss), played alone or by up to four players on a device each, who
 join with an invite code. (The name is left over from a first version that
 used a track.) **docs/DESIGN.md is the design**: read it before changing rules. It marks
 what the owner has decided and what is only proposed. Do not turn a proposal into a decision.
@@ -139,8 +139,14 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 
 ## The board
 
-One grid for the whole party: `boardWidth` cells wide, `rowsBase + rowsPerPlayer * players` tall.
-Cells are x, y from the top-left, 0-based; the screens number columns and rows from 1.
+One grid for the whole party: `boardWidth` cells wide, `rowsBase + rowsPerPlayer * players` tall
+(`baseRows`), plus the rows gained in the run (`Run.rowsGained`: one after each of the first two
+bosses, the owner's decision; the numbers are `afterBoss` in `content/run.json`). A gained row is
+added at the bottom (`growBoard`), and the spark enters where it did on the board before any rows
+were gained (`boardFrame`), so nothing on a board moves when it grows. Make a board with
+`makeBoard(rules, hands, gained)` or `boardFrame`, never by working out a height yourself;
+`rowsGainedBy(board, …)` reads the rows gained back off a board. Cells are x, y from the top-left,
+0-based; the screens number columns and rows from 1.
 
 A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
 (`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`).
@@ -221,7 +227,7 @@ test counts them), so a batch of new pieces needs some of each.
 
 The owner wants players to heal at rest sites or after a boss, not with pieces. `heal` and
 `leech` are still in the rules, but `contentProblems()` refuses them on any piece a player can be
-given: only a boss's own piece may heal. The owner also decided that
+given: only a boss's own piece may heal, and such a piece is never offered after beating the boss. The owner also decided that
 shops stay heal-free (`shop.heal.percent` in `content/run.json` is 0, which hides the shop's heal)
 and that some events can offer healing; three of the ten do. Do not add an effect that restores
 health, and do not turn the shop's heal back on.
@@ -233,13 +239,19 @@ a socket turned to face the open place, with the shape of the tab there (any at 
 rest rolled with the effect's leaning only, since an enemy has no class. A moved piece keeps its
 connectors. A rare piece made for the fight goes down as it is. The copies are kept on the board
 itself (`Board.defs`), which `defOf` reads first and `runDefs` merges, so they go with the fight;
-"never two of the same own piece" and "at most two of an ordinary one" count by `baseOf`. `contentProblems()` checks that every enemy can lay out a board and keep
-changing it for every party size, so a change to a pool can fail the content test. The enemy's
-pieces are a percent as strong as written (`Fight.foePercent`), set by tier, floor, mode and party
-size in `run.ts`. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
+"never two of the same own piece" and "at most two of an ordinary one" count by `baseOf`.
+**The enemy's board is always the size of the party's**, rows gained included: `makeFoe` takes the
+rows gained as its last argument (`startEncounter` passes `Run.rowsGained`; `startFight`, when it
+lays the board out itself, reads them off the party's board), and `changeFoe` keeps whatever size
+the board has. `contentProblems()` checks that every enemy can lay out a board and keep changing it
+for every party size and every height it can meet on the floors where it appears (`rowsGainedOn`),
+so a change to a pool can fail the content test. The enemy's pieces are a percent as strong as
+written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
 the screens, so what an enemy's piece says it does is what it does. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
 beaten enemy's pool, always one of the pieces only it has (a new copy, not the one on its board); one from the pool of the player's
-class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal).
+class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal). After a
+boss, the enemy's own place never offers a piece that heals (`heals` in `strength.ts`); with none
+left it is a generic piece. So the content check lets only a boss's own pieces heal.
 
 ## Playing together
 
@@ -258,16 +270,33 @@ plays three seats on one screen with no network.
 `src/rules/run.ts` holds a run as plain data (`Run`) and pure functions that each return a new
 run: `createRun`, `travel`, `arrange`, `beginFight`, `fightAdjust`, `fightRound`, `finishFight`,
 `pickReward`, `chooseEvent`, `buy`, `sell`, `reroll`, `buyHeal`, `freePiece`, `leave`. `createRun`
-returns a run in the starting shop; leaving it goes to the map. `applyAction` in
+returns a run in the starting shop on floor 1; leaving it goes to the map. `applyAction` in
 `action.ts` calls these for the screens and the host, and nothing else changes a run. A run carries its own fight, so it can be saved at any point and,
 later, sent between players. Every function takes a `Content` bundle (rules, run rules, pieces,
 enemies, events); the app passes the real one from `content.ts` and the tests pass a small fixed
 one. Randomness comes from the run's seed and its `draws` counter (`rngOf`), never from elsewhere.
 
-The map (`map.ts`) is floors of places with `next` links to the next floor, then one boss. The
-owner wants it drawn from the bottom up: floor 1 is the bottom row and the boss is at the top.
-Numbers for the map, enemy scaling by floor, rewards, the shop and the two modes are in
-`content/run.json`. Events are data in `content/events.json`: choices made of small effects
+**Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;
+`content/run.json` `floors`, one entry a floor with its boss). A **stop** is one row of a floor's
+map (`RunMap.stops`, `MapNode.stop`, `MapRules.stops`, `minStop`; `stopOf(run)` is the stop the
+party is at, from 1, and the boss is the stop after the last). A board's **rows** are rows of cells.
+Players read the same words: "Floor 2 of 3", "Stop 5 of 8", "Boss" (`whereText` in `text.ts`).
+Do not call a row of the map a floor.
+
+A run is three floors (the owner's decision, 2026-12-11), each ending in its boss, in the order of
+`floors` in `content/run.json` (Rust Colossus, Mirror Warden, The Unraveller; the order is a
+proposal). `Run.map` is the current floor's map only (`map.ts`): stops of places with `next` links
+to the next stop, then the boss. It is made from the run's seed and draws when the floor begins, so
+a run is the same for a seed. The owner wants it drawn from the bottom up: stop 1 is the bottom row
+and the boss is at the top. `finishFight` after a boss that is not the last calls `climb`: the
+party is healed (`afterBoss.healPercent`, 100 as a proposal; healing after a boss is the owner's
+rule), both boards gain a row (decided), up to `mostRows`, the next floor's map is made, and then
+the party chooses pieces as after any fight. `bossPrize` says what that will bring and
+`Run.climb` what it brought, until the party travels, for the screens. Beating the last floor's
+boss wins the run. A floor in `floors` can let an earlier boss in as a hard fight (`alsoHard`,
+`enemiesFor`). Numbers for the map (`laterFloors` sets other limits for floors 2 and 3), enemy
+scaling by stop and floor (`tiers`), piece sizes by floor and stop (`rewards.sizeWeights`),
+rewards, the shop and the two modes are in `content/run.json`; `floorProblems()` checks them. Events are data in `content/events.json`: choices made of small effects
 (`EventEffect`). Event amounts are per player. The text describing a choice is built from its
 effects in `src/ui/parts.ts`, so add a line there when adding an effect.
 
@@ -288,5 +317,7 @@ Two modes, chosen when a run starts (`Run.mode`): `free`, and `fixed`, where a p
 through a fight on the board cannot be moved (`Run.locked`, `Fight.locked`). The owner asked for
 both modes; how `fixed` works in detail is a proposal (see docs/DESIGN.md).
 
-Spare pieces cost nothing to keep, and the board does not grow during a run. That is deliberate:
-the owner wants board space to be the constraint late in a run.
+Spare pieces cost nothing to keep, and the board grows only after a boss, by one row, twice in a
+run (the owner's decision, 2026-12-11). Collections grow much faster than that, which is meant: the
+owner wants board space to be the constraint late in a run. Do not add other ways for the board to
+grow without asking.

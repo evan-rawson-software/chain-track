@@ -1,6 +1,6 @@
 // Plain-language descriptions of what pieces do.
 
-import type { Effect, EffectResult, PieceDef } from '../rules';
+import type { Effect, EffectResult, PieceDef, Run } from '../rules';
 
 /**
  * A keyword is one word on a piece that stands for a rule. A piece's facts show
@@ -144,4 +144,21 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'cut':
       return `the opponent's pieces in ${lines} lose their Charge`;
   }
+}
+
+/**
+ * Where a run stands, in the players' words: "Floor 2 of 3", and "Stop 5 of 8",
+ * or "Boss" at the top of a floor. The stop is null before the floor's first.
+ */
+export function whereText(run: Run, floors: number): { floor: string; stop: string | null } {
+  const stops = run.map.stops.length - 1;
+  const at = run.path.length;
+  return { floor: `Floor ${run.floor} of ${floors}`, stop: at === 0 ? null : at > stops ? 'Boss' : `Stop ${at} of ${stops}` };
+}
+
+/** Where a run ended or is waiting, in one phrase: "floor 2, stop 5", "floor 3, the boss". */
+export function whereShort(run: Run): string {
+  const stops = run.map.stops.length - 1;
+  const at = run.path.length;
+  return `floor ${run.floor}${at === 0 ? '' : at > stops ? ', the boss' : `, stop ${at}`}`;
 }

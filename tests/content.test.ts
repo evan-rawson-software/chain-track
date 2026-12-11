@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
-import { content, contentProblems, defs, enemyList, heals, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
+import { rowsGainedOn } from '../src/rules';
+import { content, contentProblems, floorProblems, defs, enemyList, heals, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
 import type { ClassDef, PieceDef } from '../src/rules';
 
 describe('content', () => {
@@ -49,8 +50,36 @@ describe('healing', () => {
     const bosses = enemyList.filter((e) => e.tier === 'boss').map((e) => e.id);
     for (const p of [...pieceList, ...uniqueList.filter((u) => !bosses.includes(u.enemy!))]) expect([p.id, heals(p)]).toEqual([p.id, false]);
     for (let seed = 1; seed <= 300; seed++) expect(heals(generateRare(makeRng(seed), `r${seed}`, rules))).toBe(false);
-    // A boss may still heal itself: its own pieces cannot be won.
+    // A boss may still heal itself: its own pieces that heal are never offered after beating it.
     expect(uniqueList.filter(heals).map((p) => p.enemy)).toEqual(['warden']);
+  });
+});
+
+describe('the floors', () => {
+  const problems = (run: Partial<typeof content.run>) => floorProblems({ ...content, run: { ...content.run, ...run } }).join(' ');
+
+  it('are three, each ending in its own boss: Rust Colossus, then Mirror Warden, then The Unraveller', () => {
+    expect(content.run.floors.map((f) => f.boss)).toEqual(['colossus', 'warden', 'unraveller']);
+    for (const f of content.run.floors) expect(enemyList.find((e) => e.id === f.boss)!.tier).toBe('boss');
+    expect(content.run.map.stops).toBe(8);
+  });
+
+  it('grow the board by one row a boss, up to two', () => {
+    expect([1, 2, 3].map((floor) => rowsGainedOn(content, floor))).toEqual([0, 1, 2]);
+    expect(content.run.afterBoss).toMatchObject({ rows: 1, mostRows: 2 });
+  });
+
+  it('are checked: a boss for every floor, known enemies, and sound numbers for what a boss brings', () => {
+    expect(problems({})).toBe('');
+    expect(problems({ floors: [] })).toMatch(/at least one floor/);
+    expect(problems({ floors: [{ boss: 'lockjaw' }] })).toMatch(/Floor 1 needs a boss/);
+    expect(problems({ floors: [{ boss: 'nobody' }] })).toMatch(/Floor 1 needs a boss/);
+    expect(problems({ floors: [{ boss: 'warden', alsoHard: ['nobody'] }] })).toMatch(/unknown enemy, nobody/);
+    expect(problems({ afterBoss: { rows: -1, mostRows: 2, healPercent: 100 } })).toMatch(/rows gained/);
+    expect(problems({ afterBoss: { rows: 1, mostRows: 2, healPercent: 150 } })).toMatch(/percent of health/);
+    expect(problems({ rewards: { offers: 3, sizeWeights: [{ floor: 0, stop: 1, weights: { '1': 1 } }] } })).toMatch(/floor and stop/);
+    expect(problems({ map: { ...content.run.map, fixed: { '9': ['shop'] } } })).toMatch(/sets stop 9/);
+    expect(problems({ map: { ...content.run.map, laterFloors: { fixed: { '1': ['boss'] }, minStop: {} } } })).toMatch(/later floors sets stop 1/);
   });
 });
 

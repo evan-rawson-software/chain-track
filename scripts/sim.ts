@@ -13,7 +13,7 @@ import { makeBot } from './bot';
 
 const deals = Number(process.argv[2] ?? 60);
 const players = Number(process.argv[3] ?? 2);
-/** How strong the enemy's pieces are, as a percent of what is written. A run sets this by floor. */
+/** How strong the enemy's pieces are, as a percent of what is written. A run sets this by how far through it the party is. */
 const strength = Number(process.argv[4] ?? 50);
 
 function play(enemy: EnemyDef, seed: number, adjusting: boolean) {

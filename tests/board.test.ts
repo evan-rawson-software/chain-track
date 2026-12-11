@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { benchPiece, findProblem, handleOf, legalSpots, linksOf, locate, makeBoard, occupancy, placePiece, shapeOf } from '../src/rules';
+import { benchPiece, findProblem, growBoard, handleOf, legalSpots, linksOf, locate, makeBoard, occupancy, pathOf, placePiece, rowsGainedBy, shapeOf } from '../src/rules';
 import { board, testDefs as defs, testRules as rules } from './helpers';
 
 const at = (b: ReturnType<typeof board>, x: number, y: number) => occupancy(b, defs)[y * b.width + x];
@@ -155,5 +155,31 @@ describe('the board for a party', () => {
     expect(makeBoard(rules, hands(1)).sources).toEqual([{ x: 0, y: 1, side: 'W' }]);
     expect(makeBoard(rules, hands(2)).sources).toEqual([{ x: 0, y: 2, side: 'W' }]);
     expect(makeBoard(rules, hands(4)).sources.map((s) => s.y)).toEqual([2, 7]);
+  });
+  it('can have rows gained in a run: added at the bottom, with the spark entering where it did', () => {
+    for (const n of [1, 2, 3, 4]) {
+      const plain = makeBoard(rules, hands(n));
+      for (const gained of [1, 2]) {
+        const tall = makeBoard(rules, hands(n), gained);
+        expect([tall.width, tall.height, tall.sources]).toEqual([plain.width, plain.height + gained, plain.sources]);
+        expect(rowsGainedBy(tall, rules, n)).toBe(gained);
+      }
+    }
+  });
+
+  it('grows by rows at the bottom, leaving every piece and entry where it was', () => {
+    let b = makeBoard(rules, [[{ uid: 'a', def: 'ee', owner: 0 }, { uid: 'b', def: 'ee', owner: 0 }]]);
+    const put = placePiece(b, defs, 'a', 0, 1, 0);
+    if (!put.ok) throw new Error(put.reason);
+    b = put.value;
+    const grown = growBoard(b, 1);
+    expect([grown.height, grown.sources, grown.placed, grown.benches]).toEqual([b.height + 1, b.sources, b.placed, b.benches]);
+    expect(pathOf(grown, defs)).toEqual(pathOf(b, defs));
+    expect(pathOf(grown, defs)).toHaveLength(1);
+    expect(b.height).toBe(4);
+    // The new row takes pieces like any other, and a piece there can link up.
+    expect(placePiece(grown, defs, 'b', 3, 4, 0).ok).toBe(true);
+    expect(placePiece(b, defs, 'b', 3, 4, 0).ok).toBe(false);
+    expect(growBoard(b, 0)).toBe(b);
   });
 });

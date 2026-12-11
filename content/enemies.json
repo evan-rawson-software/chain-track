@@ -58,7 +58,7 @@
   {
     "id": "colossus",
     "name": "Rust Colossus",
-    "tier": "elite",
+    "tier": "boss",
     "healthPerPlayer": 380,
     "pieces": 5,
     "unique": [

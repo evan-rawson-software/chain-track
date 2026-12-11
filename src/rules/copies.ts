@@ -79,6 +79,9 @@ function smallestBoard(rules: Rules, pieces: PieceDef[]): { board: Board; defs: 
  */
 export function canStart(def: PieceDef, rules: Rules): boolean {
   // The answer depends only on the shape, where the connectors sit and the board's size, so it is remembered.
+  // It is always asked of the smallest board (one player, no rows gained), whose size the key holds. That is
+  // still right in a run whose board has grown: rows are only ever added, at the bottom, and the entries stay
+  // where they were, so a piece that can start the smallest board can start every board it will meet.
   const key = JSON.stringify([rules.boardWidth, rules.rowsBase, rules.rowsPerPlayer, def.cells, def.ports.map((p) => [p.x, p.y, p.side, p.kind])]);
   const known = startable.get(key);
   if (known !== undefined) return known;

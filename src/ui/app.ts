@@ -100,8 +100,8 @@ export function startApp(root: HTMLElement): void {
     const run = state.run;
     const [kind, n] = key.split(':');
     if (kind === 'travel' && run) {
-      const node = run.map.floors[run.path.length]?.[Number(n)];
-      return node ? `go to the ${KIND_NAME[node.kind].toLowerCase()}${run.map.floors[run.path.length].length > 1 ? ` (${Number(n) + 1} from the left)` : ''}` : 'move on';
+      const node = run.map.stops[run.path.length]?.[Number(n)];
+      return node ? `go to the ${KIND_NAME[node.kind].toLowerCase()}${run.map.stops[run.path.length].length > 1 ? ` (${Number(n) + 1} from the left)` : ''}` : 'move on';
     }
     if (kind === 'chooseEvent' && run?.event) {
       const choice = content.events.find((e) => e.id === run.event!.id)?.choices[Number(n)];

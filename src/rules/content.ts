@@ -11,14 +11,14 @@ import { defOf, findProblem, STEP } from './board';
 import { canStart, COPY_MARK, firstStartable } from './copies';
 import { changeFoe, foePool, makeFoe } from './foe';
 import { cornersOf } from './generate';
-import { effectStrength, mainEffect, pieceStrength } from './strength';
+import { effectStrength, heals, mainEffect, pieceStrength } from './strength';
 import type { NodeKind } from './map';
-import { SHELF_NEEDS } from './run';
+import { rowsGainedOn, SHELF_NEEDS } from './run';
 import type { ClassDef, Content, EventDef, RunRules } from './run';
 import { CONNECTORS, SIDES } from './types';
 import type { Defs, EnemyDef, PieceDef, Rules, Tier } from './types';
 
-export { effectStrength, mainEffect, pieceStrength };
+export { effectStrength, heals, mainEffect, pieceStrength };
 
 export const rules: Rules = rulesJson as Rules;
 /**
@@ -45,10 +45,6 @@ export const enemies: Record<string, EnemyDef> = Object.fromEntries(enemyList.ma
 /** Everything a run reads. */
 export const content: Content = { rules, run: runRules, classes: classList, pieces: pieceList, defs, enemies: enemyList, events: eventList };
 
-/** Does this piece restore health, by healing or by damage that heals? */
-export function heals(p: PieceDef): boolean {
-  return p.effects.some((e) => e.kind === 'heal' || (e.kind === 'damage' && e.leech === true));
-}
 
 /** How complex a piece's outline is: the number of corners in it. */
 export function shapeComplexity(p: PieceDef): number {
@@ -124,7 +120,7 @@ export function contentProblems(): string[] {
     out.push(...pieceProblems(p));
   }
   // The owner's rule: players heal at rests, not with pieces. No piece a player can be given may heal.
-  // A boss's own pieces cannot be won, since the boss ends the run, so a boss may still heal itself.
+  // A boss may still heal itself: a boss's own piece that heals is never offered after beating it (`fightOffers`).
   const bosses = new Set(enemyList.filter((e) => e.tier === 'boss').map((e) => e.id));
   for (const p of [...pieceList, ...uniqueList]) {
     if (p.enemy !== undefined && bosses.has(p.enemy)) continue;
@@ -137,6 +133,52 @@ export function contentProblems(): string[] {
 const KINDS: NodeKind[] = ['fight', 'elite', 'event', 'shop', 'rest', 'boss'];
 const TIERS: Tier[] = ['normal', 'elite', 'boss'];
 const OPS = ['gainCoins', 'loseCoins', 'heal', 'healPercent', 'loseHealth', 'gainMaxHealth', 'gainPiece', 'gainRare', 'losePiece', 'copyPiece', 'pick', 'fight'];
+
+/** The floors (from 1) where an enemy can be met: a boss on its own floors and where one lets it in as a hard fight, any other on every floor. */
+function floorsMeeting(c: Content, e: EnemyDef): number[] {
+  const floors = (c.run.floors ?? []).map((_, i) => i + 1);
+  if (e.tier !== 'boss') return floors.length > 0 ? floors : [1];
+  return floors.filter((f) => c.run.floors[f - 1].boss === e.id || c.run.floors[f - 1].alsoHard?.includes(e.id));
+}
+
+/** Every problem with the shape of a run: its floors and their bosses, what a boss brings, each floor's map, and piece sizes along the run. */
+export function floorProblems(c: Content): string[] {
+  const out: string[] = [];
+  const run = c.run;
+  const sizes = new Set(c.pieces.filter((p) => !p.rare).map((p) => p.cells.length));
+  const whole = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
+  // The floors: a boss for each, in order, and what beating one brings.
+  if (!Array.isArray(run.floors) || run.floors.length === 0) out.push('A run needs at least one floor.');
+  for (const [i, floor] of (run.floors ?? []).entries()) {
+    const boss = c.enemies.find((e) => e.id === floor.boss);
+    if (!boss || boss.tier !== 'boss') out.push(`Floor ${i + 1} needs a boss, and ${floor.boss} is not one.`);
+    for (const id of floor.alsoHard ?? []) if (!c.enemies.some((e) => e.id === id)) out.push(`Floor ${i + 1} lets in an unknown enemy, ${id}, as a hard fight.`);
+  }
+  const after = run.afterBoss;
+  if (!after || !Number.isInteger(after.rows) || after.rows < 0 || !Number.isInteger(after.mostRows) || after.mostRows < 0) out.push('Beating a boss needs a whole number of rows gained, and a most.');
+  if (!after || !Number.isInteger(after.healPercent) || after.healPercent < 0 || after.healPercent > 100) out.push('Beating a boss needs a percent of health healed, from 0 to 100.');
+
+  const map = run.map;
+  if (!whole(map.stops) || !whole(map.nodesMin) || map.nodesMax < map.nodesMin) out.push('A floor\'s map needs at least one stop and one place at each.');
+  for (const [which, limits] of [['first floor', map], ['later floors', map.laterFloors]] as const) {
+    if (!limits) continue;
+    for (const [stop, kinds] of Object.entries(limits.fixed)) {
+      if (!whole(Number(stop)) || Number(stop) > map.stops) out.push(`The map of the ${which} sets stop ${stop}, which it does not have.`);
+      for (const kind of kinds) if (!KINDS.includes(kind) || kind === 'boss') out.push(`The map of the ${which} sets stop ${stop} to an unknown kind of place.`);
+    }
+    for (const kind of Object.keys(limits.minStop)) if (!KINDS.includes(kind as NodeKind) || kind === 'boss') out.push(`The map names an unknown kind of place, ${kind}.`);
+  }
+  for (const kind of [...Object.keys(map.weights), ...map.noRepeat]) {
+    if (!KINDS.includes(kind as NodeKind) || kind === 'boss') out.push(`The map names an unknown kind of place, ${kind}.`);
+  }
+  if ((map.weights.fight ?? 0) <= 0) out.push('The map must be able to place an ordinary fight anywhere.');
+
+  for (const entry of run.rewards.sizeWeights) {
+    for (const size of Object.keys(entry.weights)) if (!sizes.has(Number(size))) out.push(`Rewards name pieces of ${size} cells, and there are none.`);
+    if (!whole(entry.floor) || !whole(entry.stop)) out.push('Each set of reward sizes needs the floor and stop it starts at, from 1.');
+  }
+  return out;
+}
 
 /** Every problem with the content a run reads. Empty when it is sound. */
 export function runProblems(c: Content): string[] {
@@ -197,40 +239,32 @@ export function runProblems(c: Content): string[] {
     if (new Set(e.pool).size !== e.pool.length) out.push(`${e.id}: a piece is in its set twice.`);
     if (e.pool.length < c.run.rewards.offers) out.push(`${e.id}: its set is too small to choose a reward from.`);
     if (!whole(e.pieces)) out.push(`${e.id}: it needs at least one piece on its board.`);
-    // Every enemy must be able to lay out a full board with one of its own pieces on it, for any party.
-    for (let players = 1; players <= c.run.maxPlayers; players++) {
-      const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
-      for (let seed = 1; seed <= 10; seed++) {
-        const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919);
-        const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id);
-        if (foe.placed.length < want || !own || findProblem(foe, c.defs)) {
-          out.push(`${e.id}: could not lay out its board for ${players} player${players > 1 ? 's' : ''} (seed ${seed * 7919}).`);
-        }
-        // And it must find something to change before each of the next few rounds.
-        let board = foe;
-        for (let round = 1; round <= 6; round++) {
-          const next = changeFoe(board, c.defs, foePool(e), c.rules, players, seed * 7919, round);
-          if (next.changed.length === 0) out.push(`${e.id}: its board stopped changing in round ${round} for ${players} (seed ${seed * 7919}).`);
-          board = next.board;
+    // Every enemy must be able to lay out a full board with one of its own pieces on it, for any party and
+    // for every height a board can reach in a run (`rowsGainedOn`), on the floors where it can be met.
+    const heights = [...new Set(floorsMeeting(c, e).map((floor) => rowsGainedOn(c, floor)))];
+    for (const gained of heights) {
+      for (let players = 1; players <= c.run.maxPlayers; players++) {
+        const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
+        const where = `${players} player${players > 1 ? 's' : ''}${gained > 0 ? ` and ${gained} row${gained > 1 ? 's' : ''} gained` : ''}`;
+        // The smallest board, where pieces are tightest, is tried with the most seeds.
+        for (let seed = 1; seed <= (gained === 0 ? 10 : 5); seed++) {
+          const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained);
+          const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id);
+          if (foe.placed.length < want || !own || findProblem(foe, c.defs)) out.push(`${e.id}: could not lay out its board for ${where} (seed ${seed * 7919}).`);
+          // And it must find something to change before each of the next few rounds.
+          let board = foe;
+          for (let round = 1; round <= 6; round++) {
+            const next = changeFoe(board, c.defs, foePool(e), c.rules, players, seed * 7919, round);
+            if (next.changed.length === 0) out.push(`${e.id}: its board stopped changing in round ${round} for ${where} (seed ${seed * 7919}).`);
+            board = next.board;
+          }
         }
       }
     }
   }
 
-  const map = run.map;
-  if (!whole(map.floors) || !whole(map.nodesMin) || map.nodesMax < map.nodesMin) out.push('The map needs at least one floor and one place on each.');
-  for (const [floor, kinds] of Object.entries(map.fixed)) {
-    if (!whole(Number(floor)) || Number(floor) > map.floors) out.push(`The map sets floor ${floor}, which it does not have.`);
-    for (const kind of kinds) if (!KINDS.includes(kind) || kind === 'boss') out.push(`The map sets floor ${floor} to an unknown kind of place.`);
-  }
-  for (const kind of [...Object.keys(map.weights), ...Object.keys(map.minFloor), ...map.noRepeat]) {
-    if (!KINDS.includes(kind as NodeKind) || kind === 'boss') out.push(`The map names an unknown kind of place, ${kind}.`);
-  }
-  if ((map.weights.fight ?? 0) <= 0) out.push('The map must be able to place an ordinary fight anywhere.');
+  out.push(...floorProblems(c));
 
-  for (const entry of run.rewards.sizeWeights) {
-    for (const size of Object.keys(entry.weights)) if (!sizes.has(Number(size))) out.push(`Rewards name pieces of ${size} cells, and there are none.`);
-  }
   if (run.rewards.sizeWeights.length === 0 || !whole(run.rewards.offers)) out.push('Rewards need at least one offer and one set of sizes.');
   for (const size of sizes) if (!whole(run.shop.prices[String(size)])) out.push(`The shop has no price for pieces of ${size} cells.`);
 

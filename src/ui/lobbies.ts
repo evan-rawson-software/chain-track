@@ -2,7 +2,6 @@
 // lobbies with their choice of class and run settings, Settings, and the
 // goodbye after Exit.
 
-import { floorOf } from '../rules';
 import type { Mode } from '../rules';
 import { forgetHost, savedHost, saveName } from '../net/session';
 import { CODE_LENGTH, tidyCode } from '../net/protocol';
@@ -10,6 +9,7 @@ import { content } from '../rules/content';
 import type { App } from './appstate';
 import { h } from './dom';
 import { OWNER_COLOR } from './draw';
+import { whereShort } from './text';
 
 export function makeLobbies(app: App) {
   const { root, state, render, toMenu, saveChoices, startRun, resumeRun, createGame, resumeGame, joinGame, me, message } = app;
@@ -137,7 +137,7 @@ export function makeLobbies(app: App) {
             h(
               'p',
               { class: 'fine' },
-              `${app.saved.players > 1 ? `${app.saved.players} players, ` : ''}${app.saved.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move'}. ${floorOf(app.saved) === 0 ? 'Not yet set out' : `Floor ${floorOf(app.saved)} of ${app.saved.map.floors.length}`}, ${app.saved.health} of ${app.saved.maxHealth} health, ${app.saved.coins} coins.`,
+              `${app.saved.players > 1 ? `${app.saved.players} players, ` : ''}${app.saved.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move'}. ${app.saved.shop?.start ? 'Not yet set out' : `F${whereShort(app.saved).slice(1)}`}, ${app.saved.health} of ${app.saved.maxHealth} health, ${app.saved.coins} coins.`,
             ),
             h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: resumeRun }, 'Carry on')),
           )
@@ -190,7 +190,7 @@ export function makeLobbies(app: App) {
               'section',
               { class: 'panel resume' },
               h('h2', {}, `Game ${waiting.lobby.code} is waiting`),
-              h('p', { class: 'fine' }, `You were hosting it: ${waiting.lobby.seats.length} player${waiting.lobby.seats.length > 1 ? 's' : ''}, ${floorOf(waiting.run!) === 0 ? 'not yet set out' : `floor ${floorOf(waiting.run!)}`}. The others join again with the same code. Opening a new lobby replaces it.`),
+              h('p', { class: 'fine' }, `You were hosting it: ${waiting.lobby.seats.length} player${waiting.lobby.seats.length > 1 ? 's' : ''}, ${waiting.run!.shop?.start ? 'not yet set out' : whereShort(waiting.run!)}. The others join again with the same code. Opening a new lobby replaces it.`),
               h(
                 'div',
                 { class: 'row' },

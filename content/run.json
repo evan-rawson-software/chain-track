@@ -5,8 +5,30 @@
     "classPercent": 67
   },
   "maxPlayers": 4,
+  "floors": [
+    {
+      "boss": "colossus"
+    },
+    {
+      "boss": "warden",
+      "alsoHard": [
+        "colossus"
+      ]
+    },
+    {
+      "boss": "unraveller",
+      "alsoHard": [
+        "colossus"
+      ]
+    }
+  ],
+  "afterBoss": {
+    "rows": 1,
+    "mostRows": 2,
+    "healPercent": 100
+  },
   "map": {
-    "floors": 8,
+    "stops": 8,
     "nodesMin": 2,
     "nodesMax": 3,
     "fixed": {
@@ -25,7 +47,7 @@
       "shop": 11,
       "rest": 6
     },
-    "minFloor": {
+    "minStop": {
       "elite": 4,
       "rest": 4,
       "shop": 2,
@@ -35,31 +57,46 @@
       "elite",
       "shop",
       "rest"
-    ]
+    ],
+    "laterFloors": {
+      "fixed": {
+        "8": [
+          "rest",
+          "shop"
+        ]
+      },
+      "minStop": {}
+    }
   },
   "tiers": {
     "normal": {
       "healthPercent": 30,
-      "healthPercentPerFloor": 8,
+      "healthPercentPerStop": 4,
+      "healthPercentPerFloor": 45,
       "strengthPercent": 12,
-      "strengthPercentPerFloor": 3,
+      "strengthPercentPerStop": 1,
+      "strengthPercentPerFloor": 12,
       "coinsPerPlayer": 10,
       "rarePercent": 10
     },
     "elite": {
       "healthPercent": 34,
-      "healthPercentPerFloor": 8,
+      "healthPercentPerStop": 4,
+      "healthPercentPerFloor": 45,
       "strengthPercent": 16,
-      "strengthPercentPerFloor": 3,
+      "strengthPercentPerStop": 1,
+      "strengthPercentPerFloor": 12,
       "coinsPerPlayer": 20,
       "rarePercent": 100
     },
     "boss": {
-      "healthPercent": 50,
-      "healthPercentPerFloor": 8,
-      "strengthPercent": 18,
-      "strengthPercentPerFloor": 3,
-      "coinsPerPlayer": 0,
+      "healthPercent": 36,
+      "healthPercentPerStop": 4,
+      "healthPercentPerFloor": 45,
+      "strengthPercent": 14,
+      "strengthPercentPerStop": 1,
+      "strengthPercentPerFloor": 12,
+      "coinsPerPlayer": 20,
       "rarePercent": 0
     }
   },
@@ -67,7 +104,8 @@
     "offers": 3,
     "sizeWeights": [
       {
-        "fromFloor": 1,
+        "floor": 1,
+        "stop": 1,
         "weights": {
           "1": 30,
           "2": 40,
@@ -76,7 +114,8 @@
         }
       },
       {
-        "fromFloor": 4,
+        "floor": 1,
+        "stop": 4,
         "weights": {
           "1": 15,
           "2": 30,
@@ -85,12 +124,33 @@
         }
       },
       {
-        "fromFloor": 7,
+        "floor": 1,
+        "stop": 7,
         "weights": {
           "1": 10,
           "2": 20,
           "3": 35,
           "4": 35
+        }
+      },
+      {
+        "floor": 2,
+        "stop": 1,
+        "weights": {
+          "1": 5,
+          "2": 15,
+          "3": 35,
+          "4": 45
+        }
+      },
+      {
+        "floor": 3,
+        "stop": 1,
+        "weights": {
+          "1": 5,
+          "2": 10,
+          "3": 35,
+          "4": 50
         }
       }
     ]

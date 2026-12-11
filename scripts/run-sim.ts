@@ -1,7 +1,8 @@
-// A rough check of a whole run. An automated party travels the map, taking a
-// random path (but resting when it is hurt), arranging before each fight and
-// spending its adjustments each round. It shows how often a run is won, where
-// runs end, how long fights last on each floor and how full the board gets.
+// A rough check of a whole run. An automated party climbs the three floors,
+// taking a random path on each floor's map (but resting when it is hurt),
+// arranging before each fight and spending its adjustments each round. It shows
+// how often a run is won, how many runs reach and beat each boss, where runs
+// end, how long fights last along the run and how full the board gets.
 //
 //   npm run sim:run                 (30 runs, 2 players, pieces can move)
 //   npm run sim:run -- 60 4 fixed   (60 runs, 4 players, pieces stay put)
@@ -20,7 +21,7 @@ import {
   currentNode,
   fightRound,
   finishFight,
-  floorOf,
+  floorCount,
   healCost,
   leave,
   makeRng,
@@ -144,6 +145,7 @@ const must = (r: OpResult<Run>): Run => {
 
 interface FightNote {
   floor: number;
+  stop: number;
   kind: string;
   rounds: number;
   won: boolean;
@@ -164,11 +166,13 @@ function playRun(seed: number) {
   let fill = 0;
   /** What the party had linked as the fight began. */
   let linked = { owned: 0, connected: 0 };
+  /** At each boss, as its fight began: the board's size, the cells of every piece the party owns, and the cells on the board. */
+  const bosses: { rows: number; boardCells: number; owned: number; placed: number; won: boolean }[] = [];
   for (let guard = 0; guard < 400 && run.phase !== 'won' && run.phase !== 'lost'; guard++) {
     const defs = runDefs(run, content);
     if (run.phase === 'map') {
       const open = reachable(run.map, run.path);
-      const next = run.map.floors[run.path.length];
+      const next = run.map.stops[run.path.length];
       const rest = open.find((i) => next[i].kind === 'rest');
       run = must(travel(run, content, run.health * 2 < run.maxHealth && rest !== undefined ? rest : open[rng.int(open.length)]));
     } else if (run.phase === 'arrange') {
@@ -176,6 +180,11 @@ function playRun(seed: number) {
       const board = bot.arrange(must(beginFight(run, content)).fight!, seed + guard, run.locked, run.mode === 'fixed');
       run = must(beginFight({ ...run, board }, content));
       linked = { owned: Object.keys(board.pieces).length, connected: new Set(pathOf(board, defs).map((v) => v.uid)).size };
+      if (run.encounter!.tier === 'boss' && currentNode(run)?.kind === 'boss') {
+        const owned = Object.values(board.pieces).reduce((n, p) => n + defs[p.def].cells.length, 0);
+        const placed = board.placed.reduce((n, p) => n + defs[board.pieces[p.uid].def].cells.length, 0);
+        bosses.push({ rows: board.height, boardCells: board.width * board.height, owned, placed, won: false });
+      }
     } else if (run.phase === 'fight') {
       const bot = makeBot(defs, content.rules);
       const before = run.health;
@@ -185,7 +194,8 @@ function playRun(seed: number) {
       }
       const f = run.fight!;
       if (f.result === 'ongoing') run = { ...run, fight: { ...f, result: 'lost' } };
-      fights.push({ floor: floorOf(run), kind: currentNode(run)!.kind, rounds: f.round, won: f.result === 'won', lost: before - f.party.health, enemy: f.enemyId, foe: f.foe.placed.length, ...linked });
+      if (currentNode(run)!.kind === 'boss' && f.result === 'won') bosses[bosses.length - 1].won = true;
+      fights.push({ floor: run.floor, stop: run.path.length, kind: currentNode(run)!.kind, rounds: f.round, won: f.result === 'won', lost: before - f.party.health, enemy: f.enemyId, foe: f.foe.placed.length, ...linked });
       const cells = f.board.placed.reduce((n, p) => n + shapeOf(defs[f.board.pieces[p.uid].def], p.rot).cells.length, 0);
       fill = Math.round((cells * 100) / (f.board.width * f.board.height));
       run = must(finishFight(run, content));
@@ -232,7 +242,9 @@ function playRun(seed: number) {
     start: opening.note,
     won: run.phase === 'won',
     classes: run.classes.map((id) => content.classes.find((c) => c.id === id)!.name),
-    floor: floorOf(run),
+    floor: run.floor,
+    stop: run.path.length,
+    bosses,
     fights,
     fill,
     pieces: owned.length,
@@ -247,11 +259,31 @@ function playRun(seed: number) {
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0).toFixed(1);
 const results = Array.from({ length: runs }, (_, i) => playRun(2000 + i));
 const won = results.filter((r) => r.won);
-const boss = content.run.map.floors + 1;
+const floors = floorCount(content);
+const stops = content.run.map.stops;
 
 console.log(`${runs} runs, ${players} player(s): ${results[0].classes.join(', ')}; pieces ${mode === 'fixed' ? 'stay put' : 'can move'}\n`);
 console.log(`Runs won: ${won.length} of ${runs} (${Math.round((won.length * 100) / runs)}%)`);
-console.log(`Runs that reached the boss: ${results.filter((r) => r.floor === boss).length}`);
+console.log('\nboss  reached  beat   rows  board cells  owned cells  on the board');
+for (let b = 0; b < floors; b++) {
+  const here = results.map((r) => r.bosses[b]).filter(Boolean);
+  if (here.length === 0) {
+    console.log(String(b + 1).padStart(4), '      0      0');
+    continue;
+  }
+  const cells = avg(here.map((x) => x.boardCells));
+  console.log(
+    String(b + 1).padStart(4),
+    String(here.length).padStart(8),
+    String(here.filter((x) => x.won).length).padStart(6),
+    avg(here.map((x) => x.rows)).padStart(6),
+    cells.padStart(12),
+    `${avg(here.map((x) => x.owned))} (${Math.round((Number(avg(here.map((x) => x.owned))) * 100) / Number(cells))}%)`.padStart(12),
+    `${avg(here.map((x) => x.placed))} (${Math.round((Number(avg(here.map((x) => x.placed))) * 100) / Number(cells))}%)`.padStart(13),
+  );
+}
+const ends = results.filter((r) => !r.won).map((r) => `${r.floor}-${r.stop > stops ? 'boss' : r.stop}`);
+console.log(`Where lost runs ended (floor-stop): ${[...new Set(ends)].sort().map((e) => `${e}: ${ends.filter((x) => x === e).length}`).join(', ') || 'none'}\n`);
 console.log(`Health left after a win: ${avg(won.map((r) => r.health))} of ${avg(won.map((r) => r.maxHealth))}`);
 const bought = results.flatMap((r) => r.start.bought);
 const spread = [...new Set(bought)].sort((a, b) => a - b).map((n) => `${n}: ${bought.filter((b) => b === n).length}`).join(', ');
@@ -261,13 +293,16 @@ const lasts = results.map((r) => r.fights[r.fights.length - 1]).filter(Boolean);
 console.log(
   `Pieces the spark reaches as a fight begins: first fight ${avg(firsts.map((f) => f.connected))} of ${avg(firsts.map((f) => f.owned))} owned, last fight ${avg(lasts.map((f) => f.connected))} of ${avg(lasts.map((f) => f.owned))}`,
 );
-console.log(`At the end: ${avg(results.map((r) => r.pieces / players))} pieces a player, ${avg(results.map((r) => r.cells))} cells owned for a board of ${results[0].boardCells}, board ${avg(results.map((r) => r.fill))}% full in the last fight, ${avg(results.map((r) => r.coins))} coins unspent\n`);
-console.log('floor  fights  won   rounds  health lost');
-for (let floor = 1; floor <= boss; floor++) {
-  const here = results.flatMap((r) => r.fights.filter((f) => f.floor === floor));
+console.log(`At the end: ${avg(results.map((r) => r.pieces / players))} pieces a player, ${avg(results.map((r) => r.cells))} cells owned for a board of ${avg(results.map((r) => r.boardCells))}, board ${avg(results.map((r) => r.fill))}% full in the last fight, ${avg(results.map((r) => r.coins))} coins unspent\n`);
+console.log('floor  stops  fights  won   rounds  health lost');
+// Each floor in three parts: stops 1-4, stops 5-8 and its boss.
+const parts: [string, number, number][] = [['1-4', 1, 4], [`5-${stops}`, 5, stops], ['boss', stops + 1, stops + 1]];
+for (let floor = 1; floor <= floors; floor++) for (const [name, from, to] of parts) {
+  const here = results.flatMap((r) => r.fights.filter((f) => f.floor === floor && f.stop >= from && f.stop <= to));
   if (here.length === 0) continue;
   console.log(
     String(floor).padStart(5),
+    name.padStart(6),
     String(here.length).padStart(7),
     `${Math.round((here.filter((f) => f.won).length * 100) / here.length)}%`.padStart(5),
     avg(here.map((f) => f.rounds)).padStart(7),

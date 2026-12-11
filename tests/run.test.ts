@@ -21,9 +21,11 @@ import {
   makeRng,
   pickReward,
   reachable,
+  bossPrize,
   reroll,
   rerollCost,
   runDefs,
+  sizeWeights,
   makeBoard,
   mainEffect,
   sell,
@@ -34,24 +36,28 @@ import type { ClassDef, Content, EnemyDef, EventDef, EventEffect, MapRules, Mode
 import { board, testDefs, testRules } from './helpers';
 
 const mapRules: MapRules = {
-  floors: 8,
+  stops: 8,
   nodesMin: 2,
   nodesMax: 3,
   fixed: { '1': ['fight'], '8': ['rest', 'shop'] },
   weights: { fight: 45, elite: 14, event: 24, shop: 11, rest: 6 },
-  minFloor: { elite: 4, rest: 4, shop: 2, event: 2 },
+  minStop: { elite: 4, rest: 4, shop: 2, event: 2 },
   noRepeat: ['elite', 'shop', 'rest'],
+  laterFloors: { fixed: { '8': ['rest', 'shop'] }, minStop: {} },
 };
 
-const flat = { healthPercent: 100, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerFloor: 0, rarePercent: 0 };
+const flat = { healthPercent: 100, healthPercentPerStop: 0, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerStop: 0, strengthPercentPerFloor: 0, rarePercent: 0 };
 const runRules: RunRules = {
   startingCoinsPerPlayer: 20,
   startShop: { stock: 4, classPercent: 50 },
   maxPlayers: 4,
+  // One floor, unless a test asks for more.
+  floors: [{ boss: 'boss' }],
+  afterBoss: { rows: 1, mostRows: 2, healPercent: 100 },
   map: mapRules,
   tiers: { normal: { ...flat, coinsPerPlayer: 10 }, elite: { ...flat, coinsPerPlayer: 20, rarePercent: 100 }, boss: { ...flat, coinsPerPlayer: 0 } },
   modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
-  rewards: { offers: 3, sizeWeights: [{ fromFloor: 1, weights: { '1': 1, '2': 1, '3': 1 } }] },
+  rewards: { offers: 3, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1, '3': 1 } }] },
   shop: { stock: 3, rareStock: 1, prices: { '1': 10, '2': 20, '3': 30 }, rarePrice: 80, sellPercent: 50, heal: { coinsPerPlayer: 10, percent: 25 }, free: { start: 15, step: 10 }, reroll: { start: 5, step: 5 } },
   restEvent: 'rest',
 };
@@ -109,10 +115,10 @@ const must = <T>(r: OpResult<T>): T => {
   return r.value;
 };
 
-/** A map with one place on each floor, of these kinds, then the boss. */
+/** A map with one place at each stop, of these kinds, then the boss. */
 function line(...kinds: NodeKind[]): RunMap {
   const all: NodeKind[] = [...kinds, 'boss'];
-  return { floors: all.map((kind, floor) => [{ floor, index: 0, kind, next: floor === all.length - 1 ? [] : [0] }]) };
+  return { stops: all.map((kind, stop) => [{ stop, index: 0, kind, next: stop === all.length - 1 ? [] : [0] }]) };
 }
 
 function runOn(kinds: NodeKind[], c: Content = content, players = 1, mode: Mode = 'free'): Run {
@@ -137,11 +143,11 @@ describe('the map', () => {
     expect(maps.some((m) => JSON.stringify(m) !== JSON.stringify(maps[0]))).toBe(true);
   });
 
-  it('has the floors asked for, then the boss alone', () => {
+  it('has the stops asked for, then the boss alone', () => {
     for (const m of maps) {
-      expect(m.floors.length).toBe(9);
-      expect(m.floors[8].map((n) => n.kind)).toEqual(['boss']);
-      for (const floor of m.floors.slice(0, 8)) {
+      expect(m.stops.length).toBe(9);
+      expect(m.stops[8].map((n) => n.kind)).toEqual(['boss']);
+      for (const floor of m.stops.slice(0, 8)) {
         expect(floor.length).toBeGreaterThanOrEqual(2);
         expect(floor.length).toBeLessThanOrEqual(3);
         expect(floor.some((n) => n.kind === 'boss')).toBe(false);
@@ -151,11 +157,11 @@ describe('the map', () => {
 
   it('gives every place a way on and a way in, and no paths cross', () => {
     for (const m of maps) {
-      for (let f = 0; f < m.floors.length - 1; f++) {
-        const next = m.floors[f + 1];
+      for (let f = 0; f < m.stops.length - 1; f++) {
+        const next = m.stops[f + 1];
         const reached = new Set<number>();
         let furthest = 0;
-        for (const node of m.floors[f]) {
+        for (const node of m.stops[f]) {
           expect(node.next.length).toBeGreaterThan(0);
           for (const j of node.next) {
             expect(j).toBeGreaterThanOrEqual(furthest);
@@ -169,43 +175,43 @@ describe('the map', () => {
     }
   });
 
-  it('gives a place a third way on or a third way in only where the floors leave no choice', () => {
+  it('gives a place a third way on or a third way in only where the stops leave no choice', () => {
     for (const m of maps) {
-      for (let f = 0; f < m.floors.length - 2; f++) {
-        const [a, b] = [m.floors[f].length, m.floors[f + 1].length];
-        for (const node of m.floors[f]) expect(node.next.length).toBeLessThanOrEqual(Math.max(2, b - a + 2));
-        for (const node of m.floors[f + 1]) {
-          expect(m.floors[f].filter((p) => p.next.includes(node.index)).length).toBeLessThanOrEqual(Math.max(2, a - b + 2));
+      for (let f = 0; f < m.stops.length - 2; f++) {
+        const [a, b] = [m.stops[f].length, m.stops[f + 1].length];
+        for (const node of m.stops[f]) expect(node.next.length).toBeLessThanOrEqual(Math.max(2, b - a + 2));
+        for (const node of m.stops[f + 1]) {
+          expect(m.stops[f].filter((p) => p.next.includes(node.index)).length).toBeLessThanOrEqual(Math.max(2, a - b + 2));
         }
       }
     }
   });
 
-  it('sets the floors the rules fix, and keeps kinds off floors that are too early', () => {
+  it('sets the stops the rules fix on the first floor, and keeps kinds off stops that are too early', () => {
     for (const m of maps) {
-      expect(m.floors[0].every((n) => n.kind === 'fight')).toBe(true);
-      expect(m.floors[7].map((n) => n.kind)).toEqual(['rest', 'shop', 'rest'].slice(0, m.floors[7].length));
-      for (const floor of m.floors.slice(0, 3)) expect(floor.some((n) => n.kind === 'elite' || n.kind === 'rest')).toBe(false);
+      expect(m.stops[0].every((n) => n.kind === 'fight')).toBe(true);
+      expect(m.stops[7].map((n) => n.kind)).toEqual(['rest', 'shop', 'rest'].slice(0, m.stops[7].length));
+      for (const floor of m.stops.slice(0, 3)) expect(floor.some((n) => n.kind === 'elite' || n.kind === 'rest')).toBe(false);
     }
   });
 
-  it('never puts two hard fights, shops or rests in a row on a path, nor two on one floor', () => {
+  it('never puts two hard fights, shops or rests in a row on a path, nor two at one stop', () => {
     for (const m of maps) {
       for (let f = 0; f < 8; f++) {
         for (const kind of ['elite', 'shop', 'rest'] as NodeKind[]) {
-          if (f < 7) expect(m.floors[f].filter((n) => n.kind === kind).length).toBeLessThanOrEqual(1);
-          for (const node of m.floors[f]) {
-            if (node.kind === kind && f < 7) expect(node.next.some((j) => m.floors[f + 1][j].kind === kind)).toBe(false);
+          if (f < 7) expect(m.stops[f].filter((n) => n.kind === kind).length).toBeLessThanOrEqual(1);
+          for (const node of m.stops[f]) {
+            if (node.kind === kind && f < 7) expect(node.next.some((j) => m.stops[f + 1][j].kind === kind)).toBe(false);
           }
         }
       }
     }
   });
 
-  it('lets the party start anywhere on the first floor, then only follow paths', () => {
-    const m = maps.find((x) => x.floors[0].length === 3 && x.floors[0][0].next.length < x.floors[1].length)!;
+  it('lets the party start anywhere at the first stop, then only follow paths', () => {
+    const m = maps.find((x) => x.stops[0].length === 3 && x.stops[0][0].next.length < x.stops[1].length)!;
     expect(reachable(m, [])).toEqual([0, 1, 2]);
-    expect(reachable(m, [0])).toEqual(m.floors[0][0].next);
+    expect(reachable(m, [0])).toEqual(m.stops[0][0].next);
     expect(reachable(line('fight'), [0, 0])).toEqual([]);
   });
 });
@@ -281,21 +287,21 @@ describe('fights in a run', () => {
     expect(fight.foePool).toEqual(['own-weak', 'ee', 'blk', 'bar', 'bend']);
   });
 
-  it('makes an enemy\'s health and the strength of its pieces follow its tier, the floor and the mode, rounding down', () => {
-    const tiers = { ...runRules.tiers, normal: { ...runRules.tiers.normal, healthPercent: 30, healthPercentPerFloor: 10, strengthPercent: 50, strengthPercentPerFloor: 7 } };
+  it('makes an enemy\'s health and the strength of its pieces follow its tier, the stop and the mode, rounding down', () => {
+    const tiers = { ...runRules.tiers, normal: { ...runRules.tiers.normal, healthPercent: 30, healthPercentPerStop: 10, strengthPercent: 50, strengthPercentPerStop: 7 } };
     const modes = { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 70, strengthPercent: 85 } };
     const c: Content = { ...contentWith([event('nothing', [])], [foe('weak', 'normal', 300, 20), foe('boss', 'boss', 1, 1)]), run: { ...runRules, tiers, modes } };
-    const onFloor3 = (mode: Mode) => {
+    const atStop3 = (mode: Mode) => {
       let run = runOn(['event', 'event', 'fight'], c, 1, mode);
       for (let i = 0; i < 2; i++) run = must(leave(must(chooseEvent(must(travel(run, c, 0)), c, 0)), c));
       run = must(travel(run, c, 0));
       const after = fightRound(must(beginFight(run, c)), c).run;
       return [encounterEnemy(run, c)!.healthPerPlayer, encounterStrength(run, c), 30 - after.fight!.party.health];
     };
-    // Floor 3: health 30 + 2 x 10 = 50%, strength 50 + 2 x 7 = 64%. Its piece hits for 20: 12 at 64%.
-    expect(onFloor3('free')).toEqual([150, 64, 12]);
+    // Stop 3: health 30 + 2 x 10 = 50%, strength 50 + 2 x 7 = 64%. Its piece hits for 20: 12 at 64%.
+    expect(atStop3('free')).toEqual([150, 64, 12]);
     // Fixed mode: 70% of 50 is 35% health, 85% of 64 is 54% strength.
-    expect(onFloor3('fixed')).toEqual([105, 54, 10]);
+    expect(atStop3('fixed')).toEqual([105, 54, 10]);
   });
 
   it('lets the party arrange freely on the map, and keeps what it arranged', () => {
@@ -401,7 +407,7 @@ describe('fights in a run', () => {
   });
 
   it('still fills the offers when the enemy has no piece of the sizes that suit the floor', () => {
-    const c: Content = { ...content, run: { ...runRules, rewards: { offers: 3, sizeWeights: [{ fromFloor: 1, weights: { '3': 1 } }] } } };
+    const c: Content = { ...content, run: { ...runRules, rewards: { offers: 3, sizeWeights: [{ floor: 1, stop: 1, weights: { '3': 1 } }] } } };
     const run = winFight(must(travel(runOn(['fight'], c), c, 0)), c);
     expect(run.offers![0]).toHaveLength(3);
   });
@@ -452,6 +458,216 @@ describe('fights in a run', () => {
     run = must(travel(run, content, 0));
     expect(run.encounter).toMatchObject({ enemyId: 'boss', tier: 'boss' });
     expect(winFight(run).phase).toBe('won');
+  });
+});
+
+describe('three floors', () => {
+  /** Three floors with a boss each. The first boss may also be met as a hard fight on the second floor. */
+  function floors3(change: Partial<RunRules> = {}, bosses?: EnemyDef[]): Content {
+    const all = [foe('weak', 'normal', 1, 1), foe('tough', 'elite', 1, 1), ...(bosses ?? [foe('b1', 'boss', 1, 1), foe('b2', 'boss', 1, 1), foe('b3', 'boss', 1, 1)])];
+    const c = contentWith([event('nothing', [])], all);
+    return { ...c, run: { ...runRules, floors: [{ boss: 'b1' }, { boss: 'b2', alsoHard: ['b1'] }, { boss: 'b3' }], ...change } };
+  }
+  const c3 = floors3();
+
+  /** Go straight to this floor's boss, beat it, and take no pieces. */
+  function beatBoss(run: Run, c: Content = c3): Run {
+    let r = must(travel({ ...run, map: line() }, c, 0));
+    expect(r.encounter!.tier).toBe('boss');
+    r = winFight(r, c);
+    while (r.phase === 'reward') r = must(pickReward(r, c, r.offers!.findIndex((o) => o !== null), null));
+    return r;
+  }
+
+  it('starts on floor 1 with a map of its own and no rows gained', () => {
+    const run = createRun(c3, 1, 5, 'free');
+    expect([run.floor, run.rowsGained, run.climb, run.map.stops.length]).toEqual([1, 0, null, 9]);
+    expect(run.map.stops[8].map((n) => n.kind)).toEqual(['boss']);
+    expect(run.map).toEqual(createRun(c3, 1, 5, 'free').map);
+  });
+
+  it('makes each floor\'s map when the party reaches it, the same for the same seed', () => {
+    const climb = (seed: number) => {
+      const maps: RunMap[] = [];
+      let run = begin(c3, 1, seed, 'free');
+      for (let i = 0; i < 2; i++) {
+        run = beatBoss(run);
+        maps.push(run.map);
+      }
+      return { run, maps };
+    };
+    const a = climb(11);
+    expect(a.run.floor).toBe(3);
+    expect(a.run.path).toEqual([]);
+    for (const m of a.maps) {
+      expect(m.stops.length).toBe(9);
+      expect(m.stops[8].map((n) => n.kind)).toEqual(['boss']);
+    }
+    expect(climb(11)).toEqual(a);
+    expect(Array.from({ length: 10 }, (_, i) => JSON.stringify(climb(20 + i).maps[0])).some((m, _, all) => m !== all[0])).toBe(true);
+  });
+
+  it('lets later floors use their own fixed stops and earliest stops, keeping a rest or shop before the boss', () => {
+    const later = Array.from({ length: 200 }, (_, seed) => generateMap(mapRules, makeRng(seed), 2));
+    expect(later.some((m) => m.stops[0].some((n) => n.kind !== 'fight'))).toBe(true);
+    expect(later.some((m) => m.stops.slice(0, 3).some((stop) => stop.some((n) => n.kind === 'elite' || n.kind === 'rest')))).toBe(true);
+    for (const m of later) expect(m.stops[7].map((n) => n.kind)).toEqual(['rest', 'shop', 'rest'].slice(0, m.stops[7].length));
+    // The first floor still keeps to its own.
+    for (const m of Array.from({ length: 50 }, (_, seed) => generateMap(mapRules, makeRng(seed), 1))) expect(m.stops[0].every((n) => n.kind === 'fight')).toBe(true);
+  });
+
+  it('meets the bosses in order, one at the top of each floor', () => {
+    let run = begin(c3, 1, 3, 'free');
+    const met: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      met.push(must(travel({ ...run, map: line() }, c3, 0)).encounter!.enemyId);
+      if (i < 2) run = beatBoss(run);
+    }
+    expect(met).toEqual(['b1', 'b2', 'b3']);
+  });
+
+  it('lets a floor bring an earlier boss back as a hard fight', () => {
+    const met = (floor: number) =>
+      new Set(Array.from({ length: 30 }, (_, seed) => must(travel({ ...begin(c3, 1, seed, 'free'), floor, map: line('elite') }, c3, 0)).encounter!.enemyId));
+    expect([...met(1)]).toEqual(['tough']);
+    expect([...met(2)].sort()).toEqual(['b1', 'tough']);
+    expect([...met(3)]).toEqual(['tough']);
+    // Met as a hard fight, it is scaled and rewarded as one.
+    const hard = Array.from({ length: 30 }, (_, seed) => must(travel({ ...begin(c3, 1, seed, 'free'), floor: 2, map: line('elite') }, c3, 0))).find((r) => r.encounter!.enemyId === 'b1')!;
+    expect(hard.encounter!.tier).toBe('elite');
+  });
+
+  it('after the first and second boss: heals to full, adds a row, gives coins and a reward, then opens the next floor', () => {
+    let run = { ...begin(c3, 2, 4, 'free'), health: 30 };
+    for (const floor of [2, 3]) {
+      const before = run;
+      let r = must(travel({ ...run, map: line() }, c3, 0));
+      expect(bossPrize(r, c3)).toEqual({ healed: before.maxHealth - before.health, rows: 1, floor });
+      r = winFight(r, c3);
+      expect(r.phase).toBe('reward');
+      expect(r.offers!.every((o) => o !== null && o.length === 3)).toBe(true);
+      expect([r.floor, r.path, r.health, r.rowsGained, r.board.height]).toEqual([floor, [], r.maxHealth, floor - 1, before.board.height + 1]);
+      expect(r.climb).toEqual({ healed: before.maxHealth - before.health, rows: 1 });
+      expect(r.coins).toBe(before.coins + runRules.tiers.boss.coinsPerPlayer * 2);
+      r = must(pickReward(must(pickReward(r, c3, 0, null)), c3, 1, null));
+      expect(r.phase).toBe('map');
+      expect(reachable(r.map, r.path).length).toBeGreaterThan(0);
+      // The note goes once the party moves on.
+      r = must(travel(r, c3, 0));
+      expect(r.climb).toBeNull();
+      run = { ...r, phase: 'map', encounter: null, event: null, shop: null, path: [], health: 10 };
+    }
+  });
+
+  it('heals by the percent in the rules, never past full', () => {
+    const c = floors3({ afterBoss: { rows: 1, mostRows: 2, healPercent: 25 } });
+    const run = { ...begin(c, 1, 4, 'free'), health: 5 };
+    const max = run.maxHealth;
+    expect(beatBoss(run, c).health).toBe(5 + Math.floor((max * 25) / 100));
+    expect(beatBoss({ ...run, health: max - 1 }, c).health).toBe(max);
+  });
+
+  it('wins the run on beating the third boss', () => {
+    let run = begin(c3, 1, 8, 'free');
+    run = beatBoss(beatBoss(run));
+    expect([run.floor, run.rowsGained]).toEqual([3, 2]);
+    const r = winFight(must(travel({ ...run, map: line() }, c3, 0)), c3);
+    expect([r.phase, r.offers, r.floor, r.rowsGained]).toEqual(['won', null, 3, 2]);
+    expect(bossPrize(must(travel({ ...run, map: line() }, c3, 0)), c3)).toBeNull();
+  });
+
+  it('never gains more rows than the most allowed', () => {
+    const c = floors3({ afterBoss: { rows: 2, mostRows: 3, healPercent: 100 } });
+    const start = begin(c, 1, 2, 'free');
+    const once = beatBoss(start, c);
+    const twice = beatBoss(once, c);
+    expect([once.rowsGained, twice.rowsGained]).toEqual([2, 3]);
+    expect(twice.board.height).toBe(start.board.height + 3);
+    expect(twice.climb).toEqual({ healed: 0, rows: 1 });
+    const none = floors3({ afterBoss: { rows: 1, mostRows: 0, healPercent: 100 } });
+    expect(beatBoss(begin(none, 1, 2, 'free'), none).board.height).toBe(start.board.height);
+  });
+
+  it('adds the row at the bottom: the entries, placed pieces and fixed pieces stay where they were', () => {
+    let run = begin(c3, 1, 6, 'fixed');
+    const ee = Object.values(run.board.pieces).find((p) => p.def === 'ee')!.uid;
+    const blk = Object.values(run.board.pieces).find((p) => p.def === 'blk')!.uid;
+    run = must(arrange(run, c3, { kind: 'place', uid: ee, x: 0, y: run.board.sources[0].y, rot: 0 }));
+    run = must(arrange(run, c3, { kind: 'place', uid: blk, x: 4, y: 3, rot: 0 }));
+    const before = run.board;
+    run = beatBoss(run);
+    expect(run.board.height).toBe(before.height + 1);
+    expect([run.board.width, run.board.sources, run.board.placed]).toEqual([before.width, before.sources, before.placed]);
+    expect(run.locked.sort()).toEqual([ee, blk].sort());
+    // Fixed pieces stay fixed, and a spare piece can go on the new bottom row.
+    expect(arrange(run, c3, { kind: 'bench', uid: ee }).ok).toBe(false);
+    const spare = run.board.benches[0][0];
+    const low = must(arrange(run, c3, { kind: 'place', uid: spare, x: 3, y: run.board.height - 1, rot: 0 }));
+    expect(locate(low.board, spare)).toMatchObject({ y: before.height });
+  });
+
+  it('gives the enemy\'s board the same size and entries as the party\'s on every floor', () => {
+    for (const players of [1, 2, 4]) {
+      let run = begin(c3, players, 9, 'free');
+      for (let floor = 1; floor <= 3; floor++) {
+        for (const kind of ['fight', 'elite', 'boss'] as NodeKind[]) {
+          const at = must(travel({ ...run, map: kind === 'boss' ? line() : line(kind) }, c3, 0));
+          const shown = at.encounter!.foe;
+          expect([shown.width, shown.height, shown.sources]).toEqual([run.board.width, run.board.height, run.board.sources]);
+          expect(must(beginFight(at, c3)).fight!.foe.height).toBe(run.board.height);
+        }
+        if (floor < 3) run = beatBoss(run);
+      }
+      expect(run.board.height).toBe(testRules.rowsBase + testRules.rowsPerPlayer * players + 2);
+    }
+  });
+
+  it('never offers a boss\'s own piece that heals, and fills the place with a generic piece when it has no other', () => {
+    const healing: PieceDef = { ...testDefs.ee, id: 'own-b1-mend', name: 'mend', effects: [{ kind: 'heal', amount: 5 }], enemy: 'b1' };
+    const mixed = { ...foe('b1', 'boss', 1, 1) };
+    mixed.unique = [...mixed.unique, healing];
+    const onlyHeals = { ...foe('b1', 'boss', 1, 1), unique: [healing] };
+    for (const boss of [mixed, onlyHeals]) {
+      const c = floors3({}, [boss, foe('b2', 'boss', 1, 1), foe('b3', 'boss', 1, 1)]);
+      for (let seed = 1; seed <= 20; seed++) {
+        const at = must(travel({ ...begin(c, 1, seed, 'free'), map: line() }, c, 0));
+        // A boss whose only piece heals still needs it to hit: give the party the win.
+        const won: Run = { ...must(beginFight(at, c)), fight: { ...must(beginFight(at, c)).fight!, result: 'won' } };
+        const offers = must(finishFight(won, c)).offers![0]!;
+        expect(offers).toHaveLength(3);
+        for (const id of offers) expect(baseOf(id)).not.toBe('own-b1-mend');
+        if (boss === mixed) expect(baseOf(offers[0])).toBe('own-b1');
+      }
+    }
+  });
+
+  it('scales enemies by the stop and the floor, as the tier\'s numbers say', () => {
+    const tiers = { ...runRules.tiers, normal: { ...runRules.tiers.normal, healthPercent: 30, healthPercentPerStop: 10, healthPercentPerFloor: 50, strengthPercent: 20, strengthPercentPerStop: 5, strengthPercentPerFloor: 40 } };
+    const c = { ...floors3({ tiers }, [foe('b1', 'boss', 1, 1), foe('b2', 'boss', 1, 1), foe('b3', 'boss', 1, 1)]) };
+    c.enemies = [foe('weak', 'normal', 300, 20), ...c.enemies.filter((e) => e.tier !== 'normal')];
+    const at = (floor: number, stop: number) => {
+      const kinds: NodeKind[] = [...Array.from({ length: stop - 1 }, () => 'event' as NodeKind), 'fight'];
+      let run: Run = { ...begin(c, 1, 3, 'free'), floor, map: line(...kinds) };
+      for (let i = 0; i < stop - 1; i++) run = must(leave(must(chooseEvent(must(travel(run, c, 0)), c, 0)), c));
+      run = must(travel(run, c, 0));
+      return [encounterEnemy(run, c)!.healthPerPlayer, encounterStrength(run, c)];
+    };
+    // Floor 1, stop 1: 30% and 20%. Floor 1, stop 4: 60% and 35%. Floor 3, stop 2: 30 + 10 + 100 = 140%, 20 + 5 + 80 = 105%.
+    expect(at(1, 1)).toEqual([90, 20]);
+    expect(at(1, 4)).toEqual([180, 35]);
+    expect(at(3, 2)).toEqual([420, 105]);
+  });
+
+  it('sizes pieces by the floor and the stop: the last set of sizes that has begun', () => {
+    const sets: RunRules['rewards']['sizeWeights'] = [
+      { floor: 1, stop: 1, weights: { '1': 1 } },
+      { floor: 1, stop: 4, weights: { '2': 1 } },
+      { floor: 2, stop: 1, weights: { '3': 1 } },
+      { floor: 3, stop: 5, weights: { '4': 1 } },
+    ];
+    const c: Content = { ...c3, run: { ...c3.run, rewards: { offers: 3, sizeWeights: sets } } };
+    const at = (floor: number, stop: number) => Object.keys(sizeWeights(c, { floor, path: Array.from({ length: stop }, () => 0) }))[0];
+    expect([at(1, 0), at(1, 3), at(1, 4), at(1, 9), at(2, 0), at(3, 4), at(3, 5)]).toEqual(['1', '1', '2', '2', '3', '3', '4']);
   });
 });
 

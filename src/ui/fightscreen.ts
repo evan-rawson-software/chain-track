@@ -3,7 +3,7 @@
 // was tapped. It holds no rules: a tap or a drop goes to the rules through
 // `change` and `dispatch`.
 
-import { applyAction, chargeBonus, defOf, effectsAt, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
+import { applyAction, bossPrize, chargeBonus, defOf, effectsAt, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
 import type { Board, ChainStep, Fight, Marks, Rot } from '../rules';
 import { content, rules } from '../rules/content';
 import type { App } from './appstate';
@@ -11,7 +11,7 @@ import { h } from './dom';
 import type { Dragging } from './drag';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { connChips, icon, keywordChip, menuButton, pieceName } from './parts';
-import { KIND_NAME, statusStrip } from './runscreens';
+import { climbList, KIND_NAME, statusStrip } from './runscreens';
 import { effectText, KEYWORDS, keywordsOf, resultText } from './text';
 import type { Keyword } from './text';
 
@@ -323,7 +323,10 @@ export function makeFightScreen(app: App, drag: Dragging) {
 
   function resultView(f: Fight): HTMLElement {
     const won = f.result === 'won';
-    const boss = state.run!.encounter?.tier === 'boss';
+    const run = state.run!;
+    // A floor's boss before the last: say what beating it brings. The last one ends the run.
+    const prize = won ? bossPrize(run, content) : null;
+    const last = run.encounter?.tier === 'boss' && !prize;
     return h(
       'section',
       { class: `result panel ${won ? 'won' : 'lost'}` },
@@ -335,10 +338,11 @@ export function makeFightScreen(app: App, drag: Dragging) {
           ? `${enemy().name} fell in round ${f.round} with the party on ${f.party.health} of ${f.party.maxHealth} health.`
           : `The party fell in round ${f.round}. ${enemy().name} had ${f.enemy.health} of ${f.enemy.maxHealth} health left.`,
       ),
+      prize ? climbList(prize.healed + f.party.health >= f.party.maxHealth, prize.healed, prize.rows, prize.floor) : null,
       h(
         'div',
         { class: 'row' },
-        h('button', { type: 'button', class: 'primary', onclick: () => dispatch({ kind: 'finishFight' }) }, won ? (boss ? 'Finish the run' : 'Take the winnings') : 'See how the run went'),
+        h('button', { type: 'button', class: 'primary', onclick: () => dispatch({ kind: 'finishFight' }) }, won ? (last ? 'Finish the run' : 'Take the winnings') : 'See how the run went'),
       ),
     );
   }
@@ -392,7 +396,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
         h('span', { class: 'fine' }, KIND_NAME[run.encounter?.tier === 'boss' ? 'boss' : run.encounter?.tier === 'elite' ? 'elite' : 'fight']),
       ),
       seatStrip(),
-      statusStrip(run, false),
+      statusStrip(run, content, false),
       inFight && over ? resultView(f) : null,
       enemyView(f, foeSteps),
       over ? null : partyView(f),

@@ -76,3 +76,8 @@ export function mainEffect(p: PieceDef): Effect['kind'] {
   for (const e of p.effects) if (effectStrength(e) > effectStrength(best)) best = e;
   return best.kind;
 }
+
+/** Does this piece restore health, by healing or by damage that heals? No piece a player can be given may. */
+export function heals(p: PieceDef): boolean {
+  return p.effects.some((e) => e.kind === 'heal' || (e.kind === 'damage' && e.leech === true));
+}

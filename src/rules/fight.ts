@@ -3,7 +3,7 @@
 // boards at once, each piece firing as its spark reaches it, and every effect
 // lands as its piece fires.
 
-import { benchPiece, locate, occupancy, onBoard, pathOf, placePiece, STEP } from './board';
+import { benchPiece, locate, occupancy, onBoard, pathOf, placePiece, rowsGainedBy, STEP } from './board';
 import type { OnBoard, Visit } from './board';
 import { changeFoe, foePool, makeFoe } from './foe';
 import type {
@@ -243,7 +243,7 @@ export interface FightOptions {
   foePercent?: number;
   /** Pieces the enemy has on top of its own, such as a rare one made for this fight. */
   extraPool?: string[];
-  /** How likely the enemy is to reach for a piece of each size. A run sets this by floor. */
+  /** How likely the enemy is to reach for a piece of each size. A run sets this by how far through it the party is. */
   sizes?: Record<string, number>;
 }
 
@@ -255,7 +255,8 @@ export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: De
   const pool = foePool(enemy, options.extraPool);
   const fight: Fight = {
     board,
-    foe: options.foe ?? makeFoe(enemy, defs, rules, players, seed, options.extraPool, options.sizes),
+    // Made here, the enemy's board is the size of the party's, rows gained in the run and all.
+    foe: options.foe ?? makeFoe(enemy, defs, rules, players, seed, options.extraPool, options.sizes, rowsGainedBy(board, rules, players)),
     foeChanged: [],
     foePercent: options.foePercent ?? 100,
     foePool: pool,

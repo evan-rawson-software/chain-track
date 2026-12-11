@@ -315,15 +315,34 @@ export function sourcesFor(height: number, players: number): Source[] {
   ];
 }
 
-/** An empty board for these players, with every piece on its owner's bench. */
-export function makeBoard(rules: Rules, hands: PieceInstance[][]): Board {
-  const height = rules.rowsBase + rules.rowsPerPlayer * hands.length;
+/** The rows of a board for this many players before any are gained: `rowsBase + rowsPerPlayer` each. */
+export const baseRows = (rules: Rules, players: number): number => rules.rowsBase + rules.rowsPerPlayer * players;
+
+/**
+ * The size of a board for this many players that has gained `gained` rows in
+ * the run. Gained rows are added at the bottom, and the spark enters on the
+ * rows it entered on before any were gained, so nothing on a board moves or
+ * comes off the path when it grows.
+ */
+export function boardFrame(rules: Rules, players: number, gained = 0): Pick<Board, 'width' | 'height' | 'sources'> {
+  const rows = baseRows(rules, players);
+  return { width: rules.boardWidth, height: rows + gained, sources: sourcesFor(rows, players) };
+}
+
+/** How many rows this board has gained over a new board for its players. */
+export const rowsGainedBy = (board: Board, rules: Rules, players: number): number => Math.max(0, board.height - baseRows(rules, players));
+
+/** The same board with `rows` more rows at the bottom. Every piece and every entry stays where it was. */
+export function growBoard(board: Board, rows: number): Board {
+  return rows > 0 ? { ...cloneBoard(board), height: board.height + rows } : board;
+}
+
+/** An empty board for these players, with every piece on its owner's bench, after `gained` rows gained in the run. */
+export function makeBoard(rules: Rules, hands: PieceInstance[][], gained = 0): Board {
   const pieces: Record<string, PieceInstance> = {};
   for (const hand of hands) for (const piece of hand) pieces[piece.uid] = piece;
   return {
-    width: rules.boardWidth,
-    height,
-    sources: sourcesFor(height, hands.length),
+    ...boardFrame(rules, hands.length, gained),
     pieces,
     placed: [],
     benches: hands.map((hand) => hand.map((p) => p.uid)),
