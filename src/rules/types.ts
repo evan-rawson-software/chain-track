@@ -74,9 +74,22 @@ export interface Port {
 
 export interface PieceDef {
   id: string;
+  /**
+   * Set on a copy: the id of the written (or rare) piece it is a copy of. A copy is
+   * what a player is offered and owns, and what stands on an enemy's board: the same
+   * piece with connectors of its own, rolled when the copy was made. Ask `baseOf(id)`
+   * (in copies.ts) which piece an id is, rather than reading this.
+   */
+  base?: string;
   name: string;
   /** The cells the piece covers, as [x, y]. Always includes [0, 0], the handle. */
   cells: [number, number][];
+  /**
+   * Its connectors. On a copy, and on a rare piece, these are what it has. On a
+   * written piece only how many sockets and how many tabs count: every copy rolls
+   * where they sit and their shapes. Where they are written is used only when a
+   * written piece is used as it is (the tests, and when no roll works out).
+   */
   ports: Port[];
   effects: Effect[];
   /** An anchored piece ignores jams and is not staggered. */
@@ -138,6 +151,29 @@ export interface Rules {
     /** No rare piece is stronger than this. */
     cap: number;
   };
+  /** How a copy of a piece rolls its connectors. */
+  connectors: ConnectorRules;
+}
+
+/** How likely each connector shape is, as weights. */
+export type Leaning = Record<Connector, number>;
+
+/**
+ * Where a copy's connectors sit is random; their shape is drawn by weight. The
+ * weight of a shape is the piece's pool's leaning (its class's, in
+ * content/classes.json, or `generic`) times its main effect's leaning.
+ */
+export interface ConnectorRules {
+  /** The leaning of a piece in no class's pool, a rare piece, and every piece on an enemy's board. */
+  generic: Leaning;
+  /** The leaning of a piece by its main effect. The first entry that names it is used. */
+  effects: { kinds: Effect['kind'][]; weights: Leaning }[];
+  /** The leaning of a piece whose main effect no entry names. */
+  otherEffects: Leaning;
+  /** How many times a copy rolls where its connectors sit before it falls back on where the written piece has them. */
+  tries: number;
+  /** How many times a starting shelf rolls its pieces' connectors again before it settles for one that cannot be started. */
+  shelfTries: number;
 }
 
 /** One piece a player owns. Several instances can share a definition. */
@@ -171,6 +207,12 @@ export interface Board {
   placed: Placed[];
   /** Spare pieces per player. */
   benches: string[][];
+  /**
+   * Copies made for this board, by id: an enemy's board keeps the copies on it
+   * here, so they live and go with its fight. `defOf` looks here first. The
+   * party's copies are kept by the run (`Run.generated`) instead.
+   */
+  defs?: Defs;
 }
 
 export type Defs = Record<string, PieceDef>;

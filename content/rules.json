@@ -45,5 +45,15 @@
       "3": -50
     },
     "cap": 120
+  },
+  "connectors": {
+    "generic": { "ember": 1, "tide": 1, "gale": 1 },
+    "effects": [
+      { "kinds": ["damage", "bash"], "weights": { "ember": 50, "tide": 25, "gale": 25 } },
+      { "kinds": ["block", "ward"], "weights": { "ember": 25, "tide": 50, "gale": 25 } }
+    ],
+    "otherEffects": { "ember": 25, "tide": 25, "gale": 50 },
+    "tries": 60,
+    "shelfTries": 40
   }
 }

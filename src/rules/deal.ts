@@ -2,6 +2,7 @@
 // from rewards during a run; the prototype deals a fresh set from the pool.
 
 import { makeRng } from './rng';
+import { copyId, makeCopy } from './copies';
 import { generateRare } from './generate';
 import type { Defs, PieceDef, PieceInstance, Rules } from './types';
 
@@ -29,14 +30,23 @@ export function dealHands(pool: PieceDef[], rules: Rules, players: number, seed:
 }
 
 /**
- * The whole deal: the ordinary pieces, plus for some players one rare piece
- * generated from the seed. Returns the hands and the definitions of the
- * generated pieces, to be used alongside the ordinary ones.
+ * The whole deal: a copy of each ordinary piece dealt, with connectors of its
+ * own (leaning by effect only: a deal has no classes), plus for some players
+ * one rare piece generated from the seed. Returns the hands and the definitions
+ * of the copies and rare pieces, to be used alongside the written ones.
  */
 export function dealAll(pool: PieceDef[], rules: Rules, players: number, seed: number): { hands: PieceInstance[][]; generated: Defs } {
-  const hands = dealHands(pool, rules, players, seed);
-  const rng = makeRng(seed ^ 0x5eed);
+  const written = Object.fromEntries(pool.map((p) => [p.id, p]));
   const generated: Defs = {};
+  const roll = makeRng(seed ^ 0xc0b1e5);
+  const hands = dealHands(pool, rules, players, seed).map((hand) =>
+    hand.map((piece) => {
+      const copy = makeCopy(roll, written[piece.def], copyId(piece.def, piece.uid), rules.connectors.generic, rules);
+      generated[copy.id] = copy;
+      return { ...piece, def: copy.id };
+    }),
+  );
+  const rng = makeRng(seed ^ 0x5eed);
   for (let owner = 0; owner < players; owner++) {
     if (rng.int(100) >= rules.rare.percent) continue;
     const def = generateRare(rng, `rare-${seed}-${owner + 1}`, rules);

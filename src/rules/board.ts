@@ -29,12 +29,17 @@ export interface Shape {
   handle: { x: number; y: number };
 }
 
-const shapeCache = new Map<string, Shape>();
+/**
+ * Shapes already worked out, by definition. Kept by the definition itself, not
+ * its id: two copies, or a copy from another run, can share an id and differ.
+ */
+const shapeCache = new WeakMap<PieceDef, Shape[]>();
 
 /** A piece's cells and connectors after `rot` quarter turns clockwise, shifted to start at 0, 0. */
 export function shapeOf(def: PieceDef, rot: Rot): Shape {
-  const key = `${def.id}:${rot}`;
-  const cached = shapeCache.get(key);
+  let known = shapeCache.get(def);
+  if (!known) shapeCache.set(def, (known = []));
+  const cached = known[rot];
   if (cached) return cached;
   let cells = def.cells.map(([x, y]) => ({ x, y }));
   let ports = def.ports.map((p) => ({ ...p }));
@@ -53,14 +58,15 @@ export function shapeOf(def: PieceDef, rot: Rot): Shape {
     height: Math.max(...cells.map((c) => c.y)) + 1,
     handle: cells[def.cells.findIndex(([x, y]) => x === 0 && y === 0)],
   };
-  shapeCache.set(key, shape);
+  known[rot] = shape;
   return shape;
 }
 
+/** A piece's definition: a copy kept by the board itself (an enemy's), or one from `defs`. */
 export function defOf(board: Board, defs: Defs, uid: string): PieceDef {
   const piece = board.pieces[uid];
   if (!piece) throw new Error(`Unknown piece ${uid}`);
-  const def = defs[piece.def];
+  const def = board.defs?.[piece.def] ?? defs[piece.def];
   if (!def) throw new Error(`Unknown piece definition ${piece.def}`);
   return def;
 }

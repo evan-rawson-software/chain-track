@@ -52,7 +52,7 @@ export function loadRun(): Run | null {
   try {
     const raw = localStorage.getItem(RUN_KEY);
     const saved = raw ? (JSON.parse(raw) as Run) : null;
-    return saved && saved.version === 5 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
+    return saved && saved.version === 6 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
   } catch {
     return null;
   }

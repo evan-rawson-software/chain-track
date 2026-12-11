@@ -42,7 +42,7 @@ const go = (run: Run, ...actions: Action[]): Run =>
  * whose first enemy does not stand its jamming piece in the first column, where "ee" goes.
  */
 const begun = (): Run => {
-  const run = go(createRun(content, 2, 2, 'free'), { kind: 'leave' });
+  const run = go(createRun(content, 2, 3, 'free'), { kind: 'leave' });
   const hands = [['ee', 'blk'], ['tt', 'et']].map((defs, owner) => defs.map((def, i) => ({ uid: `p${owner + 1}-${owner * 2 + i + 1}`, def, owner })));
   return { ...run, board: makeBoard(content.rules, hands), pieceCount: 4 };
 };

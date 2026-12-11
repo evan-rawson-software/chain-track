@@ -16,6 +16,16 @@ export const testRules: Rules = {
   foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 0, movePercent: 0 },
   deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
   rare: { percent: 0, perCell: 6, cornerPercent: 8, socketPercent: 40, tabBonusPercent: { '0': 75, '1': 0, '2': -30, '3': -50 }, cap: 120 },
+  connectors: {
+    generic: { ember: 1, tide: 1, gale: 1 },
+    effects: [
+      { kinds: ['damage', 'bash'], weights: { ember: 2, tide: 1, gale: 1 } },
+      { kinds: ['block', 'ward'], weights: { ember: 1, tide: 2, gale: 1 } },
+    ],
+    otherEffects: { ember: 1, tide: 1, gale: 2 },
+    tries: 60,
+    shelfTries: 40,
+  },
 };
 
 const port = (x: number, y: number, side: Side, type: string, kind: 'tab' | 'socket'): Port => ({ x, y, side, type, kind }) as Port;

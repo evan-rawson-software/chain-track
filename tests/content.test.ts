@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dealAll, dealHands, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, rareStrength, resolveChain } from '../src/rules';
+import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
 import { content, contentProblems, defs, enemyList, heals, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
 import type { ClassDef, PieceDef } from '../src/rules';
 
@@ -8,10 +8,20 @@ describe('content', () => {
     expect(contentProblems()).toEqual([]);
   });
 
-  it('gives every piece a west socket on its handle, so any piece can take the spark at the source', () => {
-    for (const p of pieceList) {
-      expect(p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')).toBe(true);
-    }
+  it('gives every piece a way to place its sockets and tabs that can start a board, so every copy can', () => {
+    const broken = { ...defs.spark, id: 'broken', ports: [{ x: 0, y: 0, side: 'E' as const, type: 'ember' as const, kind: 'tab' as const }] };
+    expect(pieceProblems(broken).join(' ')).toContain('needs a socket');
+    // Four tabs and a socket on one cell: there is no edge left for the socket.
+    const crowded = { ...broken, ports: [...(['N', 'E', 'S', 'W'] as const).map((side) => ({ x: 0, y: 0, side, type: 'ember' as const, kind: 'tab' as const })), { x: 0, y: 0, side: 'W' as const, type: 'ember' as const, kind: 'socket' as const }] };
+    expect(pieceProblems(crowded).join(' ')).toContain('two connectors on one edge');
+    // Riptide's tab points into the wall at an entry as it is written, but its copies can be placed so it does not.
+    expect(canStart(defs.riptide, rules)).toBe(false);
+    expect(pieceProblems(defs.riptide)).toEqual([]);
+  });
+
+  it('keeps "~" out of written ids, since it marks a copy', () => {
+    expect(pieceProblems({ ...defs.spark, id: 'spa~rk' }).join(' ')).toContain('marks a copy');
+    expect([...pieceList, ...uniqueList].every((p) => baseOf(p.id) === p.id)).toBe(true);
   });
 });
 
@@ -58,7 +68,7 @@ describe('the classes', () => {
   });
 
   it('have no starting pieces: a run starts in a shop', () => {
-    for (const cls of content.classes) expect(Object.keys(cls).sort(), cls.id).toEqual(['blurb', 'id', 'name', 'pool']);
+    for (const cls of content.classes) expect(Object.keys(cls).sort(), cls.id).toEqual(['blurb', 'connectors', 'id', 'name', 'pool']);
     expect(runProblems(content).join(' ')).not.toMatch(/start/);
   });
 
@@ -95,22 +105,27 @@ describe('the enemies', () => {
         expect([foe.width, foe.height]).toEqual([rules.boardWidth, rules.rowsBase + rules.rowsPerPlayer * players]);
         expect(foe.placed.length).toBe(e.pieces + rules.foe.piecesPerExtraPlayer * (players - 1));
         expect(new Set(pathOf(foe, defs).map((v) => v.uid)).size).toBe(foe.placed.length);
-        const used = foe.placed.map((p) => foe.pieces[p.uid].def);
-        expect(used.some((id) => defs[id].enemy === e.id)).toBe(true);
-        for (const id of used) expect(foePool(e)).toContain(id);
+        expect(foe.placed.some((p) => defOf(foe, defs, p.uid).enemy === e.id)).toBe(true);
+        for (const p of foe.placed) {
+          // Each is a copy of a piece in its set, kept on the board, with the counts of the piece it copies.
+          const copy = defOf(foe, defs, p.uid);
+          expect(foePool(e)).toContain(baseOf(copy.id));
+          expect(foe.defs?.[copy.id]).toBe(copy);
+          expect(portCounts(copy)).toEqual(portCounts(defs[baseOf(copy.id)]));
+        }
       }
     }
   });
 
-  it('give every connector in a set somewhere to go: at least two pieces take each shape of tab', () => {
-    for (const e of enemyList) {
-      const set = foePool(e).map((id) => defs[id]);
-      const tabs = new Set(set.flatMap((p) => p.ports.filter((port) => port.kind === 'tab').map((port) => port.type)));
-      for (const type of tabs) {
-        const takers = set.filter((p) => p.ports.some((port) => port.kind === 'socket' && port.type === type));
-        expect(takers.length, `${e.id}: ${type}`).toBeGreaterThanOrEqual(2);
-      }
-    }
+  it('roll their pieces to fit: two boards from different seeds hold copies that differ', () => {
+    // A tab of any shape has somewhere to go, since each piece added takes the shape of the tab it hangs from.
+    // (Until connectors were rolled, a test held that each set had two pieces taking each shape of tab.)
+    const e = enemyList[0];
+    const shapes = (seed: number) => {
+      const foe = makeFoe(e, defs, rules, 1, seed);
+      return foe.placed.map((p) => JSON.stringify(defOf(foe, defs, p.uid).ports)).sort().join();
+    };
+    expect(new Set([1, 2, 3, 4, 5].map(shapes)).size).toBeGreaterThan(1);
   });
 });
 
@@ -270,7 +285,7 @@ describe('rare pieces', () => {
 
   it('are dealt to some players and not others, and fit on the board', () => {
     const deals = Array.from({ length: 40 }, (_, seed) => dealAll(pieceList, rules, 2, seed + 1));
-    const counts = deals.flatMap((d) => d.hands.map((hand) => hand.filter((p) => d.generated[p.def]).length));
+    const counts = deals.flatMap((d) => d.hands.map((hand) => hand.filter((p) => d.generated[p.def].rare).length));
     expect(counts.some((n) => n === 1)).toBe(true);
     expect(counts.some((n) => n === 0)).toBe(true);
     for (const d of deals) {

@@ -1,11 +1,20 @@
 // The enemy's board. An enemy has a board of its own, the same size as the
 // party's, built from its own set of pieces: some ordinary ones and at least
 // one that only it has. Each round it adds a piece or moves one.
+//
+// Every piece it adds is a copy (see copies.ts) rolled to fit where it goes: the
+// socket that takes the spark has the shape of the tab it hangs from (any shape
+// at an entry), and the rest of its connectors are rolled as any copy's are,
+// leaning by its effect only, since an enemy has no class. The copies are kept
+// on the board itself (`Board.defs`), so they go when the fight ends. A piece
+// that is moved keeps its connectors. A rare piece made for the fight is put
+// down as it is.
 
-import { findProblem, linksOf, occupancy, onBoard, OPPOSITE, pathOf, placePiece, shapeOf, sourcesFor, STEP } from './board';
+import { defOf, findProblem, linksOf, occupancy, onBoard, OPPOSITE, pathOf, placePiece, shapeOf, sourcesFor, STEP } from './board';
+import { baseOf, copyId, drawType, effectLeaning, rollPlaces, turnsBetween } from './copies';
 import { makeRng } from './rng';
 import type { Rng } from './rng';
-import type { Board, Connector, Defs, EnemyDef, Placed, Rot, Rules, Side } from './types';
+import type { Board, Connector, Defs, EnemyDef, PieceDef, Placed, Rot, Rules, Side } from './types';
 
 /** How many of the same ordinary piece an enemy will put down. It never doubles a piece of its own or a rare one. */
 const COPIES = 2;
@@ -63,24 +72,19 @@ interface Slot {
   type: Connector | null;
 }
 
-function openSlots(board: Board, defs: Defs, takes: Set<Connector>): Slot[] {
+function openSlots(board: Board, defs: Defs): Slot[] {
   const grid = occupancy(board, defs);
   const empty = (x: number, y: number) => x >= 0 && y >= 0 && x < board.width && y < board.height && grid[y * board.width + x] === null;
   const slots: Slot[] = [];
   for (const s of board.sources) if (empty(s.x, s.y)) slots.push({ x: s.x, y: s.y, side: s.side, type: null });
   for (const p of onBoard(board, defs)) {
     for (const port of p.ports) {
-      if (port.kind !== 'tab' || !takes.has(port.type)) continue;
+      if (port.kind !== 'tab') continue;
       const [x, y] = [port.x + STEP[port.side].dx, port.y + STEP[port.side].dy];
       if (empty(x, y)) slots.push({ x, y, side: OPPOSITE[port.side], type: port.type });
     }
   }
   return slots;
-}
-
-/** The shapes of socket the pieces in a pool have: a tab of any other shape leads nowhere. */
-function socketsOf(defs: Defs, pool: string[]): Set<Connector> {
-  return new Set(pool.flatMap((id) => (defs[id]?.ports ?? []).filter((port) => port.kind === 'socket').map((port) => port.type)));
 }
 
 const ROTS: Rot[] = [0, 1, 2, 3];
@@ -90,18 +94,10 @@ const ROTS: Rot[] = [0, 1, 2, 3];
  * leaves the board at least `need` places to grow from, or failing that the
  * first spot of any kind. `not` rules out the spot a moved piece came from.
  */
-function attach(
-  board: Board,
-  defs: Defs,
-  uid: string,
-  rng: Rng,
-  takes: Set<Connector>,
-  need: number,
-  not: Placed | null,
-): { board: Board; open: boolean } | null {
-  const def = defs[board.pieces[uid].def];
+function attach(board: Board, defs: Defs, uid: string, rng: Rng, need: number, not: Placed | null): { board: Board; open: boolean } | null {
+  const def = defOf(board, defs, uid);
   let closing: Board | null = null;
-  for (const slot of shuffled(openSlots(board, defs, takes), rng)) {
+  for (const slot of shuffled(openSlots(board, defs), rng)) {
     for (const rot of shuffled(ROTS, rng)) {
       const shape = shapeOf(def, rot);
       for (const port of shape.ports) {
@@ -110,7 +106,7 @@ function attach(
         if (not && not.x === left && not.y === top && not.rot === rot) continue;
         const placed = placePiece(board, defs, uid, left + shape.handle.x, top + shape.handle.y, rot);
         if (!placed.ok) continue;
-        if (openSlots(placed.value, defs, takes).length >= need) return { board: placed.value, open: true };
+        if (openSlots(placed.value, defs).length >= need) return { board: placed.value, open: true };
         closing ??= placed.value;
       }
     }
@@ -118,14 +114,53 @@ function attach(
   return closing ? { board: closing, open: false } : null;
 }
 
-const countOf = (board: Board, def: string): number => board.placed.filter((p) => board.pieces[p.uid].def === def).length;
+/** How many tries a new copy gets at each open place before the enemy looks elsewhere. */
+const FITS = 3;
+
+/**
+ * Put down a new copy of `def` as piece `uid`, rolled to fit where it goes: its
+ * connectors are rolled as any copy's, one of its sockets is turned to face the
+ * open place and given the shape of the tab there (any shape at an entry), and
+ * the rest take shapes by the effect's leaning. Like `attach`, it returns the
+ * first that leaves `need` places to grow from, or failing that the first that fits.
+ */
+function attachCopy(board: Board, defs: Defs, def: PieceDef, uid: string, rng: Rng, rules: Rules, need: number): { board: Board; open: boolean } | null {
+  const lean = effectLeaning(def, rules);
+  let closing: Board | null = null;
+  for (const slot of shuffled(openSlots(board, defs), rng)) {
+    for (let t = 0; t < FITS; t++) {
+      const places = rollPlaces(rng, def, rules);
+      const sockets = places.map((p, i) => (p.kind === 'socket' ? i : -1)).filter((i) => i >= 0);
+      const at = sockets[rng.int(sockets.length)];
+      const ports = places.map((p, i) => ({ ...p, type: i === at && slot.type !== null ? slot.type : drawType(rng, rules.connectors.generic, lean) }));
+      const copy: PieceDef = { ...def, id: copyId(def.id, uid), base: baseOf(def.id), ports };
+      const rot = turnsBetween(places[at].side, slot.side);
+      const shape = shapeOf(copy, rot);
+      const port = shape.ports[at];
+      const spare: Board = {
+        ...board,
+        defs: { ...board.defs, [copy.id]: copy },
+        pieces: { ...board.pieces, [uid]: { uid, def: copy.id, owner: 0 } },
+        benches: [[...board.benches[0], uid]],
+      };
+      const placed = placePiece(spare, defs, uid, slot.x - port.x + shape.handle.x, slot.y - port.y + shape.handle.y, rot);
+      if (!placed.ok) continue;
+      if (openSlots(placed.value, defs).length >= need) return { board: placed.value, open: true };
+      closing ??= placed.value;
+    }
+  }
+  return closing ? { board: closing, open: false } : null;
+}
+
+/** How many of this piece (or copies of it) are on the board. */
+const countOf = (board: Board, def: string): number => board.placed.filter((p) => baseOf(board.pieces[p.uid].def) === baseOf(def)).length;
 
 function nextUid(board: Board): string {
   const most = Object.keys(board.pieces).reduce((n, uid) => Math.max(n, Number(uid.slice(1)) || 0), 0);
   return `f${most + 1}`;
 }
 
-const isOrdinary = (defs: Defs, id: string): boolean => !defs[id]?.enemy && !defs[id]?.rare;
+const isOrdinary = (defs: Defs, id: string): boolean => !defs[baseOf(id)]?.enemy && !defs[baseOf(id)]?.rare;
 
 /**
  * Add one piece from the pool, trying `first` before the rest. A piece that
@@ -135,6 +170,7 @@ const isOrdinary = (defs: Defs, id: string): boolean => !defs[id]?.enemy && !def
 function grow(
   board: Board,
   defs: Defs,
+  rules: Rules,
   pool: string[],
   rng: Rng,
   first: string[],
@@ -142,9 +178,8 @@ function grow(
   not: string[] = [],
   sizes?: SizeWeights,
 ): { board: Board; uid: string } | null {
-  const takes = socketsOf(defs, pool);
   // Keep two places to grow from where there are two, so one dead end does not finish the board.
-  const need = last ? 0 : Math.min(2, openSlots(board, defs, takes).length);
+  const need = last ? 0 : Math.min(2, openSlots(board, defs).length);
   const rest = inOrder([...new Set(pool)].filter((id) => !first.includes(id)), defs, rng, sizes);
   const uid = nextUid(board);
   let closing: Board | null = null;
@@ -152,9 +187,12 @@ function grow(
   for (const crowded of [false, true]) {
     for (const def of [...first, ...rest]) {
       const full = countOf(board, def) >= (isOrdinary(defs, def) ? COPIES : 1);
-      if (!defs[def] || not.includes(def) || full !== crowded || (full && !isOrdinary(defs, def))) continue;
-      const spare: Board = { ...board, pieces: { ...board.pieces, [uid]: { uid, def, owner: 0 } }, benches: [[...board.benches[0], uid]] };
-      const grown = attach(spare, defs, uid, rng, takes, need, null);
+      const written = defs[def];
+      if (!written || not.includes(baseOf(def)) || full !== crowded || (full && !isOrdinary(defs, def))) continue;
+      // A rare piece made for the fight goes down as it is; anything else as a new copy that fits.
+      const grown = written.rare
+        ? attach({ ...board, pieces: { ...board.pieces, [uid]: { uid, def, owner: 0 } }, benches: [[...board.benches[0], uid]] }, defs, uid, rng, need, null)
+        : attachCopy(board, defs, written, uid, rng, rules, need);
       if (grown?.open) return { board: grown.board, uid };
       if (grown) closing ??= grown.board;
     }
@@ -180,26 +218,25 @@ function looseEnds(board: Board, defs: Defs): Placed[] {
 }
 
 /** Move one piece that nothing hangs from to another spot. Null when nothing can move. */
-function move(board: Board, defs: Defs, pool: string[], rng: Rng, skip: string[]): { board: Board; uid: string } | null {
-  const takes = socketsOf(defs, pool);
+function move(board: Board, defs: Defs, rng: Rng, skip: string[]): { board: Board; uid: string } | null {
   for (const was of shuffled(looseEnds(board, defs).filter((p) => !skip.includes(p.uid)), rng)) {
     const lifted: Board = { ...board, placed: board.placed.filter((p) => p.uid !== was.uid), benches: [[...board.benches[0], was.uid]] };
-    const moved = attach(lifted, defs, was.uid, rng, takes, 1, was);
+    const moved = attach(lifted, defs, was.uid, rng, 1, was);
     if (moved) return { board: moved.board, uid: was.uid };
   }
   return null;
 }
 
-/** The same pieces in the same places, whatever they are called. */
-const layout = (board: Board): string =>
-  JSON.stringify(board.placed.map((p) => [board.pieces[p.uid].def, p.x, p.y, p.rot]).sort());
+/** The same pieces in the same places with the same connectors, whatever they are called. */
+const layout = (board: Board, defs: Defs): string =>
+  JSON.stringify(onBoard(board, defs).map((p) => JSON.stringify([baseOf(p.def.id), p.cells, p.ports])).sort());
 
 /**
  * Take the last piece or few off the end of a branch and build that end again
  * differently. This is what an enemy does when its board has nowhere left to
  * grow. It keeps at least one of its own pieces.
  */
-function rebuild(board: Board, defs: Defs, pool: string[], rng: Rng, sizes?: SizeWeights): { board: Board; changed: string[] } | null {
+function rebuild(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rng, sizes?: SizeWeights): { board: Board; changed: string[] } | null {
   for (const depth of [1, 2, 3, 4]) {
     for (const start of shuffled(looseEnds(board, defs), rng)) {
       let cut: Board = { ...board, pieces: { ...board.pieces } };
@@ -209,7 +246,7 @@ function rebuild(board: Board, defs: Defs, pool: string[], rng: Rng, sizes?: Siz
         const uid: string = next.uid;
         // The piece that fed this one is the next to go, if nothing else hangs from it.
         const feeder = linksOf(cut, defs).find((l) => l.to === uid)?.from;
-        gone.push(cut.pieces[uid].def);
+        gone.push(baseOf(cut.pieces[uid].def));
         cut = { ...cut, placed: cut.placed.filter((p) => p.uid !== uid) };
         // Failing that, another loose end: two dead ends on one piece have to go before that piece can.
         const loose = looseEnds(cut, defs);
@@ -221,19 +258,21 @@ function rebuild(board: Board, defs: Defs, pool: string[], rng: Rng, sizes?: Siz
       let grown: Board = cut;
       for (let i = 0; i < depth; i++) {
         // If its last own piece came off, one of its own goes back first.
-        const lacking = !grown.placed.some((p) => defs[grown.pieces[p.uid].def].enemy);
+        const lacking = !grown.placed.some((p) => defOf(grown, defs, p.uid).enemy);
         // The first piece back must not be the one that came off that spot, or the branch would grow back the same.
-        const step = grow(grown, defs, pool, rng, lacking ? shuffled(own, rng) : [], false, i === 0 ? [gone[gone.length - 1]] : [], sizes);
+        const step = grow(grown, defs, rules, pool, rng, lacking ? shuffled(own, rng) : [], false, i === 0 ? [gone[gone.length - 1]] : [], sizes);
         // A shorter branch than before will do, so long as it is a different one.
         if (!step) break;
         grown = step.board;
         changed.push(step.uid);
       }
-      if (changed.length === 0 || layout(grown) === layout(board)) continue;
-      if (!grown.placed.some((p) => defs[grown.pieces[p.uid].def].enemy)) continue;
-      // Forget the pieces that came off.
+      if (changed.length === 0 || layout(grown, defs) === layout(board, defs)) continue;
+      if (!grown.placed.some((p) => defOf(grown, defs, p.uid).enemy)) continue;
+      // Forget the pieces that came off, and their copies.
       const pieces = Object.fromEntries(Object.entries(grown.pieces).filter(([uid]) => grown.placed.some((p) => p.uid === uid)));
-      return { board: { ...grown, pieces, benches: [[]] }, changed };
+      const kept = new Set(Object.values(pieces).map((p) => p.def));
+      const copies = Object.fromEntries(Object.entries(grown.defs ?? {}).filter(([id]) => kept.has(id)));
+      return { board: { ...grown, pieces, benches: [[]], defs: copies }, changed };
     }
   }
   return null;
@@ -269,7 +308,7 @@ export function makeFoe(
       const has = (id: string) => countOf(board, id) > 0;
       const last = i === want - 1;
       const first = featured.filter((id, k) => !has(id) && (turn[k] <= i || (last && own.includes(id))));
-      const grown = grow(board, defs, pool, rng, first, last, [], sizes);
+      const grown = grow(board, defs, rules, pool, rng, first, last, [], sizes);
       if (!grown) break;
       board = grown.board;
     }
@@ -303,13 +342,13 @@ export function changeFoe(
   for (let i = 0; i < times; i++) {
     const wantsMove = rng.int(100) < rules.foe.movePercent;
     const done =
-      (wantsMove ? move(board, defs, pool, rng, changed) : null) ?? grow(board, defs, pool, rng, [], false, [], sizes) ?? move(board, defs, pool, rng, changed);
+      (wantsMove ? move(board, defs, rng, changed) : null) ?? grow(board, defs, rules, pool, rng, [], false, [], sizes) ?? move(board, defs, rng, changed);
     if (done) {
       board = done.board;
       changed.push(done.uid);
       continue;
     }
-    const rebuilt = rebuild(board, defs, pool, rng, sizes);
+    const rebuilt = rebuild(board, defs, rules, pool, rng, sizes);
     if (!rebuilt) break;
     board = rebuilt.board;
     changed.push(...rebuilt.changed);

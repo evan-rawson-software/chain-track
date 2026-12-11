@@ -5,6 +5,7 @@
 // be saved, sent to another player or replayed from its seed.
 
 import { benchPiece, makeBoard, placePiece } from './board';
+import { baseOf, canLinkAll, copyId, makeCopy } from './copies';
 import { adjust, playRound, startFight } from './fight';
 import { makeFoe } from './foe';
 import type { Adjustment } from './fight';
@@ -14,7 +15,7 @@ import type { MapNode, MapRules, NodeKind, RunMap } from './map';
 import { makeRng } from './rng';
 import type { Rng } from './rng';
 import { mainEffect } from './strength';
-import type { Board, Defs, EnemyDef, Fight, FightEvent, OpResult, PieceDef, Rules, Tier } from './types';
+import type { Board, Defs, EnemyDef, Fight, FightEvent, Leaning, OpResult, PieceDef, Rules, Tier } from './types';
 
 export type { MapNode, NodeKind, RunMap };
 
@@ -82,6 +83,8 @@ export interface ClassDef {
   blurb: string;
   /** The pieces only this class is offered. */
   pool: string[];
+  /** How its pieces' connectors lean in shape when a copy is rolled. Unset: as a generic piece's. */
+  connectors?: Leaning;
 }
 
 export interface RunRules {
@@ -168,7 +171,7 @@ export interface Shop {
 }
 
 export interface Run {
-  version: 5;
+  version: 6;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
@@ -185,9 +188,14 @@ export interface Run {
   coins: number;
   /** The party's board and every piece it owns. The arrangement is kept between fights. */
   board: Board;
-  /** Rare pieces made during this run. */
+  /**
+   * Pieces made during this run: rare pieces, and the copies the party owns or
+   * is offered, each with connectors of its own. Pruned of what nobody holds or is offered.
+   */
   generated: Defs;
   pieceCount: number;
+  /** How many copies have been made in this run, which numbers the next. */
+  made: number;
   /** Fixed mode: pieces that have been through a fight on the board and cannot be moved. */
   locked: string[];
   phase: Phase;
@@ -220,9 +228,13 @@ function rngOf(d: Run): Rng {
   return makeRng((Math.imul(d.seed, 0x9e3779b1) ^ Math.imul(d.draws, 0x85ebca6b)) >>> 0);
 }
 
-/** The written pieces plus the rare ones made in this run. */
+/**
+ * Every piece a run can name: the written pieces, the rare pieces and copies
+ * made in this run, and the copies on the enemy's board, the fight's over the
+ * opening board's.
+ */
 export function runDefs(run: Run, content: Content): Defs {
-  return { ...content.defs, ...run.generated };
+  return { ...content.defs, ...run.generated, ...run.encounter?.foe.defs, ...run.fight?.foe.defs };
 }
 
 /** The floor the party is on, counting from 1. 0 before the first move. */
@@ -255,7 +267,27 @@ function makeRare(d: Run, content: Content): string {
   return def.id;
 }
 
-/** Forget rare pieces that were offered and not taken. */
+/**
+ * The leaning of a piece's connectors from its pool: its class's, or the
+ * generic one for a generic piece, a rare one and an enemy's own.
+ */
+export function poolLeaning(content: Content, id: string): Leaning {
+  return classOfPiece(content, id)?.connectors ?? content.rules.connectors.generic;
+}
+
+/**
+ * A new copy of a piece (written, rare, or itself a copy), with connectors of
+ * its own, kept by the run. Every piece put in front of a player is one.
+ */
+function copyOf(d: Run, content: Content, rng: Rng, id: string): string {
+  const def = runDefs(d, content)[id] ?? content.defs[baseOf(id)];
+  d.made += 1;
+  const copy = makeCopy(rng, def, copyId(id, d.made), poolLeaning(content, id), content.rules);
+  d.generated[copy.id] = copy;
+  return copy.id;
+}
+
+/** Forget rare pieces and copies that nobody holds or is offered. */
 function prune(d: Run): void {
   const kept = new Set<string>(Object.values(d.board.pieces).map((p) => p.def));
   if (d.encounter?.rare) kept.add(d.encounter.rare);
@@ -286,7 +318,8 @@ function randomPiece(rng: Rng, from: PieceDef[], weights: Record<string, number>
 
 /** The class that a piece belongs to, or undefined for a generic piece. */
 export function classOfPiece(content: Content, def: string): ClassDef | undefined {
-  return content.classes.find((c) => c.pool.includes(def));
+  const base = baseOf(def);
+  return content.classes.find((c) => c.pool.includes(base));
 }
 
 /** The pieces everyone is offered: those in no class's set. */
@@ -329,7 +362,7 @@ function makeOffers(d: Run, content: Content, weights: Record<string, number>): 
       const pick = randomPiece(rng, from, weights, list);
       if (pick) list.push(pick);
     }
-    offers.push(list.length > 0 ? list : null);
+    offers.push(list.length > 0 ? list.map((id) => copyOf(d, content, rng, id)) : null);
   }
   return offers;
 }
@@ -380,6 +413,44 @@ function drawShelf(d: Run, content: Content, player: number, count: number): str
 }
 
 /**
+ * Can a board be started from this shelf? Some attack, some block piece and
+ * some piece with two tabs on it (one piece may be more than one of those) can
+ * be put on the smallest board together so that the spark reaches all of them.
+ * A short shelf is asked only for what it has.
+ */
+export function shelfStarts(shelf: PieceDef[], rules: Rules): boolean {
+  const choices = SHELF_NEEDS.map(([, ok]) => shelf.filter(ok)).filter((list) => list.length > 0);
+  const tried = new Set<string>();
+  const pick = (at: number, chosen: PieceDef[]): boolean => {
+    if (at === choices.length) {
+      const set = [...new Set(chosen)];
+      const key = set.map((p) => p.id).sort().join('|');
+      if (tried.has(key)) return false;
+      tried.add(key);
+      return canLinkAll(set, rules);
+    }
+    return choices[at].some((p) => pick(at + 1, [...chosen, p]));
+  };
+  return pick(0, []);
+}
+
+/**
+ * Copies of these pieces for one player's shelf in the starting shop. If the
+ * shelf cannot be started (`shelfStarts`) its connectors are rolled again, the
+ * same pieces, up to `connectors.shelfTries` times.
+ */
+function shelfCopies(d: Run, content: Content, rng: Rng, ids: string[]): string[] {
+  let copies: PieceDef[] = [];
+  for (let attempt = 0; attempt < content.rules.connectors.shelfTries; attempt++) {
+    copies = ids.map((id, i) => makeCopy(rng, content.defs[id], copyId(id, d.made + i + 1), poolLeaning(content, id), content.rules));
+    if (shelfStarts(copies, content.rules)) break;
+  }
+  d.made += copies.length;
+  for (const copy of copies) d.generated[copy.id] = copy;
+  return copies.map((copy) => copy.id);
+}
+
+/**
  * What each player may choose from after beating an enemy (the owner's rule):
  * one piece from the enemy's pool, which is always one of the pieces only
  * that enemy has; one from the pool of the player's class; and one generic
@@ -404,8 +475,10 @@ function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | n
       if (!pick) break;
       list.push(pick);
     } while (list.length < content.run.rewards.offers);
-    if (rare) list.push(rare);
-    offers.push(list.length > 0 ? list : null);
+    // Each is a new copy, the enemy's own piece too. The rare piece is one of a kind already.
+    const copies = list.map((id) => copyOf(d, content, rng, id));
+    if (rare) copies.push(rare);
+    offers.push(copies.length > 0 ? copies : null);
   }
   return offers;
 }
@@ -423,7 +496,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
   const run: Run = {
-    version: 5,
+    version: 6,
     seed,
     draws: 0,
     mode,
@@ -437,6 +510,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
     board: makeBoard(content.rules, Array.from({ length: players }, () => [])),
     generated: {},
     pieceCount: 0,
+    made: 0,
     locked: [],
     phase: 'shop',
     encounter: null,
@@ -452,7 +526,8 @@ export function createRun(content: Content, players: number, seed: number, mode:
   };
   const stock: ShopItem[] = [];
   for (let player = 0; player < players; player++) {
-    for (const def of drawShelf(run, content, player, content.run.startShop.stock)) stock.push({ def, price: priceOf(content.defs[def], content), player });
+    const ids = drawShelf(run, content, player, content.run.startShop.stock);
+    for (const def of shelfCopies(run, content, rngOf(run), ids)) stock.push({ def, price: priceOf(run.generated[def], content), player });
   }
   run.shop = { stock, healed: false, start: true, rerolls: Array.from({ length: players }, () => 0) };
   return run;
@@ -616,10 +691,12 @@ function enterShop(d: Run, content: Content): void {
   const weights = sizeWeights(content, floorOf(d));
   const inParty = partyPieces(d, content);
   const stock: ShopItem[] = [];
+  const picked: string[] = [];
   for (let i = 0; i < shop.stock; i++) {
-    const pick = randomPiece(rng, inParty, weights, stock.map((s) => s.def));
-    if (pick) stock.push({ def: pick, price: shop.prices[String(content.defs[pick].cells.length)] });
+    const pick = randomPiece(rng, inParty, weights, picked);
+    if (pick) picked.push(pick);
   }
+  for (const pick of picked) stock.push({ def: copyOf(d, content, rng, pick), price: priceOf(content.defs[pick], content) });
   for (let i = 0; i < shop.rareStock; i++) stock.push({ def: makeRare(d, content), price: shop.rarePrice });
   d.shop = { stock, healed: false, start: false, rerolls: [0] };
   d.phase = 'shop';
@@ -692,10 +769,12 @@ export function chooseEvent(run: Run, content: Content, index: number): OpResult
         break;
       case 'gainPiece':
         for (let player = 0; player < n; player++) {
-          const pick = randomPiece(rngOf(d), piecesFor(d, content, player), { [String(effect.size)]: 1 }, []);
+          const rng = rngOf(d);
+          const pick = randomPiece(rng, piecesFor(d, content, player), { [String(effect.size)]: 1 }, []);
           if (!pick) continue;
-          addPiece(d, player, pick);
-          changes.push({ player, def: pick, change: 'gained' });
+          const copy = copyOf(d, content, rng, pick);
+          addPiece(d, player, copy);
+          changes.push({ player, def: copy, change: 'gained' });
         }
         break;
       case 'gainRare':
@@ -725,7 +804,9 @@ export function chooseEvent(run: Run, content: Content, index: number): OpResult
             .filter((p) => p.owner === player)
             .sort((a, b) => (a.uid < b.uid ? -1 : 1));
           if (mine.length === 0) continue;
-          const def = mine[rngOf(d).int(mine.length)].def;
+          // A new copy of the same piece: it rolls connectors of its own.
+          const rng = rngOf(d);
+          const def = copyOf(d, content, rng, mine[rng.int(mine.length)].def);
           addPiece(d, player, def);
           changes.push({ player, def, change: 'gained' });
         }
@@ -839,9 +920,9 @@ export function reroll(run: Run, content: Content, player: number): OpResult<Run
   shop.rerolls[shelf] = (shop.rerolls[shelf] ?? 0) + 1;
   const defs = runDefs(d, content);
   if (shop.start) {
-    const fresh = drawShelf(d, content, player, places.length);
+    const fresh = shelfCopies(d, content, rngOf(d), drawShelf(d, content, player, places.length));
     places.forEach((at, i) => {
-      shop.stock[at] = fresh[i] ? { def: fresh[i], price: priceOf(content.defs[fresh[i]], content), player } : null;
+      shop.stock[at] = fresh[i] ? { def: fresh[i], price: priceOf(d.generated[fresh[i]], content), player } : null;
     });
   } else {
     const rng = rngOf(d);
@@ -850,10 +931,10 @@ export function reroll(run: Run, content: Content, player: number): OpResult<Run
     const rares = places.filter((at) => defs[shop.stock[at]!.def].rare);
     const plain = places.filter((at) => !rares.includes(at));
     // Pieces kept on the shelf are not drawn again; those being replaced may be.
-    const not = shop.stock.filter((item, at) => item && !places.includes(at)).map((item) => item!.def);
+    const not = shop.stock.filter((item, at) => item && !places.includes(at)).map((item) => baseOf(item!.def));
     for (const at of plain) {
       const pick = randomPiece(rng, inParty, weights, not);
-      shop.stock[at] = pick ? { def: pick, price: priceOf(content.defs[pick], content) } : null;
+      shop.stock[at] = pick ? { def: copyOf(d, content, rng, pick), price: priceOf(content.defs[pick], content) } : null;
       if (pick) not.push(pick);
     }
     for (const at of rares) shop.stock[at] = { def: makeRare(d, content), price: content.run.shop.rarePrice };

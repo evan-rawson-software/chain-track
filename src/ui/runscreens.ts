@@ -1,7 +1,7 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import { choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, rerollCost, resolveChain, sellPrice, shopHeals } from '../rules';
+import { baseOf, choiceCost, classOf, classOfPiece, floorOf, freeCost, healCost, linksOf, mayTake, NO_MARKS, reachable, rerollCost, resolveChain, sellPrice, shopHeals } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
 import { boardSvg, INK, OWNER_COLOR, pieceSvg } from './draw';
@@ -279,7 +279,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
                 'ul',
                 { class: 'changes' },
                 run.event!.changes.map((x) => {
-                  const def = defs[x.def] ?? content.defs[x.def];
+                  const def = defs[x.def] ?? content.defs[baseOf(x.def)];
                   const name = def ? pieceName(def) : 'a piece';
                   const solo = run.players === 1;
                   return h(

@@ -7,7 +7,8 @@ import eventsJson from '../../content/events.json';
 import piecesJson from '../../content/pieces.json';
 import rulesJson from '../../content/rules.json';
 import runJson from '../../content/run.json';
-import { findProblem, STEP } from './board';
+import { defOf, findProblem, STEP } from './board';
+import { canStart, COPY_MARK, firstStartable } from './copies';
 import { changeFoe, foePool, makeFoe } from './foe';
 import { cornersOf } from './generate';
 import { effectStrength, mainEffect, pieceStrength } from './strength';
@@ -20,6 +21,13 @@ import type { Defs, EnemyDef, PieceDef, Rules, Tier } from './types';
 export { effectStrength, mainEffect, pieceStrength };
 
 export const rules: Rules = rulesJson as Rules;
+/**
+ * The written pieces. Their `ports` say only how many sockets and how many tabs
+ * each piece has: every copy a player is offered, and every piece on an
+ * enemy's board, rolls where its connectors sit and their shapes (copies.ts).
+ * Where they are written is used only if a roll never works out, and by
+ * anything that uses a written piece as it is.
+ */
 export const pieceList: PieceDef[] = piecesJson as PieceDef[];
 export const enemyList: EnemyDef[] = enemiesJson as EnemyDef[];
 export const runRules: RunRules = runJson as RunRules;
@@ -89,9 +97,11 @@ export function pieceProblems(p: PieceDef): string[] {
       out.push(`${p.id}: what a piece gains each round or from each neighbour must be a whole number above 0.`);
     }
   }
-  if (!p.ports.some((port) => port.kind === 'socket' && port.x === 0 && port.y === 0 && port.side === 'W')) {
-    out.push(`${p.id}: there must be a socket on the west side of [0, 0].`);
-  }
+  if (!p.ports.some((port) => port.kind === 'socket')) out.push(`${p.id}: it needs a socket.`);
+  else if (new Set(p.ports.map((port) => `${port.x},${port.y},${port.side}`)).size !== p.ports.length) out.push(`${p.id}: two connectors on one edge.`);
+  // Every copy must be able to start a board, so there must be a way to place its sockets and tabs that can.
+  else if (!canStart(p, rules) && !firstStartable(p, rules)) out.push(`${p.id}: no way of placing its sockets and tabs lets it take the spark at the entry of the smallest board.`);
+  if (p.id.includes(COPY_MARK) && !p.base) out.push(`${p.id}: "${COPY_MARK}" marks a copy and cannot be in a written piece's id.`);
   return out;
 }
 
@@ -136,6 +146,14 @@ export function runProblems(c: Content): string[] {
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
 
   if (!whole(run.maxPlayers)) out.push('A run needs a most number of players.');
+  // How copies roll their connectors.
+  const conn = c.rules.connectors;
+  const leaning = (l: unknown) =>
+    typeof l === 'object' && l !== null && CONNECTORS.every((k) => Number.isInteger((l as Record<string, number>)[k]) && (l as Record<string, number>)[k] >= 0) &&
+    CONNECTORS.some((k) => (l as Record<string, number>)[k] > 0);
+  if (!conn || !leaning(conn.generic) || !leaning(conn.otherEffects) || !conn.effects.every((e) => leaning(e.weights))) out.push('Every connector leaning needs a whole number of 0 or more for each shape, and one above 0.');
+  if (!conn || !whole(conn.tries) || !whole(conn.shelfTries)) out.push('Rolling connectors needs a number of tries.');
+  for (const cls of c.classes) if (cls.connectors !== undefined && !leaning(cls.connectors)) out.push(`${cls.id}: its connector leaning needs a whole number of 0 or more for each shape, and one above 0.`);
   if (c.classes.length === 0) out.push('There are no classes to choose from.');
   const owned = new Map<string, string>();
   for (const cls of c.classes) {
@@ -184,7 +202,7 @@ export function runProblems(c: Content): string[] {
       const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
       for (let seed = 1; seed <= 10; seed++) {
         const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919);
-        const own = foe.placed.some((p) => c.defs[foe.pieces[p.uid].def].enemy === e.id);
+        const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id);
         if (foe.placed.length < want || !own || findProblem(foe, c.defs)) {
           out.push(`${e.id}: could not lay out its board for ${players} player${players > 1 ? 's' : ''} (seed ${seed * 7919}).`);
         }

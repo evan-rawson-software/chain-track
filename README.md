@@ -32,11 +32,17 @@ the board, and the party can only add spare pieces.
   (outputs), in three shapes: pointed, round and square. A tab fits a socket of the same shape, and then the pieces are
   linked. A tab may point at an empty cell, but not at a flat edge, another tab, the wrong socket or
   the edge of the board. Pieces can be turned.
+- **Every copy is different.** A piece has a set number of sockets and tabs, but each copy you
+  are offered, and each piece on an enemy's board, rolls where they sit and their shapes. Shapes
+  lean by class (Stoker pointed, Keeper round, Skirmisher square, Weaver none) and by what the
+  piece does (attacks pointed, block round, the rest square). Every copy can take the spark at
+  the entry, and every starting shelf has an attack, a block piece and a piece with two tabs that
+  can be linked together. The numbers are in `rules.json` (`connectors`) and `classes.json`.
 - **The spark.** It comes in through the socket of the piece at the entry point and goes out
   through its tabs into the pieces they fit. A piece with no tabs ends its branch; one with two or three splits the spark. A piece the spark
   never reaches does nothing.
 - **Loops.** Each socket takes the spark once a round, and a piece fires every time one of its
-  sockets takes it. Nine big pieces have two sockets. Feed the second from another branch, or lead the
+  sockets takes it. Some big pieces have two sockets. Feed the second from another branch, or lead the
   spark back round into it, and the piece fires again. Then that path ends.
 - **Strength.** More inputs make a piece stronger, more outputs make it weaker, no output makes
   it strongest, and a more complex shape is stronger than a simple one of the same size. Tests
@@ -134,24 +140,26 @@ or tap it, to see the numbers.
 ## Numbers
 
 Everything tunable is JSON in `content/`: `rules.json` (board size, adjustments, Charge percent,
-party health, how an enemy builds and changes its board), `pieces.json` (95 written pieces; rare
-ones are generated), `enemies.json` (8 enemies in three tiers, each with its own pieces and the
-set it builds from), `classes.json` (four classes and the pieces only they are offered),
+party health, how an enemy builds and changes its board, how copies roll their connectors),
+`pieces.json` (95 written pieces; only how many sockets and tabs each has counts, since every copy
+rolls where they sit and their shapes; rare ones are generated), `enemies.json` (8 enemies in three tiers, each with its own pieces and the
+set it builds from), `classes.json` (four classes, the pieces only they are offered and the
+connector shapes they lean to),
 `run.json` (starting coins, the starting shop, the map, enemy scaling, rewards, shop prices and
 rerolls, the two modes) and `events.json` (10 events and the rest).
 
 `npm run sim:run` plays whole runs with an automated party. With the current numbers (measured
-2026-12-11, with the starting shop):
+2026-12-11, with the starting shop and rolled connectors):
 
 | Party | Pieces can move | Pieces stay put |
 |---|---|---|
-| 1 player | Stoker 30%, Keeper 77%, Skirmisher 31%, Weaver 60% of 100 runs each | not measured |
-| 2 players (Stoker, Keeper) | 48% of 60 | 48% of 60 |
-| 4 players (one of each class) | 55% of 40 | not measured |
+| 1 player | Stoker 27%, Keeper 65%, Skirmisher 25%, Weaver 43% of 100 runs each | not measured |
+| 2 players (Stoker, Keeper) | 52% of 60 | 48% of 60 |
+| 4 players (one of each class) | 50% of 40 | not measured |
 
 In the starting shop the automated party buys 4 to 6 pieces a player in almost every run (about 5
 on average). Nothing has been retuned since pieces and shops stopped healing, since the firing order
-changed or since runs began in a shop, so these are where the numbers happen to stand, not a
+changed, since runs began in a shop or since connectors were rolled, so these are where the numbers happen to stand, not a
 target. Earlier measurements are in docs/DESIGN.md.
 
 `npm run sim` plays single fights against every enemy with two automated parties, one that never

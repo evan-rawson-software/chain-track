@@ -3,24 +3,28 @@
     "id": "stoker",
     "name": "Stoker",
     "blurb": "Big hits and burn.",
+    "connectors": { "ember": 60, "tide": 20, "gale": 20 },
     "pool": ["bellows", "sparkler", "fork", "twinflame", "inferno", "zigzag", "hammerfall", "meteor", "forge", "kindling", "smoulder", "embertrail", "wildfire", "meltdown", "maul", "pyre", "flareup", "furnace"]
   },
   {
     "id": "keeper",
     "name": "Keeper",
     "blurb": "Builds block, then hits with it.",
+    "connectors": { "ember": 20, "tide": 60, "gale": 20 },
     "pool": ["seawall", "tidalwall", "bulwark", "bastion", "monsoon", "delta", "sluice", "spray", "cobble", "barnacle", "mooring", "stockade", "ram", "batteringram", "citadel", "gatehouse", "laststand"]
   },
   {
     "id": "skirmisher",
     "name": "Skirmisher",
     "blurb": "Many small hits, and staggers.",
+    "connectors": { "ember": 20, "tide": 20, "gale": 60 },
     "pool": ["crosswind", "galeblade", "tempest", "thunderhead", "trident", "crossroads", "cyclone", "needle", "splinter", "harpoon", "caltrop", "bola", "trip", "scour", "recoil", "stiletto", "hamstring", "killingblow"]
   },
   {
     "id": "weaver",
     "name": "Weaver",
     "blurb": "Splits the spark and makes pieces fire twice.",
+    "connectors": { "ember": 1, "tide": 1, "gale": 1 },
     "pool": ["prism", "mend", "confluence", "nexus", "whirlpool", "siphon", "leechvine", "reaver", "tidewraith", "sweep", "tidebreak", "riffle", "riptide", "backdraft", "echo", "chorus", "sanctuary"]
   }
 ]

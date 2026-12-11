@@ -26,6 +26,7 @@ import {
   makeRng,
   occupancy,
   onBoard,
+  pathOf,
   STEP,
   pickReward,
   reachable,
@@ -150,6 +151,9 @@ interface FightNote {
   enemy: string;
   /** Pieces on the enemy's board when the fight ended. */
   foe: number;
+  /** Pieces the party owned as the fight began, and how many of them the spark reached. */
+  owned: number;
+  connected: number;
 }
 
 function playRun(seed: number) {
@@ -158,6 +162,8 @@ function playRun(seed: number) {
   let run = opening.run;
   const fights: FightNote[] = [];
   let fill = 0;
+  /** What the party had linked as the fight began. */
+  let linked = { owned: 0, connected: 0 };
   for (let guard = 0; guard < 400 && run.phase !== 'won' && run.phase !== 'lost'; guard++) {
     const defs = runDefs(run, content);
     if (run.phase === 'map') {
@@ -169,6 +175,7 @@ function playRun(seed: number) {
       const bot = makeBot(defs, content.rules);
       const board = bot.arrange(must(beginFight(run, content)).fight!, seed + guard, run.locked, run.mode === 'fixed');
       run = must(beginFight({ ...run, board }, content));
+      linked = { owned: Object.keys(board.pieces).length, connected: new Set(pathOf(board, defs).map((v) => v.uid)).size };
     } else if (run.phase === 'fight') {
       const bot = makeBot(defs, content.rules);
       const before = run.health;
@@ -178,7 +185,7 @@ function playRun(seed: number) {
       }
       const f = run.fight!;
       if (f.result === 'ongoing') run = { ...run, fight: { ...f, result: 'lost' } };
-      fights.push({ floor: floorOf(run), kind: currentNode(run)!.kind, rounds: f.round, won: f.result === 'won', lost: before - f.party.health, enemy: f.enemyId, foe: f.foe.placed.length });
+      fights.push({ floor: floorOf(run), kind: currentNode(run)!.kind, rounds: f.round, won: f.result === 'won', lost: before - f.party.health, enemy: f.enemyId, foe: f.foe.placed.length, ...linked });
       const cells = f.board.placed.reduce((n, p) => n + shapeOf(defs[f.board.pieces[p.uid].def], p.rot).cells.length, 0);
       fill = Math.round((cells * 100) / (f.board.width * f.board.height));
       run = must(finishFight(run, content));
@@ -249,6 +256,11 @@ console.log(`Health left after a win: ${avg(won.map((r) => r.health))} of ${avg(
 const bought = results.flatMap((r) => r.start.bought);
 const spread = [...new Set(bought)].sort((a, b) => a - b).map((n) => `${n}: ${bought.filter((b) => b === n).length}`).join(', ');
 console.log(`Starting shop: ${avg(bought)} pieces bought a player (${spread}), ${avg(results.map((r) => r.start.rerolls / players))} rerolls a player, ${avg(results.map((r) => r.start.coinsLeft))} coins left`);
+const firsts = results.map((r) => r.fights[0]).filter(Boolean);
+const lasts = results.map((r) => r.fights[r.fights.length - 1]).filter(Boolean);
+console.log(
+  `Pieces the spark reaches as a fight begins: first fight ${avg(firsts.map((f) => f.connected))} of ${avg(firsts.map((f) => f.owned))} owned, last fight ${avg(lasts.map((f) => f.connected))} of ${avg(lasts.map((f) => f.owned))}`,
+);
 console.log(`At the end: ${avg(results.map((r) => r.pieces / players))} pieces a player, ${avg(results.map((r) => r.cells))} cells owned for a board of ${results[0].boardCells}, board ${avg(results.map((r) => r.fill))}% full in the last fight, ${avg(results.map((r) => r.coins))} coins unspent\n`);
 console.log('floor  fights  won   rounds  health lost');
 for (let floor = 1; floor <= boss; floor++) {

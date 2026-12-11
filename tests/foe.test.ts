@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { changeFoe, findProblem, foePool, makeFoe, pathOf, playRound, startFight } from '../src/rules';
+import { baseOf, changeFoe, defOf, findProblem, foePool, makeFoe, onBoard, pathOf, playRound, portCounts, startFight } from '../src/rules';
 import type { Board } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules } from './helpers';
 
 const enemy = testEnemy(1000, 3);
 const pool = foePool(enemy);
 const reached = (b: Board) => new Set(pathOf(b, defs).map((v) => v.uid)).size;
-const own = (b: Board) => b.placed.filter((p) => defs[b.pieces[p.uid].def].enemy === enemy.id).length;
-const layout = (b: Board) => JSON.stringify(b.placed.map((p) => [b.pieces[p.uid].def, p.x, p.y, p.rot]).sort());
+const own = (b: Board) => b.placed.filter((p) => defOf(b, defs, p.uid).enemy === enemy.id).length;
+/** The pieces on a board, where they stand and their connectors, whatever their copies are called. */
+const layout = (b: Board) => JSON.stringify(onBoard(b, defs).map((p) => JSON.stringify([baseOf(p.def.id), p.cells, p.ports])).sort());
 const seeds = Array.from({ length: 25 }, (_, i) => (i + 1) * 101);
 
 describe("the enemy's opening board", () => {
@@ -37,11 +38,24 @@ describe("the enemy's opening board", () => {
     for (const seed of seeds) expect(own(makeFoe(enemy, defs, testRules, 2, seed))).toBe(1);
   });
 
-  it('is built only from the enemy\'s set', () => {
+  it('is built only from the enemy\'s set, of copies kept on the board with the counts of the pieces they copy', () => {
     for (const seed of seeds) {
       const foe = makeFoe(enemy, defs, testRules, 2, seed);
-      for (const p of foe.placed) expect(pool).toContain(foe.pieces[p.uid].def);
+      for (const p of foe.placed) {
+        const copy = defOf(foe, defs, p.uid);
+        expect(pool).toContain(baseOf(copy.id));
+        expect(copy.base).toBe(baseOf(copy.id));
+        expect(foe.defs![copy.id]).toBe(copy);
+        expect(portCounts(copy)).toEqual(portCounts(defs[baseOf(copy.id)]));
+      }
+      // Nothing is kept for a piece that is not on the board.
+      expect(Object.keys(foe.defs!).sort()).toEqual(foe.placed.map((p) => foe.pieces[p.uid].def).sort());
     }
+  });
+
+  it('rolls its copies to fit: the test pieces are written all ember, and its board mixes shapes', () => {
+    const types = new Set(seeds.flatMap((seed) => onBoard(makeFoe(enemy, defs, testRules, 2, seed), defs).flatMap((p) => p.ports.map((port) => port.type))));
+    expect([...types].sort()).toEqual(['ember', 'gale', 'tide']);
   });
 
   it('can include a piece made for the fight', () => {
@@ -49,6 +63,7 @@ describe("the enemy's opening board", () => {
     const all = { ...defs, made: extra };
     const has = seeds.filter((seed) => {
       const foe = makeFoe(enemy, all, testRules, 2, seed, ['made']);
+      // A rare piece goes down as it is, not as a copy.
       return foe.placed.some((p) => foe.pieces[p.uid].def === 'made');
     });
     expect(has.length).toBeGreaterThan(seeds.length / 2);
@@ -102,8 +117,14 @@ describe('the enemy changes its board each round', () => {
         expect(layout(next.board)).not.toBe(layout(foe));
         expect(findProblem(next.board, defs)).toBeNull();
         expect(own(next.board)).toBeGreaterThanOrEqual(1);
-        // No piece is left on the enemy's board that is not placed on it.
+        // No piece is left on the enemy's board that is not placed on it, and no copy that no piece is.
         expect(Object.keys(next.board.pieces).sort()).toEqual(next.board.placed.map((p) => p.uid).sort());
+        expect(Object.keys(next.board.defs!).sort()).toEqual(next.board.placed.map((p) => next.board.pieces[p.uid].def).sort());
+        // A moved piece keeps its connectors.
+        for (const p of next.board.placed) {
+          const before = foe.pieces[p.uid];
+          if (before && before.def === next.board.pieces[p.uid].def) expect(defOf(next.board, defs, p.uid)).toEqual(defOf(foe, defs, p.uid));
+        }
         foe = next.board;
       }
     }

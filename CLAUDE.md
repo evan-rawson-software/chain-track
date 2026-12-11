@@ -143,23 +143,49 @@ One grid for the whole party: `boardWidth` cells wide, `rowsBase + rowsPerPlayer
 Cells are x, y from the top-left, 0-based; the screens number columns and rows from 1.
 
 A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
-(`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`). In
-content every piece has a socket on the west side of its handle, so any piece can take the spark
-at an entry point; a test checks this. Some pieces of three or four cells have a second socket; a test keeps smaller pieces to one. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
+(`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`).
+Some pieces of three or four cells have a second socket; a test keeps smaller pieces to one. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 
-Rare pieces are not in `content/pieces.json`. They are generated from a seed (`generate.ts`). A
-run keeps the ones it has made in `Run.generated`, so anything that looks pieces up in a run must
-use `runDefs(run, content)`, as `app.ts` does (`app.defs` to the screens), not the written `defs` alone. `dealAll` in `deal.ts`
-deals a hand with a rare piece for the single-fight check (`npm run sim`); a run does not use it.
+**Every piece a player meets is a copy with connectors of its own** (the owner's decision,
+2026-12-11: connectors random per copy, in position and colour, leaning on pool and effect; the
+number of sockets and tabs stays as designed). In `content/pieces.json` a piece's `ports` now say
+only how many sockets and tabs it has: where they are written is used only by tests and other code
+that uses a written piece as it is, and as the fallback below. `makeCopy` in `copies.ts` makes a
+copy: a `PieceDef` with an id of its own (`<written id>~<n>`, `base` set to the written id), the
+same name, cells and effects, and rolled `ports`: the same counts, on outer edges, none sharing an
+edge, rolled again until `canStart` holds (turned some way, a socket takes the spark at the entry of
+the smallest board, asked of `placePiece` and `pathOf`), falling back on `firstStartable`. A
+content check proves every written piece has such a placing. Each connector's shape is drawn by
+the pool's leaning (`connectors` in `content/classes.json`, or `rules.connectors.generic`) times the
+main effect's (`rules.connectors.effects`). The numbers are proposals.
+
+- **Anything that puts a piece in front of a player must make a copy**: `copyOf` in `run.ts`, as the
+  starting shelves (`shelfCopies`), shops, rerolls, fight rewards (the enemy's own piece too),
+  events that give or offer pieces, and the event that copies a piece (a new roll) all do. A rare
+  piece is one of a kind and is offered as it is.
+- **Ask `baseOf(id)` which piece an id is.** Class (`classOfPiece` does it for you, so `mayTake` and
+  "For a Keeper" see through a copy), whether a shelf or an enemy's board already has one, an
+  enemy's own pieces, prices by size: all go by the base. Never compare a copy's id with a written id.
+- The run keeps its copies, and its rare pieces, in `Run.generated`, and `prune` forgets those that
+  nobody owns or is offered. So anything that looks pieces up in a run must use `runDefs(run,
+  content)`, as `app.ts` does (`app.defs` to the screens), not the written `defs` alone. `shapeOf`
+  caches by the definition object, not its id, since copies from two runs can share an id.
+- A starting shelf must also pass `shelfStarts`: some attack, block piece and two-tab piece on it
+  link up on the smallest board (an exact search, `canLinkAll`). A shelf that fails rolls its
+  connectors again (`connectors.shelfTries`), the same pieces.
+
+Rare pieces are not in `content/pieces.json`. They are generated from a seed (`generate.ts`), with
+connectors of their own, and are not rolled again. `dealAll` in `deal.ts` deals copies, and a rare
+piece, for the single-fight check (`npm run sim`); a run does not use it.
 
 Strength follows rules the owner set (more inputs stronger, more outputs weaker, no output
 strongest, complex shapes stronger). Tests in `tests/content.test.ts` enforce them for written
 pieces of the same size, so a new or retuned piece may need its numbers adjusted to pass.
 
 The spark's path (`pathOf`, in `board.ts`) is depth-first from each source, in through a socket and out
-through the piece's tabs in the order they are written in content. Each socket takes the spark
+through the piece's tabs in the order its `ports` list them (for a copy, the order they were rolled). Each socket takes the spark
 once a round and a piece fires each time one does, so a two-socket piece can appear twice in the
 steps (a loop) and nothing can fire without end. That order is part of the rules: changing it changes
 which branch fires first.
@@ -202,12 +228,17 @@ health, and do not turn the shop's heal back on.
 
 `foe.ts` builds an enemy's board from a seed (`makeFoe`) and changes it before each round
 (`changeFoe`: add a piece, move a loose one, or rebuild the end of a branch). Every piece on it is
-on the spark's path. `contentProblems()` checks that every enemy can lay out a board and keep
+on the spark's path. Every piece it adds is a new copy rolled to fit where it goes (`attachCopy`):
+a socket turned to face the open place, with the shape of the tab there (any at an entry), the
+rest rolled with the effect's leaning only, since an enemy has no class. A moved piece keeps its
+connectors. A rare piece made for the fight goes down as it is. The copies are kept on the board
+itself (`Board.defs`), which `defOf` reads first and `runDefs` merges, so they go with the fight;
+"never two of the same own piece" and "at most two of an ordinary one" count by `baseOf`. `contentProblems()` checks that every enemy can lay out a board and keep
 changing it for every party size, so a change to a pool can fail the content test. The enemy's
 pieces are a percent as strong as written (`Fight.foePercent`), set by tier, floor, mode and party
 size in `run.ts`. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
 the screens, so what an enemy's piece says it does is what it does. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
-beaten enemy's pool, always one of the pieces only it has; one from the pool of the player's
+beaten enemy's pool, always one of the pieces only it has (a new copy, not the one on its board); one from the pool of the player's
 class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal).
 
 ## Playing together
