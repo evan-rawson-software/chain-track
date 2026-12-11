@@ -186,6 +186,15 @@ main effect's (`rules.connectors.effects`). The numbers are proposals.
   starting shelves (`shelfCopies`), shops, rerolls, fight rewards (the enemy's own piece too),
   events that give or offer pieces, and the event that copies a piece (a new roll) all do. A rare
   piece is one of a kind and is offered as it is.
+- **Fewer repeats** (the owner: "There are too many duplicate pieces", 2026-12-11; how is a proposal,
+  switched by `fewerRepeats` in `content/run.json`): every such draw first avoids pieces the
+  receiving player owns, by base (`ownedBy`; a shop's shared stock avoids a piece only when every
+  player who `mayTake` it owns one, `ownedByParty`), at the floor's sizes and then any size (an
+  event keeps its sizes), and a reroll then avoids what it replaces; only then does it draw as
+  before (`avoiding` in `run.ts`). The enemy's own place in a reward prefers one the player lacks.
+  `SHELF_NEEDS` still come first on a starting shelf. A new way of offering pieces should use
+  `avoiding` too. The event that copies a piece is a deliberate repeat, and nothing stops a
+  player taking a repeat that is offered.
 - **Ask `baseOf(id)` which piece an id is.** Class (`classOfPiece` does it for you, so `mayTake` and
   "For a Keeper" see through a copy), whether a shelf or an enemy's board already has one, an
   enemy's own pieces, prices by size: all go by the base. Never compare a copy's id with a written id.
@@ -254,7 +263,10 @@ a socket turned to face the open place, with the shape of the tab there (any at 
 rest rolled with the effect's leaning only, since an enemy has no class. A moved piece keeps its
 connectors. A rare piece made for the fight goes down as it is. The copies are kept on the board
 itself (`Board.defs`), which `defOf` reads first and `runDefs` merges, so they go with the fight;
-"never two of the same own piece" and "at most two of an ordinary one" count by `baseOf`.
+"never two of the same own piece" and "at most `foe.copies` of an ordinary one" (1, in
+`content/rules.json`; tests' rules keep 2) count by `baseOf`. A second copy goes down only when
+nothing else fits; for the opening board, which must reach its number of pieces, a copy that
+leaves room to grow comes before a piece that closes the board off (`roomFirst` in `grow`).
 **The enemy's board is always the size of the party's**, rows gained included: `makeFoe` takes the
 rows gained as its last argument (`startEncounter` passes `Run.rowsGained`; `startFight`, when it
 lays the board out itself, reads them off the party's board), and `changeFoe` keeps whatever size

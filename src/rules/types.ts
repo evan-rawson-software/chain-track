@@ -135,6 +135,11 @@ export interface Rules {
     changesPerRound: number;
     /** The chance, in percent, that a change moves a piece instead of adding one. */
     movePercent: number;
+    /**
+     * The most of the same ordinary piece (by base piece) on its board, unless
+     * nothing else fits. It never puts down two of its own or of a rare piece.
+     */
+    copies: number;
   };
   /** Rare pieces are generated: a random shape, with a strength worked out from what came up. */
   rare: {

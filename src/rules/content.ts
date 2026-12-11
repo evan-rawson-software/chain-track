@@ -236,6 +236,8 @@ export function runProblems(c: Content): string[] {
     CONNECTORS.some((k) => (l as Record<string, number>)[k] > 0);
   if (!conn || !leaning(conn.generic) || !leaning(conn.otherEffects) || !conn.effects.every((e) => leaning(e.weights))) out.push('Every connector leaning needs a whole number of 0 or more for each shape, and one above 0.');
   if (!conn || !whole(conn.tries) || !whole(conn.shelfTries)) out.push('Rolling connectors needs a number of tries.');
+  if (!whole(c.rules.foe?.copies)) out.push('An enemy needs a most number of the same ordinary piece on its board, 1 or more.');
+  if (typeof run.fewerRepeats !== 'boolean') out.push('The run needs to say whether it avoids offering pieces a player owns (fewerRepeats, true or false).');
   for (const cls of c.classes) if (cls.connectors !== undefined && !leaning(cls.connectors)) out.push(`${cls.id}: its connector leaning needs a whole number of 0 or more for each shape, and one above 0.`);
   if (c.classes.length === 0) out.push('There are no classes to choose from.');
   const owned = new Map<string, string>();

@@ -107,8 +107,8 @@ describe("the enemy's opening board", () => {
 });
 
 describe('the enemy changes its board each round', () => {
-  const adding = { ...testRules, foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 1, movePercent: 0 } };
-  const moving = { ...testRules, foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 1, movePercent: 100 } };
+  const adding = { ...testRules, foe: { ...testRules.foe, changesPerRound: 1, movePercent: 0 } };
+  const moving = { ...testRules, foe: { ...testRules.foe, changesPerRound: 1, movePercent: 100 } };
 
   it('adds a piece, which the spark reaches', () => {
     let added = 0;
@@ -139,7 +139,7 @@ describe('the enemy changes its board each round', () => {
   });
 
   it('keeps changing for a long fight, and keeps one of its own pieces', () => {
-    const rules = { ...testRules, foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 1, movePercent: 35 } };
+    const rules = { ...testRules, foe: { ...testRules.foe, changesPerRound: 1, movePercent: 35 } };
     for (const seed of seeds.slice(0, 8)) {
       let foe = makeFoe(enemy, defs, rules, 1, seed);
       for (let round = 1; round <= 12; round++) {
@@ -175,7 +175,7 @@ describe('the enemy changes its board each round', () => {
 });
 
 describe('a fight against an enemy board', () => {
-  const adding = { ...testRules, foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 1, movePercent: 0 } };
+  const adding = { ...testRules, foe: { ...testRules.foe, changesPerRound: 1, movePercent: 0 } };
 
   it('lays out the enemy\'s board from the seed when it is not given one', () => {
     const f = startFight(board(1, []), enemy, adding, defs, { seed: 11 });
@@ -292,5 +292,48 @@ describe("the enemy's board early in a run", () => {
     }
     // Without it, one of its own is on the board as before.
     expect(own(startFight(board(1, []), tricky, changing, defs, { seed: 11 }).foe)).toBe(1);
+  });
+});
+
+describe('one of each piece', () => {
+  // The most of the same ordinary piece is data: two in the other tests, one here.
+  const once = { ...testRules, foe: { ...testRules.foe, copies: 1, changesPerRound: 1, movePercent: 35 } };
+  const twice = { ...once, foe: { ...once.foe, copies: 2 } };
+  const doubled = (b: Board) => {
+    const ids = b.placed.map((p) => baseOf(b.pieces[p.uid].def));
+    return ids.length - new Set(ids).size;
+  };
+
+  it('lays out and changes a board with no two of the same piece while its set allows', () => {
+    // Seven ordinary pieces and its own: one player's three pieces, and a few changes, never need a second.
+    let total = 0;
+    for (const seed of seeds) {
+      let foe = makeFoe(enemy, defs, once, 1, seed);
+      expect(doubled(foe)).toBe(0);
+      for (let round = 1; round <= 3; round++) {
+        foe = changeFoe(foe, defs, pool, once, 1, seed, round).board;
+        expect(doubled(foe)).toBe(0);
+      }
+      total += doubled(makeFoe(enemy, defs, twice, 2, seed));
+    }
+    // With two allowed, by the data, a second copy is put down at times.
+    expect(total).toBeGreaterThan(0);
+  });
+
+  it('still fills a board, and keeps changing it, when its set is too small for one of each', () => {
+    const thin = { ...enemy, pool: ['ee', 'bar'] };
+    for (const seed of seeds.slice(0, 8)) {
+      let foe = makeFoe(thin, defs, once, 2, seed);
+      expect(foe.placed.length).toBe(5);
+      expect(doubled(foe)).toBeGreaterThan(0);
+      expect(findProblem(foe, defs)).toBeNull();
+      for (let round = 1; round <= 4; round++) {
+        const next = changeFoe(foe, defs, foePool(thin), once, 2, seed, round);
+        expect(next.changed.length).toBeGreaterThan(0);
+        foe = next.board;
+      }
+      // Still never two of its own.
+      expect(own(foe)).toBe(1);
+    }
   });
 });

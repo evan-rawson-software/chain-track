@@ -34,6 +34,18 @@ describe('content', () => {
     expect(problems({ earlyFights: { fights: -1, simple: content.run.earlyFights.simple } }, [brute])).toContain('a number of fights');
   });
 
+  it('needs the run to say whether it avoids repeats, and the enemy a most number of the same piece', () => {
+    // No enemies, so the check is quick; only these two lines are looked for.
+    const problems = (run: object, foe: object = {}) =>
+      runProblems({ ...content, enemies: [], rules: { ...rules, foe: { ...rules.foe, ...foe } }, run: { ...content.run, ...run } }).join(' ');
+    expect(content.run.fewerRepeats).toBe(true);
+    expect(rules.foe.copies).toBe(1);
+    expect(problems({})).not.toContain('fewerRepeats');
+    expect(problems({ fewerRepeats: undefined })).toContain('fewerRepeats');
+    expect(problems({}, { copies: 0 })).toContain('the same ordinary piece');
+    expect(problems({})).not.toContain('the same ordinary piece');
+  });
+
   it('keeps "~" out of written ids, since it marks a copy', () => {
     expect(pieceProblems({ ...defs.spark, id: 'spa~rk' }).join(' ')).toContain('marks a copy');
     expect([...pieceList, ...uniqueList].every((p) => baseOf(p.id) === p.id)).toBe(true);

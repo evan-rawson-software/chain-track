@@ -21,9 +21,6 @@ import { isSimple } from './strength';
 import type { Rng } from './rng';
 import type { Board, Connector, Defs, EnemyDef, PieceDef, Placed, Rot, Rules, Side, SimpleRule } from './types';
 
-/** How many of the same ordinary piece an enemy will put down. It never doubles a piece of its own or a rare one. */
-const COPIES = 2;
-
 /** Every piece an enemy builds from: its own, its ordinary ones, and any made for this fight. */
 export function foePool(enemy: EnemyDef, extra: string[] = []): string[] {
   return [...enemy.unique.map((p) => p.id), ...enemy.pool, ...extra];
@@ -180,7 +177,10 @@ const isOrdinary = (defs: Defs, id: string): boolean => !defs[baseOf(id)]?.enemy
 
 /**
  * Add one piece from the pool, trying `first` before the rest. A piece that
- * leaves the board room to grow is taken before one that closes it off.
+ * leaves the board room to grow is taken before one that closes it off. A
+ * piece it already has `foe.copies` of goes down only when nothing else fits;
+ * with `roomFirst` (laying out the opening board, which must reach its number
+ * of pieces), when nothing else fits and leaves room to grow.
  * Null when nothing fits.
  */
 function grow(
@@ -193,6 +193,7 @@ function grow(
   last = false,
   not: string[] = [],
   sizes?: SizeWeights,
+  roomFirst = false,
 ): { board: Board; uid: string } | null {
   // Keep two places to grow from where there are two, so one dead end does not finish the board.
   const need = last ? 0 : Math.min(2, openSlots(board, defs).length);
@@ -200,9 +201,11 @@ function grow(
   const uid = nextUid(board);
   let closing: Board | null = null;
   // The second pass is for when nothing else fits: one more copy of a piece it already has enough of.
+  // With `roomFirst`, such a copy that leaves room to grow is taken before a piece that closes the board off.
   for (const crowded of [false, true]) {
     for (const def of [...first, ...rest]) {
-      const full = countOf(board, def) >= (isOrdinary(defs, def) ? COPIES : 1);
+      // How many of the same ordinary piece it puts down is data (`foe.copies`); never two of its own or a rare one.
+      const full = countOf(board, def) >= (isOrdinary(defs, def) ? rules.foe.copies : 1);
       const written = defs[def];
       if (!written || not.includes(baseOf(def)) || full !== crowded || (full && !isOrdinary(defs, def))) continue;
       // A rare piece made for the fight goes down as it is; anything else as a new copy that fits.
@@ -212,9 +215,9 @@ function grow(
       if (grown?.open) return { board: grown.board, uid };
       if (grown) closing ??= grown.board;
     }
-    if (closing) return { board: closing, uid };
+    if (closing && !roomFirst) return { board: closing, uid };
   }
-  return null;
+  return closing ? { board: closing, uid } : null;
 }
 
 /** The pieces nothing hangs from: taking one away leaves the rest of the path as it was. */
@@ -331,7 +334,7 @@ export function makeFoe(
       const has = (id: string) => countOf(board, id) > 0;
       const last = i === want - 1;
       const first = featured.filter((id, k) => !has(id) && (turn[k] <= i || (last && own.includes(id))));
-      const grown = grow(board, defs, rules, pool, rng, first, last, [], sizes);
+      const grown = grow(board, defs, rules, pool, rng, first, last, [], sizes, true);
       if (!grown) break;
       board = grown.board;
     }

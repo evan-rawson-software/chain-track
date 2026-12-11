@@ -63,6 +63,8 @@ const runRules: RunRules = {
   restEvent: 'rest',
   // No early fights unless a test asks: an enemy's own piece is on its board from the first fight.
   earlyFights: { fights: 0, simple: { kinds: ['damage', 'block'], flagged: false } },
+  // Draws as before 2026-12-11, so the older tests mean what they meant. Tests of fewer repeats turn it on.
+  fewerRepeats: false,
 };
 
 /** An enemy with one piece on its board: its own, which hits for `attack`. It builds from a few plain pieces besides. */
@@ -1216,5 +1218,133 @@ describe('the shop', () => {
     const bare = { ...run, board: makeBoard(content.rules, [[], []]) };
     expect(stillToBuy(bare, content)).toEqual([]);
     expect(leave(bare, content).ok).toBe(true);
+  });
+});
+
+describe('fewer repeats', () => {
+  // The rule is data: on here, off in the rest of these tests.
+  const rep: Content = { ...content, run: { ...runRules, fewerRepeats: true } };
+  const generic = content.pieces.filter((p) => !classes.some((c) => c.pool.includes(p.id))).map((p) => p.id);
+  /** The same run, with each player owning exactly these pieces, as spares. */
+  const owning = (run: Run, c: Content, owned: string[][]): Run => {
+    let count = 0;
+    const hands = owned.map((defs, owner) => defs.map((def) => ({ uid: `p${owner + 1}-${++count}`, def, owner })));
+    return { ...run, board: makeBoard(c.rules, hands, run.rowsGained), pieceCount: count };
+  };
+  const shelf = (run: Run, player?: number) =>
+    run.shop!.stock.filter((item) => item && item.player === player && !runDefs(run, content)[item.def].rare).map((item) => baseOf(item!.def));
+  const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+
+  it('is set in the data, and off draws as before', () => {
+    expect(content.run.fewerRepeats).toBe(false);
+    const fresh = createRun(content, 2, 5, 'free');
+    expect(createRun({ ...content, run: { ...runRules, fewerRepeats: false } }, 2, 5, 'free')).toEqual(fresh);
+  });
+
+  it('offers after a fight a class piece and a generic piece the player does not own, while there are any', () => {
+    const offers = (c: Content, seed: number, owned: string[]) => {
+      const run = owning({ ...begin(c, 1, seed, 'free'), map: line('fight') }, c, [owned]);
+      return winFight(must(travel(run, c, 0)), c).offers![0]!.map(baseOf);
+    };
+    // Class "a" has fork and ell; this player owns fork and every generic piece but two.
+    const owned = ['fork', ...generic.filter((id) => id !== 'tt' && id !== 'bar')];
+    const before = new Set<string>();
+    for (const seed of seeds) {
+      const [, own, other] = offers(rep, seed, owned);
+      expect(own).toBe('ell');
+      expect(['tt', 'bar']).toContain(other);
+      offers(content, seed, owned).slice(1).forEach((id) => before.add(id));
+    }
+    // Without the rule, owned pieces were offered.
+    expect([...before].some((id) => owned.includes(id))).toBe(true);
+    // When the player owns all of them, they are still offered: never fewer offers.
+    for (const seed of seeds.slice(0, 10)) {
+      const list = offers(rep, seed, ['fork', 'ell', ...generic]);
+      expect(list).toHaveLength(3);
+      expect(['fork', 'ell']).toContain(list[1]);
+      expect(generic).toContain(list[2]);
+    }
+  });
+
+  it('offers one of the enemy\'s own pieces the player lacks, and one they have when they have them all', () => {
+    const base = foe('weak', 'normal', 1, 1);
+    const big = { ...testDefs.bar, id: 'own-big', name: 'own-big', enemy: 'weak' };
+    const c0 = contentWith([], [{ ...base, unique: [...base.unique, big] }, foe('boss', 'boss', 1, 1)]);
+    const c: Content = { ...c0, run: rep.run };
+    const first = (owned: string[], seed: number) => {
+      const run = owning({ ...begin(c, 1, seed, 'free'), map: line('fight') }, c, [owned]);
+      return baseOf(winFight(must(travel(run, c, 0)), c).offers![0]![0]);
+    };
+    for (const seed of seeds) expect(first(['ee', 'own-weak'], seed)).toBe('own-big');
+    const all = new Set(seeds.map((seed) => first(['ee', 'own-weak', 'own-big'], seed)));
+    expect([...all].sort()).toEqual(['own-big', 'own-weak']);
+  });
+
+  it('rerolls a starting shelf without what the player owns, and with none of what it replaced while others will do', () => {
+    const owned = ['fork', 'ee', 'blk', 'bar'];
+    for (const seed of seeds) {
+      const run = owning({ ...createRun(rep, 1, seed, 'free'), coins: 100 }, rep, [owned]);
+      const after = must(reroll(run, rep, 0));
+      const now = shelf(after, 0);
+      expect(now).toHaveLength(4);
+      for (const id of now) expect(owned).not.toContain(id);
+      // Owning nothing: what the reroll replaced does not come back, unless it was every piece that meets
+      // a need (fork and tabs are the only pieces with two tabs).
+      const bare = { ...createRun(rep, 1, seed, 'free'), coins: 100 };
+      const again = shelf(must(reroll(bare, rep, 0)), 0);
+      const forced = ['fork', 'tabs'].every((id) => shelf(bare, 0).includes(id));
+      for (const id of again) if (!forced || !['fork', 'tabs'].includes(id)) expect(shelf(bare, 0)).not.toContain(id);
+      // It still has what every shelf needs.
+      const defs = after.shop!.stock.map((item) => after.generated[item!.def]);
+      expect(defs.some((p) => mainEffect(p) === 'damage' || mainEffect(p) === 'bash')).toBe(true);
+      expect(defs.some((p) => mainEffect(p) === 'block')).toBe(true);
+    }
+  });
+
+  it('stocks a shop with what the party does not own, unless every player who may take a piece owns it', () => {
+    const shopFor = (c: Content, seed: number, owned: string[][], picked?: string[]) =>
+      must(travel(owning({ ...begin(c, owned.length, seed, 'free', picked), map: line('shop', 'fight'), coins: 500 }, c, owned), c, 0));
+    // Alone: everything but three pieces owned, so those three are stocked.
+    const left = ['tt', 'bar', 'ell'];
+    const mine = [...generic, 'fork'].filter((id) => !left.includes(id));
+    for (const seed of seeds) expect(shelf(shopFor(rep, seed, [mine]), undefined).sort()).toEqual([...left].sort());
+    // Two of class "a": both own every generic piece and ell; only the first owns fork. Fork is still stocked,
+    // since the second may take it.
+    const both = [...generic, 'ell'];
+    let without = 0;
+    for (const seed of seeds) {
+      expect(shelf(shopFor(rep, seed, [[...both, 'fork'], both], ['a', 'a']), undefined)).toContain('fork');
+      if (!shelf(shopFor(content, seed, [[...both, 'fork'], both], ['a', 'a']), undefined).includes('fork')) without++;
+    }
+    expect(without).toBeGreaterThan(0);
+    // Once both own it, it is owned by everyone who may take it, like the rest; all are owned, so the shop is still full.
+    expect(shelf(shopFor(rep, 1, [[...both, 'fork'], [...both, 'fork']], ['a', 'a']), undefined)).toHaveLength(3);
+  });
+
+  it('rerolls a shop without what it replaced while there are others', () => {
+    for (const seed of seeds) {
+      const run = { ...must(travel(owning({ ...begin(rep, 1, seed, 'free'), map: line('shop', 'fight') }, rep, [['ee']]), rep, 0)), coins: 100 };
+      const after = must(reroll(run, rep, 0));
+      const now = shelf(after, undefined);
+      expect(now).toHaveLength(3);
+      for (const id of now) expect([...shelf(run, undefined), 'ee']).not.toContain(id);
+    }
+  });
+
+  it('offers and gives pieces at an event that the player does not own, of the sizes the event names', () => {
+    const one = content.pieces.filter((p) => p.cells.length === 1 && !classes[1].pool.includes(p.id)).map((p) => p.id);
+    const left = ['tt', 'stag', 'burn'];
+    const c: Content = { ...contentWith([event('e', [{ op: 'pick', sizes: [1] }], [{ op: 'gainPiece', size: 2 }])]), run: rep.run };
+    for (const seed of seeds.slice(0, 15)) {
+      const run = owning({ ...must(travel({ ...begin(c, 1, seed, 'free'), map: line('event', 'fight') }, c, 0)) }, c, [one.filter((id) => !left.includes(id))]);
+      expect(must(chooseEvent(run, c, 0)).offers![0]!.map(baseOf).sort()).toEqual([...left].sort());
+      // Two-cell pieces are bar and jamwide: owning bar, the player is given jamwide; owning both, one of them.
+      const two = (owned: string[]) => {
+        const r = must(chooseEvent(owning(run, c, [owned]), c, 1));
+        return baseOf(r.event!.changes[0].def);
+      };
+      expect(two(['bar'])).toBe('jamwide');
+      expect(['bar', 'jamwide']).toContain(two(['bar', 'jamwide']));
+    }
   });
 });

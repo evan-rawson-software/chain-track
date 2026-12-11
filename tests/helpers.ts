@@ -13,7 +13,8 @@ export const testRules: Rules = {
   weakenCap: 75,
   exposeCap: 100,
   // The enemy's board stays as it is unless a test asks for changes, so the sums stay simple.
-  foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 0, movePercent: 0 },
+  // Two of the same ordinary piece, as before 2026-12-11, so the older tests mean what they meant. Tests of the one-copy rule set 1.
+  foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 0, movePercent: 0, copies: 2 },
   deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
   rare: { percent: 0, perCell: 6, cornerPercent: 8, socketPercent: 40, tabBonusPercent: { '0': 75, '1': 0, '2': -30, '3': -50 }, cap: 120 },
   connectors: {

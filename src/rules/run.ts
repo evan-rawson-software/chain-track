@@ -167,6 +167,12 @@ export interface RunRules {
    * and none of the enemy's own.
    */
   earlyFights: { fights: number; simple: SimpleRule };
+  /**
+   * Fewer repeats (proposed): a player is not offered a piece they already own
+   * while there is another to offer, and a reroll does not bring back what it
+   * replaced while there is anything else. False draws as before.
+   */
+  fewerRepeats: boolean;
 }
 
 /** Everything the run rules read from content. Tests pass a small fixed set. */
@@ -423,15 +429,62 @@ function piecesFor(run: Run, content: Content, player: number): PieceDef[] {
 
 const ANY_SIZE = { '1': 1, '2': 1, '3': 1, '4': 1 };
 
+/** The pieces a player owns, on the board or spare, by base piece. */
+function ownedBy(d: Run, player: number): string[] {
+  return [...new Set(Object.values(d.board.pieces).filter((p) => p.owner === player).map((p) => baseOf(p.def)))];
+}
+
+/**
+ * The pieces of `from` that every player who may take them already owns: a
+ * shop's shared stock avoids these. With one player, the pieces that player owns.
+ */
+function ownedByParty(d: Run, content: Content, from: PieceDef[]): string[] {
+  const owned = Array.from({ length: d.players }, (_, player) => ownedBy(d, player));
+  return from
+    .filter((p) => {
+      const takers = owned.filter((_, player) => mayTake(d, content, p.id, player));
+      return takers.length > 0 && takers.every((mine) => mine.includes(p.id));
+    })
+    .map((p) => p.id);
+}
+
+/**
+ * A piece drawn as `randomPiece` draws, avoiding repeats where it can (`fewerRepeats`):
+ * each list in `avoid` is tried in turn, the first the strictest, each with the
+ * sizes in `weights` and then, unless `anySize` is false, with any size. Null
+ * when every list leaves nothing, so the caller then draws as it always did.
+ * With the rule off, or nothing to avoid, it draws nothing and uses no randomness.
+ */
+function avoiding(
+  rng: Rng,
+  content: Content,
+  from: PieceDef[],
+  weights: Record<string, number>,
+  not: string[],
+  avoid: string[][],
+  anySize = true,
+): string | null {
+  if (!content.run.fewerRepeats) return null;
+  for (const list of avoid) {
+    if (list.length === 0) continue;
+    const skip = [...not, ...list];
+    const pick = randomPiece(rng, from, weights, skip) ?? (anySize ? randomPiece(rng, from, ANY_SIZE, skip) : null);
+    if (pick) return pick;
+  }
+  return null;
+}
+
 /** Offers for an event: each player chooses from the generic pieces and their own class's. */
 function makeOffers(d: Run, content: Content, weights: Record<string, number>): (string[] | null)[] {
   const offers: (string[] | null)[] = [];
   for (let player = 0; player < d.players; player++) {
     const rng = rngOf(d);
     const from = piecesFor(d, content, player);
+    const owned = ownedBy(d, player);
     const list: string[] = [];
     for (let i = 0; i < content.run.rewards.offers; i++) {
-      const pick = randomPiece(rng, from, weights, list);
+      // The event names the sizes, so a piece the player owns comes before one of another size.
+      const pick = avoiding(rng, content, from, weights, list, [owned], false) ?? randomPiece(rng, from, weights, list);
       if (pick) list.push(pick);
     }
     offers.push(list.length > 0 ? list.map((id) => copyOf(d, content, rng, id)) : null);
@@ -454,14 +507,20 @@ export const SHELF_NEEDS: [string, (p: PieceDef) => boolean][] = [
  * `count` pieces for one player's shelf in the starting shop: sized as on
  * floor 1, about `classPercent` of them from the player's class and the rest
  * generic, never another class's and never rare. What `SHELF_NEEDS` asks for
- * comes first, as far as there is room, and then the shelf is shuffled.
+ * comes first, as far as there is room, and then the shelf is shuffled. With
+ * `fewerRepeats`, each place avoids what the player owns and then `replaced`
+ * (what a reroll is replacing) while something else will do.
  */
-function drawShelf(d: Run, content: Content, player: number, count: number): string[] {
+function drawShelf(d: Run, content: Content, player: number, count: number, replaced: string[] = []): string[] {
   const rng = rngOf(d);
   const weights = sizeWeights(content, { floor: 1, path: [] });
   const own = ownPieces(d, content, player);
   const generic = genericPieces(content);
   const list: string[] = [];
+  // Avoid what the player owns and what a reroll is replacing, then only what they own (`fewerRepeats`).
+  const owned = ownedBy(d, player);
+  const avoid = [[...owned, ...replaced], owned];
+  const unrepeated = (from: PieceDef[]): string | null => avoiding(rng, content, from, weights, list, avoid);
   // A piece not yet on the shelf, of a size for floor 1 if there is one.
   const fresh = (from: PieceDef[]): string | null => randomPiece(rng, from, weights, list) ?? randomPiece(rng, from, ANY_SIZE, list);
   while (list.length < count) {
@@ -470,10 +529,12 @@ function drawShelf(d: Run, content: Content, player: number, count: number): str
     const missing = SHELF_NEEDS.find(([, ok]) => !list.some((id) => ok(content.defs[id])));
     const fits = missing ? missing[1] : () => true;
     let next: string | null = null;
+    // A piece the player does not own, from either source, before one they do (`fewerRepeats`).
+    for (const from of sources) next ??= unrepeated(from.filter(fits));
     for (const from of sources) next ??= fresh(from.filter(fits));
     // Only when the pools are too small: a second copy of what meets the need, then anything at all.
     for (const from of sources) next ??= randomPiece(rng, from.filter(fits), ANY_SIZE, []);
-    for (const from of sources) next ??= fresh(from) ?? randomPiece(rng, from, ANY_SIZE, []);
+    for (const from of sources) next ??= unrepeated(from) ?? fresh(from) ?? randomPiece(rng, from, ANY_SIZE, []);
     if (!next) break;
     list.push(next);
   }
@@ -530,6 +591,7 @@ function shelfCopies(d: Run, content: Content, rng: Rng, ids: string[]): string[
  * are generic. A rare piece made for the fight is offered as well, last, to
  * every player. A boss's own piece that heals is never offered (no piece a
  * player can be given may heal); if it has no other, a generic piece takes its place.
+ * With `fewerRepeats`, each place prefers a piece the player does not own.
  */
 function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | null, weights: Record<string, number>): (string[] | null)[] {
   const generic = genericPieces(content);
@@ -537,10 +599,16 @@ function fightOffers(d: Run, content: Content, enemy: EnemyDef, rare: string | n
   for (let player = 0; player < d.players; player++) {
     const rng = rngOf(d);
     const list: string[] = [];
-    // The sizes that suit the floor come first; if there is none of those, any size will do.
-    const one = (from: PieceDef[]) => randomPiece(rng, from, weights, list) ?? randomPiece(rng, from, ANY_SIZE, list);
+    const owned = ownedBy(d, player);
+    // The sizes that suit the floor come first; if there is none of those, any size will do. With
+    // `fewerRepeats`, a piece the player does not own comes before either.
+    const one = (from: PieceDef[]) =>
+      avoiding(rng, content, from, weights, list, [owned]) ?? randomPiece(rng, from, weights, list) ?? randomPiece(rng, from, ANY_SIZE, list);
     // An enemy has few pieces of its own, so each is as likely as the next whatever its size.
-    const theirs = enemy.unique.filter((p) => !heals(p));
+    // With `fewerRepeats`, one the player does not own is chosen if there is one; it is still offered if not.
+    const allTheirs = enemy.unique.filter((p) => !heals(p));
+    const unowned = allTheirs.filter((p) => !owned.includes(p.id));
+    const theirs = content.run.fewerRepeats && unowned.length > 0 ? unowned : allTheirs;
     if (theirs.length > 0) list.push(theirs[rng.int(theirs.length)].id);
     const own = one(ownPieces(d, content, player));
     if (own) list.push(own);
@@ -829,10 +897,11 @@ function enterShop(d: Run, content: Content): void {
   const shop = content.run.shop;
   const weights = sizeWeights(content, d);
   const inParty = partyPieces(d, content);
+  const owned = ownedByParty(d, content, inParty);
   const stock: ShopItem[] = [];
   const picked: string[] = [];
   for (let i = 0; i < shop.stock; i++) {
-    const pick = randomPiece(rng, inParty, weights, picked);
+    const pick = avoiding(rng, content, inParty, weights, picked, [owned]) ?? randomPiece(rng, inParty, weights, picked);
     if (pick) picked.push(pick);
   }
   for (const pick of picked) stock.push({ def: copyOf(d, content, rng, pick), price: priceOf(content.defs[pick], content) });
@@ -910,7 +979,9 @@ export function chooseEvent(run: Run, content: Content, index: number): OpResult
       case 'gainPiece':
         for (let player = 0; player < n; player++) {
           const rng = rngOf(d);
-          const pick = randomPiece(rng, piecesFor(d, content, player), { [String(effect.size)]: 1 }, []);
+          const from = piecesFor(d, content, player);
+          const size = { [String(effect.size)]: 1 };
+          const pick = avoiding(rng, content, from, size, [], [ownedBy(d, player)], false) ?? randomPiece(rng, from, size, []);
           if (!pick) continue;
           const copy = copyOf(d, content, rng, pick);
           addPiece(d, player, copy);
@@ -1060,7 +1131,8 @@ export function reroll(run: Run, content: Content, player: number): OpResult<Run
   shop.rerolls[shelf] = (shop.rerolls[shelf] ?? 0) + 1;
   const defs = runDefs(d, content);
   if (shop.start) {
-    const fresh = shelfCopies(d, content, rngOf(d), drawShelf(d, content, player, places.length));
+    const replaced = places.map((at) => baseOf(shop.stock[at]!.def));
+    const fresh = shelfCopies(d, content, rngOf(d), drawShelf(d, content, player, places.length, replaced));
     places.forEach((at, i) => {
       shop.stock[at] = fresh[i] ? { def: fresh[i], price: priceOf(d.generated[fresh[i]], content), player } : null;
     });
@@ -1070,10 +1142,13 @@ export function reroll(run: Run, content: Content, player: number): OpResult<Run
     const weights = sizeWeights(content, d);
     const rares = places.filter((at) => defs[shop.stock[at]!.def].rare);
     const plain = places.filter((at) => !rares.includes(at));
-    // Pieces kept on the shelf are not drawn again; those being replaced may be.
+    // Pieces kept on the shelf are not drawn again. With `fewerRepeats`, what the party owns and
+    // then those being replaced are avoided while anything else will do; otherwise they may come back.
     const not = shop.stock.filter((item, at) => item && !places.includes(at)).map((item) => baseOf(item!.def));
+    const owned = ownedByParty(d, content, inParty);
+    const avoid = [[...owned, ...plain.map((at) => baseOf(shop.stock[at]!.def))], owned];
     for (const at of plain) {
-      const pick = randomPiece(rng, inParty, weights, not);
+      const pick = avoiding(rng, content, inParty, weights, not, avoid) ?? randomPiece(rng, inParty, weights, not);
       shop.stock[at] = pick ? { def: copyOf(d, content, rng, pick), price: priceOf(content.defs[pick], content) } : null;
       if (pick) not.push(pick);
     }

@@ -5,6 +5,7 @@
     "classPercent": 67
   },
   "maxPlayers": 4,
+  "fewerRepeats": true,
   "floors": [
     {
       "boss": "colossus"
