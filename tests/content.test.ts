@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
 import { rowsGainedOn } from '../src/rules';
-import { content, contentProblems, floorProblems, defs, enemyList, heals, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
+import { content, contentProblems, floorProblems, defs, enemyList, heals, lookalikeProblems, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
 import type { ClassDef, PieceDef } from '../src/rules';
+import { testDefs } from './helpers';
+
+/** Two cells, one above the other, with a socket and a tab both on the west: written so, a tab that points back. */
+const hook: PieceDef = {
+  ...defs.firebrand,
+  id: 'hook',
+  cells: [[0, 0], [0, 1]],
+  ports: [{ x: 0, y: 0, side: 'W', type: 'ember', kind: 'socket' }, { x: 0, y: 1, side: 'W', type: 'gale', kind: 'tab' }],
+};
 
 describe('content', () => {
   it('has no problems', () => {
@@ -15,9 +24,9 @@ describe('content', () => {
     // Four tabs and a socket on one cell: there is no edge left for the socket.
     const crowded = { ...broken, ports: [...(['N', 'E', 'S', 'W'] as const).map((side) => ({ x: 0, y: 0, side, type: 'ember' as const, kind: 'tab' as const })), { x: 0, y: 0, side: 'W' as const, type: 'ember' as const, kind: 'socket' as const }] };
     expect(pieceProblems(crowded).join(' ')).toContain('two connectors on one edge');
-    // Riptide's tab points into the wall at an entry as it is written, but its copies can be placed so it does not.
-    expect(canStart(defs.riptide, rules)).toBe(false);
-    expect(pieceProblems(defs.riptide)).toEqual([]);
+    // A hook's tab points into the wall at an entry as it is written, but its copies can be placed so it does not.
+    expect(canStart(hook, rules)).toBe(false);
+    expect(pieceProblems(hook)).toEqual([]);
   });
 
   it('fails when an enemy has too few simple pieces for the first few fights, or the early fights are not set out', () => {
@@ -38,12 +47,30 @@ describe('content', () => {
     // No enemies, so the check is quick; only these two lines are looked for.
     const problems = (run: object, foe: object = {}) =>
       runProblems({ ...content, enemies: [], rules: { ...rules, foe: { ...rules.foe, ...foe } }, run: { ...content.run, ...run } }).join(' ');
-    expect(content.run.fewerRepeats).toBe(true);
+    // The owner's choice: offers draw as before, and an enemy's board holds one of each piece.
+    expect(content.run.fewerRepeats).toBe(false);
     expect(rules.foe.copies).toBe(1);
     expect(problems({})).not.toContain('fewerRepeats');
     expect(problems({ fewerRepeats: undefined })).toContain('fewerRepeats');
     expect(problems({}, { copies: 0 })).toContain('the same ordinary piece');
     expect(problems({})).not.toContain('the same ordinary piece');
+  });
+
+  it('refuses two written pieces that differ only in their amounts, whatever their class', () => {
+    const d = testDefs;
+    // Same cells, sockets, tabs and effects: where the connectors are written and the amounts do not count.
+    expect(lookalikeProblems([d.ee, d.et, { ...d.bend, id: 'bend9', effects: [{ kind: 'damage', amount: 9 }] }])).toEqual([
+      'ee and et are lookalikes: the same cells, sockets, tabs and effects apart from the amounts. Keep one.',
+      'ee and bend9 are lookalikes: the same cells, sockets, tabs and effects apart from the amounts. Keep one.',
+    ]);
+    expect(lookalikeProblems([d.ward, d.ward2])).toHaveLength(1);
+    // A different effect, a flag, hits, a line, anchoring, cells, or a second tab or socket each tell pieces apart.
+    for (const other of [d.blk, d.pierce, d.grow, d.ell, d.anchor, d.bar, d.fork, d.twin, d.end]) expect(lookalikeProblems([d.ee, other]), other.id).toEqual([]);
+    expect(lookalikeProblems([d.ee, { ...d.ee, id: 'ee3', effects: [{ kind: 'damage', amount: 3, hits: 3 }] }])).toEqual([]);
+    expect(lookalikeProblems([d.jamc, d.jamr])).toEqual([]);
+    // Rare pieces and an enemy's own are left out.
+    expect(lookalikeProblems([d.ee, { ...d.et, rare: true }, { ...d.et, id: 'mine', enemy: 'dummy' }])).toEqual([]);
+    expect(lookalikeProblems(pieceList)).toEqual([]);
   });
 
   it('keeps "~" out of written ids, since it marks a copy', () => {
@@ -221,16 +248,21 @@ describe('strength follows the connectors', () => {
 
 describe('loops in the real pieces', () => {
   it('lets each hook turn the spark back into the powerful piece of its shape', () => {
-    for (const [big, hook] of [['monsoon', 'riptide'], ['meteor', 'backdraft'], ['cyclone', 'recoil'], ['forge', 'backdraft'], ['whirlpool', 'riptide']]) {
-      const hands = [[{ uid: 'big', def: big, owner: 0 }, { uid: 'hook', def: hook, owner: 0 }]];
+    // The written hooks were merged into pieces of their own size; a hook made here stands in for them.
+    for (const big of ['monsoon', 'meteor', 'cyclone', 'forge', 'whirlpool']) {
+      // Its socket takes the big piece's tab and its tab goes into the big piece's other socket, shape for shape.
+      const tab = defs[big].ports.find((p) => p.kind === 'tab')!;
+      const socket = defs[big].ports.filter((p) => p.kind === 'socket').at(-1)!;
+      const withHook = { ...defs, hook: { ...hook, ports: [{ ...hook.ports[0], type: tab.type }, { ...hook.ports[1], type: socket.type }] } };
+      const hands = [[{ uid: 'big', def: big, owner: 0 }, { uid: 'hook', def: 'hook', owner: 0 }]];
       let b = makeBoard(rules, hands);
       const width = Math.max(...defs[big].cells.map(([x]) => x)) + 1;
       for (const [uid, x] of [['big', 0], ['hook', width]] as const) {
-        const r = placePiece(b, defs, uid, x, b.sources[0].y, 0);
+        const r = placePiece(b, withHook, uid, x, b.sources[0].y, 0);
         if (!r.ok) throw new Error(`${big}: ${r.reason}`);
         b = r.value;
       }
-      expect(resolveChain(b, defs, rules).map((s) => s.uid)).toEqual(['big', 'hook', 'big']);
+      expect(resolveChain(b, withHook, rules).map((s) => s.uid)).toEqual(['big', 'hook', 'big']);
     }
   });
 });

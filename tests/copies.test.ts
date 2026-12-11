@@ -49,7 +49,9 @@ describe('a copy of a piece', () => {
   it('can always start a board: turned some way, a socket takes the spark at the entry of the smallest board', () => {
     for (const def of real) for (let seed = 1; seed <= 30; seed++) expect(canStart(copyOfReal(def, seed), rules), `${def.id} ${seed}`).toBe(true);
     // As written, a hook's tab points into the wall at an entry; its copies never do.
-    expect(canStart(content.defs.riptide, rules)).toBe(false);
+    const hook: PieceDef = { ...content.defs.firebrand, id: 'hook', cells: [[0, 0], [0, 1]], ports: [{ x: 0, y: 0, side: 'W', type: 'ember', kind: 'socket' }, { x: 0, y: 1, side: 'W', type: 'gale', kind: 'tab' }] };
+    expect(canStart(hook, rules)).toBe(false);
+    for (let seed = 1; seed <= 30; seed++) expect(canStart(copyOfReal(hook, seed), rules)).toBe(true);
   });
 
   it('is the same for the same seed, and two copies of one piece can differ', () => {

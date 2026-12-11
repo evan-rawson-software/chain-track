@@ -8,7 +8,7 @@ import piecesJson from '../../content/pieces.json';
 import rulesJson from '../../content/rules.json';
 import runJson from '../../content/run.json';
 import { defOf, findProblem, STEP } from './board';
-import { canStart, COPY_MARK, firstStartable } from './copies';
+import { canStart, COPY_MARK, firstStartable, portCounts } from './copies';
 import { changeFoe, foePool, makeFoe, simplePool } from './foe';
 import { cornersOf } from './generate';
 import { EFFECT_KINDS, effectStrength, heals, isSimple, mainEffect, pieceStrength } from './strength';
@@ -101,6 +101,39 @@ export function pieceProblems(p: PieceDef): string[] {
   return out;
 }
 
+/**
+ * What a written piece is once its amounts are left out: its number of cells, of
+ * sockets and of tabs, whether it is anchored, and each effect's kind, hits,
+ * line and flags. Where its connectors are written does not count, since every
+ * copy rolls its own.
+ */
+export function lookalikeKey(p: PieceDef): string {
+  const { sockets, tabs } = portCounts(p);
+  const effects = p.effects.map((e) => {
+    const flags = Object.entries(e).filter(([key, value]) => !['kind', 'amount', 'hits', 'line'].includes(key) && Boolean(value)).map(([key]) => key).sort();
+    return [e.kind, 'hits' in e ? (e.hits ?? 1) : 1, 'line' in e ? e.line : '', ...flags].join(' ');
+  }).sort();
+  return JSON.stringify([p.cells.length, sockets, tabs, Boolean(p.anchor), effects]);
+}
+
+/**
+ * Two written pieces that differ only in their amounts (and in where their
+ * connectors were written) look the same to a player, so the content may not
+ * have both, whatever their class. Rare pieces and an enemy's own are not asked.
+ */
+export function lookalikeProblems(pieces: PieceDef[]): string[] {
+  const out: string[] = [];
+  const first = new Map<string, PieceDef>();
+  for (const p of pieces) {
+    if (p.rare || p.enemy !== undefined) continue;
+    const key = lookalikeKey(p);
+    const other = first.get(key);
+    if (other) out.push(`${other.id} and ${p.id} are lookalikes: the same cells, sockets, tabs and effects apart from the amounts. Keep one.`);
+    else first.set(key, p);
+  }
+  return out;
+}
+
 /** Every problem found in the content. Empty when it is sound. */
 export function contentProblems(): string[] {
   const out: string[] = [];
@@ -110,6 +143,7 @@ export function contentProblems(): string[] {
     ids.add(p.id);
     out.push(...pieceProblems(p));
   }
+  out.push(...lookalikeProblems(pieceList));
   for (const [size, count] of Object.entries(rules.deal)) {
     const have = pieceList.filter((p) => !p.rare && p.cells.length === Number(size)).length;
     if (have < count) out.push(`The deal wants ${count} pieces of ${size} cells but the pool has ${have}.`);

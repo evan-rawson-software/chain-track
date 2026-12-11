@@ -39,7 +39,9 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   divisions round down.
 - **Content is data.** Pieces, enemies and tunable numbers live in `content/*.json`. A balance
   change should not need a code change. `contentProblems()` in `src/rules/content.ts` checks the
-  files and is run by the tests.
+  files and is run by the tests. It refuses two written pieces that are lookalikes (the same cells,
+  sockets, tabs, anchoring and effects apart from amounts, `lookalikeProblems`): the owner had such
+  sets merged, so make a new piece differ in more than its numbers.
 - **Every rule has a test.** Tests use the small fixed set in `tests/helpers.ts`, not the real
   content, so tuning does not break them. In the tests an enemy's board does not change between
   rounds unless the test's rules say so, and fights are set up with both boards written out.
@@ -186,15 +188,14 @@ main effect's (`rules.connectors.effects`). The numbers are proposals.
   starting shelves (`shelfCopies`), shops, rerolls, fight rewards (the enemy's own piece too),
   events that give or offer pieces, and the event that copies a piece (a new roll) all do. A rare
   piece is one of a kind and is offered as it is.
-- **Fewer repeats** (the owner: "There are too many duplicate pieces", 2026-12-11; how is a proposal,
-  switched by `fewerRepeats` in `content/run.json`): every such draw first avoids pieces the
-  receiving player owns, by base (`ownedBy`; a shop's shared stock avoids a piece only when every
-  player who `mayTake` it owns one, `ownedByParty`), at the floor's sizes and then any size (an
-  event keeps its sizes), and a reroll then avoids what it replaces; only then does it draw as
-  before (`avoiding` in `run.ts`). The enemy's own place in a reward prefers one the player lacks.
-  `SHELF_NEEDS` still come first on a starting shelf. A new way of offering pieces should use
-  `avoiding` too. The event that copies a piece is a deliberate repeat, and nothing stops a
-  player taking a repeat that is offered.
+- **Fewer repeats is off for offers and on for enemy boards** (the owner's choice, 2026-12-11: it
+  came from misreading "There are too many duplicate pieces", which meant lookalike pieces).
+  `fewerRepeats` in `content/run.json` is false, so offers draw as they always did; the code is kept
+  as a switch: when true, every such draw first avoids pieces the receiving player owns, by base
+  (`ownedBy`; a shop's shared stock avoids a piece only when every player who `mayTake` it owns
+  one, `ownedByParty`), at the floor's sizes and then any size, and a reroll then avoids what it
+  replaces (`avoiding` in `run.ts`). A new way of offering pieces should still go through
+  `avoiding`. An enemy's board holds one of each piece unless nothing else fits (`foe.copies`, 1).
 - **Ask `baseOf(id)` which piece an id is.** Class (`classOfPiece` does it for you, so `mayTake` and
   "For a Keeper" see through a copy), whether a shelf or an enemy's board already has one, an
   enemy's own pieces, prices by size: all go by the base. Never compare a copy's id with a written id.

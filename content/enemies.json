@@ -8,7 +8,7 @@
     "unique": [
       {"id": "rootsnare", "name": "Root Snare", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 5}]}
     ],
-    "pool": ["spark", "bellows", "fork", "sparkler", "twinflame", "cinderfall", "hammerfall", "inferno", "zigzag", "breakwater", "flint", "stillwater", "lance", "kindling", "bloodletter", "shatter", "forkedlance", "embertrail", "brand", "pyre", "flareup"]
+    "pool": ["spark", "bellows", "fork", "sparkler", "cinderfall", "hammerfall", "inferno", "zigzag", "breakwater", "cinder", "stillwater", "lance", "kindling", "bloodletter", "shatter", "forkedlance", "embertrail", "brand", "pyre", "flareup", "firebrand"]
   },
   {
     "id": "toad",
@@ -19,7 +19,7 @@
     "unique": [
       {"id": "mudslick", "name": "Mud Slick", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "block", "amount": 5}]}
     ],
-    "pool": ["ripple", "spray", "sluice", "breakwater", "undertow", "seawall", "stillwater", "riptide", "whirlpool", "hammerfall", "spark", "cinderfall", "kindle", "cobble", "barnacle", "ram", "trip", "siphon", "aegis", "gatehouse", "laststand"]
+    "pool": ["ripple", "spray", "delta", "breakwater", "undertow", "seawall", "stillwater", "whirlpool", "hammerfall", "spark", "cinderfall", "cobble", "barnacle", "ram", "trip", "siphon", "aegis", "gatehouse", "laststand", "tidalwall", "bulwark"]
   },
   {
     "id": "thornling",
@@ -30,7 +30,7 @@
     "unique": [
       {"id": "bristle", "name": "Bristle", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 1}, {"kind": "damage", "amount": 2}]}
     ],
-    "pool": ["gust", "crosswind", "galeblade", "mend", "updraft", "tempest", "lull", "thunderhead", "eddy", "ripple", "stillwater", "cinder", "firebrand", "cinderfall", "needle", "leechvine", "caltrop", "harpoon", "glint", "stiletto", "hamstring"]
+    "pool": ["gust", "sparkler", "galeblade", "mend", "spark", "tempest", "lull", "thunderhead", "ripple", "stillwater", "cinder", "firebrand", "cinderfall", "needle", "leechvine", "caltrop", "harpoon", "glint", "stiletto", "hamstring", "trident"]
   },
   {
     "id": "shearwing",
@@ -41,7 +41,7 @@
     "unique": [
       {"id": "wingshear", "name": "Wing Shear", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "cut", "line": "columns"}, {"kind": "damage", "amount": 2, "hits": 2}]}
     ],
-    "pool": ["gust", "galeblade", "updraft", "tempest", "crosswind", "cinder", "firebrand", "cinderfall", "thunderhead", "eddy", "ripple", "stillwater", "needle", "sweep", "harpoon", "bola", "splinter", "glint", "brand", "killingblow"]
+    "pool": ["gust", "galeblade", "spark", "tempest", "sparkler", "cinder", "firebrand", "cinderfall", "thunderhead", "ripple", "stillwater", "needle", "sweep", "harpoon", "bola", "splinter", "glint", "brand", "killingblow", "trident"]
   },
   {
     "id": "lockjaw",
@@ -53,7 +53,7 @@
       {"id": "clamp", "name": "Clamp", "cells": [[0, 0], [1, 0], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 1, "side": "S", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "block", "amount": 10}]},
       {"id": "split", "name": "Split", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "cut", "line": "rows"}, {"kind": "damage", "amount": 6}]}
     ],
-    "pool": ["spark", "ripple", "flint", "kindle", "breakwater", "undertow", "keystone", "seawall", "hammerfall", "sluice", "twinflame", "bellows", "smoulder", "ram", "trip", "lance", "batteringram", "aegis", "pyre", "killingblow"]
+    "pool": ["spark", "ripple", "cinder", "breakwater", "undertow", "keystone", "seawall", "hammerfall", "delta", "fork", "bellows", "smoulder", "ram", "trip", "lance", "batteringram", "aegis", "pyre", "killingblow", "firebrand"]
   },
   {
     "id": "colossus",
@@ -65,7 +65,7 @@
       {"id": "plating", "name": "Plating", "cells": [[0, 0], [1, 0], [0, 1], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "block", "amount": 18}, {"kind": "thorns", "amount": 2}]},
       {"id": "quake", "name": "Quake", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 8}]}
     ],
-    "pool": ["tidalwall", "bulwark", "seawall", "breakwater", "hammerfall", "inferno", "spark", "ripple", "mend", "whirl", "gust", "confluence", "mooring", "stockade", "batteringram", "barnacle", "citadel", "laststand", "gatehouse", "furnace"]
+    "pool": ["tidalwall", "bulwark", "seawall", "breakwater", "hammerfall", "inferno", "spark", "ripple", "mend", "gust", "confluence", "mooring", "stockade", "batteringram", "barnacle", "citadel", "laststand", "gatehouse", "furnace", "stillwater"]
   },
   {
     "id": "warden",
@@ -77,7 +77,7 @@
       {"id": "thornmantle", "name": "Thorn Mantle", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 2}, {"kind": "block", "amount": 8}]},
       {"id": "reflectingpool", "name": "Reflecting Pool", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "heal", "amount": 6}, {"kind": "damage", "amount": 6}]}
     ],
-    "pool": ["galeblade", "ripple", "whirl", "eddy", "mend", "undertow", "tidalwall", "tempest", "hammerfall", "cinderfall", "thunderhead", "gust", "updraft", "cinder", "firebrand", "leechvine", "reaver", "bola", "caltrop", "tidebreak", "tidewraith", "aegis", "sanctuary", "echo", "chorus"]
+    "pool": ["galeblade", "ripple", "mend", "undertow", "tidalwall", "tempest", "hammerfall", "cinderfall", "thunderhead", "gust", "spark", "cinder", "firebrand", "leechvine", "reaver", "bola", "caltrop", "tidebreak", "tidewraith", "aegis", "sanctuary", "echo", "chorus", "stillwater", "sparkler"]
   },
   {
     "id": "unraveller",
@@ -90,6 +90,6 @@
       {"id": "snarl", "name": "Snarl", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 6}]},
       {"id": "fray", "name": "Fray", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "cut", "line": "rows"}, {"kind": "weaken", "amount": 12}]}
     ],
-    "pool": ["cinder", "flint", "kindle", "updraft", "eddy", "whirl", "firebrand", "galeblade", "breakwater", "keystone", "thunderhead", "bulwark", "prism", "hammerfall", "rivet", "scour", "wildfire", "sweep", "meltdown", "riffle", "glint", "brand", "echo", "hamstring"]
+    "pool": ["cinder", "spark", "ripple", "firebrand", "galeblade", "breakwater", "keystone", "thunderhead", "bulwark", "sparkler", "hammerfall", "rivet", "scour", "wildfire", "sweep", "meltdown", "riffle", "glint", "brand", "echo", "hamstring", "gust", "stillwater", "lull"]
   }
 ]
