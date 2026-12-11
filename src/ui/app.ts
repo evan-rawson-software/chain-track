@@ -47,6 +47,7 @@ export function startApp(root: HTMLElement): void {
     skip: false,
     speed: 1,
     lastRound: [],
+    resultClosed: false,
     ...loadChoices(),
   };
 
@@ -225,6 +226,8 @@ export function startApp(root: HTMLElement): void {
     }
     const moved = before !== `${run.phase}:${run.path.length}`;
     if (moved) state.lastRound = [];
+    // The dialog with a fight's result opens when that fight ends, even if the last one's was closed.
+    if (run.fight?.result !== 'won' && run.fight?.result !== 'lost') state.resultClosed = false;
     render();
     if (!moved) return;
     // The map is climbed from the bottom, so open it where the party's next choices are.
@@ -437,10 +440,14 @@ export function startApp(root: HTMLElement): void {
                       : undefined,
                   }),
                 ],
-                run.phase === 'won' || run.phase === 'lost' ? ['map-panel'] : onMap ? ['legend', 'board-panel', 'benches', 'sell'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
+                run.phase === 'won' || run.phase === 'lost' ? ['result'] : onMap ? ['legend', 'board-panel', 'benches', 'sell'] : ['legend', 'peek', 'owned', 'patch', 'sell'],
+                // At the end of a run the summary and its buttons come first on a phone, above the board.
+                run.phase === 'won' || run.phase === 'lost',
               )
             : columns(fight.playScreen(), ['result', 'enemy', 'party-card', 'ticker'], true);
-    root.replaceChildren(...screen);
+    // The result of a fight, over the fight screen, once its last round has been shown.
+    const dialog = state.screen === 'fight' ? fight.resultDialog() : null;
+    root.replaceChildren(...screen, ...(dialog ? [dialog] : []));
     if (run) {
       const strip = seatStrip();
       if (strip) root.querySelector('header.top')?.after(strip);
@@ -452,6 +459,7 @@ export function startApp(root: HTMLElement): void {
       if (input && focus.at !== null) input.setSelectionRange(focus.at, focus.at);
     }
     window.scrollTo(0, scroll);
+    if (dialog) (dialog.querySelector<HTMLElement>('[role="dialog"]'))?.focus({ preventScroll: true });
   }
 
   render();

@@ -104,6 +104,12 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
   board works" list and the sentence naming its new or moved pieces removed; those pieces are
   ringed on the board instead.
+- **The result of a fight is a dialog** (`resultView` and `resultDialog` in `fightscreen.ts`), over the
+  dimmed fight screen once the last round has been shown. "See the board" or Escape closes it
+  (`resultClosed`, screen state in `appstate.ts`, not in the run) and the result stays at the top of the screen.
+  A defeat's button is plain white: green is for good news.
+- **The end-of-run screen shows the floors, the numbers and the final board, not the map** (`endScreen`
+  in `runscreens.ts`): three floor marks, one line, tiles, the buttons in the same card, then the board.
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
   and "The spark reaches..." removed from the fight screen. They are still shown while arranging.
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),

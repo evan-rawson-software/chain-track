@@ -1,10 +1,10 @@
 // The screens of a run that are not a fight: the map, rewards, events, the
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
-import { baseOf, choiceCost, classOf, classOfPiece, floorCount, freeCost, healCost, linksOf, mayTake, NO_MARKS, onLastFloor, reachable, rerollCost, resolveChain, sellPrice, shopHeals } from '../rules';
+import { baseOf, choiceCost, classOf, classOfPiece, encounterEnemy, floorCount, freeCost, healCost, linksOf, mayTake, NO_MARKS, onLastFloor, reachable, rerollCost, resolveChain, sellPrice, shopHeals } from '../rules';
 import type { Action, Content, Defs, NodeKind, Run } from '../rules';
 import { h, isWide } from './dom';
-import { boardSvg, INK, OWNER_COLOR, pieceSvg } from './draw';
+import { boardSvg, CELL, INK, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { iconAt } from './icons';
 import { effectsText, icon, keywordChip, menuButton, messageLine, ownedPieces, pieceCard, pieceName } from './parts';
 import { effectText, KEYWORDS, whereText } from './text';
@@ -492,30 +492,73 @@ function sellPanel(ctx: RunCtx, fee: number): HTMLElement | null {
 
 // ---- the end --------------------------------------------------------------
 
-function endScreen(ctx: RunCtx): HTMLElement[] {
-  const { run, content } = ctx;
+/**
+ * The three floors as marks in a row, each with its boss's crown: beaten bosses
+ * filled and ticked, the floor the run ended on marked, floors not reached faded.
+ */
+function floorMarks(run: Run, content: Content): HTMLElement {
   const won = run.phase === 'won';
-  const node = run.map.stops[run.path.length - 1]?.[run.path[run.path.length - 1]];
-  const where = whereText(run, floorCount(content));
-  // Where it ended: "Floor 2 of 3, stop 5: a hard fight." or "Floor 3 of 3: the boss."
-  const what = node?.kind === 'boss' ? 'the boss' : node?.kind === 'elite' ? 'a hard fight' : 'a fight';
-  const at = `${where.floor}${where.stop && node?.kind !== 'boss' ? `, ${where.stop.toLowerCase()}` : ''}: ${what}.`;
+  return h(
+    'ol',
+    { class: 'floor-marks' },
+    content.run.floors.map((floor, i) => {
+      const n = i + 1;
+      const state = won || n < run.floor ? 'beaten' : n === run.floor ? 'fell' : 'ahead';
+      const boss = content.enemies.find((e) => e.id === floor.boss)?.name ?? 'the boss';
+      const says = state === 'beaten' ? `${boss} beaten` : state === 'fell' ? 'the run ended here' : 'not reached';
+      return h(
+        'li',
+        { class: state, 'aria-label': `Floor ${n}: ${says}` },
+        h('span', { class: 'mark', 'aria-hidden': 'true' }, icon('boss'), state === 'beaten' ? h('span', { class: 'badge' }, '✓') : state === 'fell' ? h('span', { class: 'badge' }, '✕') : null),
+        h('span', { class: 'floor-name' }, `Floor ${n}`),
+      );
+    }),
+  );
+}
+
+function endScreen(ctx: RunCtx): HTMLElement[] {
+  const { run, defs, content } = ctx;
+  const won = run.phase === 'won';
+  const floors = floorCount(content);
+  // The fight that ended a lost run is still the run's encounter.
+  const foe = won ? null : encounterEnemy(run, content);
+  const line = won
+    ? `All ${floors} floors climbed.`
+    : run.encounter?.tier === 'boss'
+      ? `Fell to ${foe?.name ?? 'the boss'}, the boss of floor ${run.floor}.`
+      : `Fell to ${foe?.name ?? 'an enemy'} on floor ${run.floor}, stop ${run.path.length}.`;
+  const tile = (value: string | number, label: string, mark: HTMLElement | null = null) =>
+    h('li', {}, h('strong', {}, String(value)), h('span', { class: 'tile-label' }, mark, label));
+  const steps = resolveChain(run.board, defs, content.rules);
   return [
-    h('header', { class: 'top' }, h('h1', {}, won ? 'The run is won' : 'The run is over'), h('span', { class: 'fine' }, `Run ${run.seed}`)),
+    h('header', { class: 'top' }, h('h1', {}, won ? 'Run won' : 'Run over'), h('span', { class: 'fine' }, `Run ${run.seed}`)),
     h(
       'section',
-      { class: `result panel ${won ? 'won' : 'lost'}` },
-      h('h2', {}, won ? `All ${floorCount(content)} floors climbed` : at),
+      { class: `result end panel ${won ? 'won' : 'lost'}` },
+      floorMarks(run, content),
+      h('p', { class: 'end-line' }, line),
       h(
-        'p',
-        {},
-        won
-          ? `You finished with ${run.health} of ${run.maxHealth} health, ${run.coins} coins and ${Object.keys(run.board.pieces).length} pieces, after ${run.fightsWon} fights.`
-          : `You had won ${run.fightsWon} fight${run.fightsWon === 1 ? '' : 's'} and owned ${Object.keys(run.board.pieces).length} pieces.`,
+        'ul',
+        { class: 'end-tiles' },
+        tile(run.fightsWon, 'Fights won'),
+        tile(won ? floors : run.floor - 1, 'Bosses beaten'),
+        tile(Object.keys(run.board.pieces).length, 'Pieces'),
+        tile(run.coins, 'Coins', icon('coin')),
+        won ? tile(run.health, 'Health left', icon('heart', 'heart')) : null,
       ),
-      h('div', { class: 'row' }, ctx.seat === null ? h('button', { type: 'button', class: 'primary', onclick: ctx.newRun }, 'New run') : null, h('button', { type: 'button', onclick: ctx.home }, 'Home')),
+      h('div', { class: 'row' }, ctx.seat === null ? h('button', { type: 'button', class: 'primary', onclick: ctx.newRun }, 'New run') : null, h('button', { type: 'button', onclick: ctx.home }, 'Main menu')),
     ),
-    h('section', { class: 'panel map-panel' }, h('div', { class: 'map-wrap', html: mapSvg(run) })),
+    h(
+      'section',
+      { class: 'panel board-panel peek end-board' },
+      h('h2', {}, run.players > 1 ? "The party's board" : 'Your board'),
+      h('div', {
+        class: 'board-wrap',
+        // Its shape, so that a wide screen can size it to the height of the window.
+        style: `--ratio:${((run.board.width * CELL + MARGIN.left + MARGIN.right) / (run.board.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3)}`,
+        html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, locked: [] }),
+      }),
+    ),
   ];
 }
 

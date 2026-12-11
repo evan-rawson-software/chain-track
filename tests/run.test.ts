@@ -452,6 +452,14 @@ describe('fights in a run', () => {
     expect(travel(run, c, 0).ok).toBe(false);
   });
 
+  it('keeps the fight that ended a lost run, so the end of the run can say what won', () => {
+    const c = contentWith([], [foe('weak', 'normal', 1000, 1000), foe('boss', 'boss', 1, 1)]);
+    let run = must(beginFight(must(travel(runOn(['fight'], c), c, 0)), c));
+    run = must(finishFight(fightRound(run, c).run, c));
+    expect(run.encounter).toMatchObject({ enemyId: 'weak', tier: 'normal' });
+    expect(run.fight!.result).toBe('lost');
+  });
+
   it('is won when the boss falls', () => {
     let run = runOn(['fight']);
     run = must(pickReward(winFight(must(travel(run, content, 0))), content, 0, null));

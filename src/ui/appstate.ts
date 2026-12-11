@@ -42,6 +42,8 @@ export interface State {
   skip: boolean;
   speed: 1 | 2;
   lastRound: string[];
+  /** True once "See the board" has closed the dialog with the fight's result. Kept for the screen, not the run: it opens again when the next fight ends. */
+  resultClosed: boolean;
 }
 
 /** Where the choices that outlast a visit are kept: playback speed, mode and class. */

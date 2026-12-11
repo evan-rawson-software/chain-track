@@ -321,31 +321,80 @@ export function makeFightScreen(app: App, drag: Dragging) {
     );
   }
 
-  function resultView(f: Fight): HTMLElement {
+  /**
+   * How the fight ended: a dialog over the fight screen once the last round has been shown, or, after
+   * "See the board" has closed it, a panel at the top of the screen with the same buttons.
+   */
+  function resultView(f: Fight, dialog: boolean): HTMLElement {
     const won = f.result === 'won';
     const run = state.run!;
     // A floor's boss before the last: say what beating it brings. The last one ends the run.
     const prize = won ? bossPrize(run, content) : null;
-    const last = run.encounter?.tier === 'boss' && !prize;
+    const boss = run.encounter?.tier === 'boss';
+    const last = boss && !prize;
+    const lost = h(
+      'ul',
+      { class: 'climb-list' },
+      h('li', {}, icon('heart'), `${f.enemy.health} / ${f.enemy.maxHealth}`),
+      h('li', {}, `Floor ${run.floor} · ${boss ? 'Boss' : `Stop ${run.path.length}`}`),
+    );
     return h(
       'section',
-      { class: `result panel ${won ? 'won' : 'lost'}` },
-      h('h2', {}, won ? 'Victory' : 'Defeat'),
-      h(
-        'p',
-        {},
-        won
-          ? `${enemy().name} fell in round ${f.round} with the party on ${f.party.health} of ${f.party.maxHealth} health.`
-          : `The party fell in round ${f.round}. ${enemy().name} had ${f.enemy.health} of ${f.enemy.maxHealth} health left.`,
-      ),
-      prize ? climbList(prize.healed + f.party.health >= f.party.maxHealth, prize.healed, prize.rows, prize.floor) : null,
+      dialog
+        ? { class: `result panel ${won ? 'won' : 'lost'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'result-title', tabindex: '-1' }
+        : { class: `result panel ${won ? 'won' : 'lost'}` },
+      h('h2', { id: dialog ? 'result-title' : null }, won ? 'Victory' : 'Defeat'),
+      h('p', {}, won ? `${enemy().name} fell in round ${f.round} with the party on ${f.party.health} of ${f.party.maxHealth} health.` : `${enemy().name} won in round ${f.round}.`),
+      won ? (prize ? climbList(prize.healed + f.party.health >= f.party.maxHealth, prize.healed, prize.rows, prize.floor) : null) : lost,
+      dialog ? message() : null,
       h(
         'div',
         { class: 'row' },
-        h('button', { type: 'button', class: 'primary', onclick: () => dispatch({ kind: 'finishFight' }) }, won ? (last ? 'Finish the run' : 'Take the winnings') : 'See how the run went'),
+        h(
+          'button',
+          // Green only for good news. Any player's press moves the whole party on, as before.
+          { type: 'button', class: won ? 'primary' : null, onclick: () => dispatch({ kind: 'finishFight' }) },
+          won ? (last ? 'Finish the run' : 'Take the winnings') : 'Continue',
+        ),
       ),
+      dialog ? h('button', { type: 'button', class: 'quiet', onclick: closeResult }, 'See the board') : null,
     );
   }
+
+  /** True while the result of the fight is shown as a dialog: the fight is over, its last round has been shown, and it has not been closed. */
+  const resultOpen = (): boolean => state.screen === 'fight' && !state.playing && !state.resultClosed && state.fight !== null && state.fight.result !== 'ongoing';
+
+  function closeResult(): void {
+    state.resultClosed = true;
+    render();
+    app.root.querySelector<HTMLElement>('.result button')?.focus();
+  }
+
+  /** The dialog, over the dimmed fight screen, or null when it is not open. The app puts it after the screen's columns. */
+  function resultDialog(): HTMLElement | null {
+    if (!resultOpen()) return null;
+    const card = resultView(state.fight!, true);
+    // Tab stays inside the dialog.
+    card.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const buttons = [...card.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+      const first = buttons[0];
+      const end = buttons[buttons.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === card)) {
+        e.preventDefault();
+        end?.focus();
+      } else if (!e.shiftKey && document.activeElement === end) {
+        e.preventDefault();
+        first?.focus();
+      }
+    });
+    return h('div', { class: 'result-dialog' }, card);
+  }
+
+  // Escape does what "See the board" does.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && resultOpen()) closeResult();
+  });
 
   function playScreen(): HTMLElement[] {
     const b = board();
@@ -397,7 +446,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       ),
       seatStrip(),
       statusStrip(run, content, false),
-      inFight && over ? resultView(f) : null,
+      inFight && over && !resultOpen() ? resultView(f, false) : null,
       enemyView(f, foeSteps),
       over ? null : partyView(f),
       h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The sparks run…' : ''),
@@ -422,5 +471,5 @@ export function makeFightScreen(app: App, drag: Dragging) {
     dispatch({ kind: 'round' });
   }
 
-  return { playScreen, boardView, benchesView, detailView, pieceFacts, foeFacts };
+  return { playScreen, resultDialog, boardView, benchesView, detailView, pieceFacts, foeFacts };
 }

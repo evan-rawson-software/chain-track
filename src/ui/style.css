@@ -594,6 +594,244 @@ button:disabled {
   background: #d6fbe4;
 }
 
+/* ---- the result of a fight, as a dialog ---- */
+
+/* Over the fight screen, dimmed behind it, once the last round has been shown. */
+.result-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(20, 20, 43, 0.62);
+  animation: dim-in 0.18s ease-out;
+}
+
+/* The page behind does not scroll while it is open. */
+html:has(.result-dialog) {
+  overflow: hidden;
+}
+
+.result-dialog .result {
+  width: 100%;
+  max-width: 400px;
+  max-height: 100%;
+  overflow-y: auto;
+  gap: 12px;
+  padding: 18px 18px 14px;
+  border-radius: 22px;
+  box-shadow: 0 7px 0 var(--ink);
+  text-align: center;
+  align-items: center;
+  animation: pop-in 0.22s ease-out;
+}
+
+.result-dialog .result:focus {
+  outline: none;
+}
+
+.result-dialog .result h2 {
+  font-size: 30px;
+}
+
+.result-dialog .result p {
+  font-size: 16px;
+}
+
+.result-dialog .climb-list {
+  justify-content: center;
+}
+
+.result-dialog .row {
+  align-self: stretch;
+}
+
+.result-dialog .message {
+  align-self: stretch;
+  text-align: left;
+}
+
+/* "See the board": a quiet button under the main one. */
+button.quiet {
+  min-height: 40px;
+  padding: 4px 14px;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@keyframes dim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    transform: translateY(14px) scale(0.96);
+    opacity: 0;
+  }
+}
+
+/* ---- the end of a run ---- */
+
+.result.end {
+  gap: 12px;
+}
+
+/* The three floors, one mark each with its boss's crown, joined by a line. */
+.floor-marks {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px 0 0;
+  padding: 0 4px;
+  list-style: none;
+  position: relative;
+}
+
+.floor-marks::before {
+  content: '';
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  top: 25px;
+  border-top: 3px dotted var(--ink);
+  opacity: 0.45;
+}
+
+.floor-marks li {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.floor-marks .mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 24px;
+  color: var(--ink);
+}
+
+.floor-marks .beaten .mark {
+  background: var(--yellow);
+}
+
+.floor-marks .fell .mark {
+  background: var(--red);
+  color: #ffffff;
+}
+
+.floor-marks .ahead .mark {
+  border-style: dashed;
+  box-shadow: none;
+  color: #8a8aa6;
+  background: var(--well);
+}
+
+.floor-marks .ahead .floor-name {
+  color: var(--dim);
+  font-weight: 500;
+}
+
+.floor-marks .badge {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+  background: var(--mint);
+  color: var(--ink);
+}
+
+.floor-marks .fell .badge {
+  background: var(--card);
+  color: var(--bad);
+}
+
+.end-line {
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* The run in numbers: a big number over a short label. */
+.end-tiles {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.end-tiles li {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px 7px;
+  background: var(--card);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  text-align: center;
+}
+
+.end-tiles strong {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.end-tiles .tile-label {
+  font-size: 12.5px;
+  line-height: 1.15;
+  color: var(--dim);
+}
+
+.end-tiles .icon {
+  margin-right: 3px;
+}
+
+.end-tiles .heart {
+  color: var(--red);
+}
+
+.end-board h2 {
+  font-size: 17px;
+}
+
+@media (min-width: 900px) {
+  /* The summary stays beside the board as the page scrolls. */
+  .screen-run .col-side > .result.end {
+    position: sticky;
+    top: 20px;
+  }
+}
+
 /* ---- the board ---- */
 
 .board-panel {
