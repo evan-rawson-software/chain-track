@@ -225,3 +225,8 @@ export function roundLine(
   if (ev.type === 'result') return ev.result === 'won' ? 'The enemy is defeated.' : 'The party is defeated.';
   return '';
 }
+
+/** What a round came to, said after it: what the party dealt and took in hits (not fatigue). Never said before a round. */
+export function roundSummary(dealt: number, took: number): string {
+  return `You dealt ${dealt}, took ${took}.`;
+}

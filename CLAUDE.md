@@ -46,7 +46,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   and a turn, map, a fight to its result dialog, reward, shop, event, leaving and carrying on, a
   reload, `?seats=3`, `?net=local` with two pages, a lost run's end screen) and checks the owner's
   screen rules at every screen: no console errors, no sideways scroll at 390, four menu options, no
-  digit inside a piece, `#party-health` and `#party-block` in a fight, the run kept and carried on.
+  digit inside a piece or over a board, `#party-health` and `#party-block` in a fight, the arranging
+  trace where the board can be arranged, no tally, number or bolt before a round, the run kept and carried on.
   It finds its way by words and roles; the few selectors it needs are listed at its top. Its moves
   are planned with the rules before it starts (`tests/e2e/plan.ts`, which picks the first seed that
   goes the way the walk needs, so content changes do not strand it). **A change to the screens updates
@@ -83,15 +84,26 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   `threatsOf(fight, defs)` and draw (`aims`, `threats` and `pips` in `BoardView`); they work nothing
   out. Never shown: amounts on the board, beats, "you will take", whether a guard will be in time.
   A jam or a cut that lands is still drawn as hatching only once its piece fires.
-  *Still to be built: a faint spark trace through the board while arranging.*
+  **The arranging trace** (the owner's answer of 2026-12-12, built): wherever the party's board can
+  be arranged (the starting shop, the map, before a fight, between rounds), a faint spark loops along
+  the path, by distance, brighter and bigger with the Charge it brings into each piece; no numbers, no
+  result, nothing about the enemy, every piece crossed as if it fires. `traceOf` in
+  `stage/director.ts` makes it, `syncTrace` in `stage/player.ts` plays it (endless Web Animations,
+  called after every `render()`; it starts again from the entries only when the board changes, and is
+  hidden while a piece is held). Under reduced motion it is a still faint line along the path.
+  **The round total** is after the fact only: the tallies by the bars count up during a round and stay
+  until the next one starts, and "You dealt 87, took 12." (`roundSummary` in `text.ts`) is said at the
+  end of the round, between rounds on a wide screen, and as the round's last line in the Combat log.
 - **No numbers on pieces, not even the firing order.** The owner found amounts too small to read
   and later had the order numbers removed as well: players follow the spark to read the order. A
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
   the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `fightscreen.ts`).
   An enemy's piece is described with its real amounts, scaled to the enemy's strength by
   `effectsAt` in `fight.ts`; a piece with Charge adds a "Charge N (+X%): …" line.
-  *Changed 2026-12-12 (to be built): the arranging trace shows the order by motion; still no
-  numbers on pieces. In a round, numbers appear only where a hit lands.*
+  The arranging trace (built 2026-12-12) shows the order by motion, never as numbers. In a round,
+  numbers appear only where a hit lands: on the health bar, at the edge of what is left, sized by
+  the hit's share of full health (`float` in `stage/stage.ts`). The browser walk checks that no
+  digit is drawn over a board (`.spark-layer`).
 - **The main menu is four options and nothing else:** Single player, Multiplayer, Settings, Exit.
   Run settings are chosen in the lobby each of the first two opens. The owner had the "How it
   works" text removed as a wall of text: do not add long explanations to the menu.
@@ -166,6 +178,18 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   a case in the player's `startCue`, and keep it free of DOM references. A kind of event the
   director does not know is passed over. Under reduced motion the spark still moves but has no
   trail, and a piece is lit for its time instead of filling.
+  **The spark show** (built 2026-12-12, the owner's "Full show"; the details are proposed): the spark
+  grows and glows with its Charge (`power` on a `spark` cue); each piece punches as it fires, a little
+  harder than the one before it (`punch`); what it does flies from it to where it lands (`bolt`: the
+  other side's bar, its own block counter or bar, or the lines it aims at) and lands `FLIGHT` of a beat
+  later, when the bar, number, counter or hatching change; a jam or a cut sweeps its lines (`sweep`); a
+  cut or a sever puffs where the spark loses its Charge or stops (`puff`); burn and thorns flicker the
+  bar of the side that pays (`sting`); a smash slams down its lines, and a guard that stops it punches
+  and the lines say "Stopped" (`threat` with `guard`); a hit of `SHAKES` of full health or more shakes
+  its side (`shake`), and one of `BIG` or more holds the show for 40 to 80 ms (`hold`, at most `HOLDS`
+  a round, the only thing that makes a round longer than the rules' time); `tally` and `summary` are
+  the round total. Under reduced motion there is no bolt, punch, shake, hold or puff, and everything
+  lands as its piece fires. Skip keeps the bars, counters, marks, tallies and the summary.
 - **The lobby's class picker is each class's name and a few words, nothing more.** A class has no
   starting pieces to show, and the owner had the section listing the pieces only that class is
   offered removed: do not list a class's pool in the lobby. The owner found two-sentence class

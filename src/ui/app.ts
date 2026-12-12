@@ -466,6 +466,8 @@ export function startApp(root: HTMLElement): void {
     }
     window.scrollTo(0, scroll);
     if (dialog) (dialog.querySelector<HTMLElement>('[role="dialog"]'))?.focus({ preventScroll: true });
+    // The arranging trace runs on the party's board wherever it can be arranged.
+    player.syncTrace();
   }
 
   render();

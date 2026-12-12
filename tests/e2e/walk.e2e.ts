@@ -29,6 +29,8 @@ import type { Buy, LongPlan, Place, WalkPlan } from './plan';
  *   `.party-board .board-svg` (the party's), with `.pc` on the party's (the one-screen phone fight)
 
  * - `.aim` (a threat's lines on the party's board) and `.threat-ring` (an enemy's threat): none in a run's first fights
+ * - `.spark.trace` (the arranging trace, in the `.spark-layer` over the party's board) and `#party-tally`, `#enemy-tally`
+ *   (what each side has lost this round), for the spark show (2026-12-12)
  */
 const RUN_KEY = 'chain-run-v2';
 
@@ -78,6 +80,9 @@ async function look(page: Page, info: TestInfo, name: string): Promise<void> {
   }
   const digits = await page.locator('.pc, .piece-svg').evaluateAll((els) => els.map((el) => el.textContent ?? '').filter((t) => /\d/.test(t)));
   expect(digits, `no digits on pieces on "${name}"`).toEqual([]);
+  // The spark show (2026-12-12): numbers only where a hit lands, on the bars, never on a board.
+  const onBoards = await page.locator('.spark-layer').evaluateAll((els) => els.map((el) => el.textContent ?? '').filter((t) => /\d/.test(t)));
+  expect(onBoards, `no numbers over the boards on "${name}"`).toEqual([]);
   const n = (shots.get(info) ?? 0) + 1;
   shots.set(info, n);
   const which = info.title.split(':')[0].replace(/\W+/g, '-');
@@ -113,6 +118,14 @@ async function oneScreen(page: Page, name: string): Promise<void> {
     };
   });
   expect(seen, `one screen on "${name}"`).toEqual({ scroll: true, uncovered: true, enemyBoard: true, partyBoard: true, bars: true, pieces: true });
+}
+
+/**
+ * The arranging trace (the owner's choice, 2026-12-12): wherever the party's board can be arranged, a faint spark loops
+ * along its path. It shows no numbers (checked in `look`).
+ */
+async function traced(page: Page, name: string): Promise<void> {
+  await expect(page.locator('.spark-layer .spark.trace').first(), `the arranging trace runs on "${name}"`).toBeAttached();
 }
 
 /** The main menu: four options and nothing else. */
@@ -225,7 +238,14 @@ async function fightToTheEnd(page: Page, info: TestInfo): Promise<void> {
   for (let round = 1; round <= 40; round++) {
     await expect(page.locator('#party-health')).toBeVisible();
     await expect(page.locator('#party-block')).toBeVisible();
-    if (round === 1) await look(page, info, 'fight');
+    if (round === 1) {
+      await look(page, info, 'fight');
+      // Nothing is shown before the round (the owner's rule): no tally, no number, nothing flying.
+      await expect(page.locator('#party-tally')).toBeHidden();
+      await expect(page.locator('#enemy-tally')).toBeHidden();
+      await expect(page.locator('.float, .bolt')).toHaveCount(0);
+      await traced(page, 'fight');
+    }
     // The owner's rule (2026-12-12): no aimed threat and no marked lines in a run's first 2 fights, only a big plain hit.
     if ((await runOf(page)).encounter?.early) {
       await expect(page.locator('.board-svg .aim'), 'no marked lines in the first fights').toHaveCount(0);
@@ -237,6 +257,8 @@ async function fightToTheEnd(page: Page, info: TestInfo): Promise<void> {
       if (phone(info)) await oneScreen(page, 'round-playing');
       await expect(page.locator('#party-health')).toBeVisible();
       await expect(page.locator('#party-block')).toBeVisible();
+      // While a round plays the trace is gone: the round's own sparks run.
+      await expect(page.locator('.spark.trace')).toHaveCount(0);
       await look(page, info, 'round-playing');
     } else {
       await page.getByRole('button', { name: 'Skip' }).click({ timeout: 2000 }).catch(() => undefined);
@@ -277,15 +299,18 @@ test('the long walk: menu, starting shop, fight, reward, shop, event, leave and 
   await look(page, info, 'start-shop');
   await startingShop(page, walk);
   await look(page, info, 'start-shop-placed');
+  await traced(page, 'start-shop-placed');
   await page.getByRole('button', { name: 'Set out' }).click();
 
   // The map, and the fight at stop 1.
   await expect(page.getByRole('heading', { name: 'The map' })).toBeVisible();
   await look(page, info, 'map');
+  await traced(page, 'map');
   await travelTo(page, walk.fight, 'Fight');
   await expect(page.getByRole('heading', { name: 'Arrange the board' })).toBeVisible();
   await expect(page.locator('#party-health')).toBeVisible();
   await look(page, info, 'arrange');
+  await traced(page, 'arrange');
   await page.getByRole('button', { name: 'Start fight' }).click();
   await expect(page.getByRole('heading', { name: 'Fight', exact: true })).toBeVisible();
   await fightToTheEnd(page, info);
@@ -293,6 +318,8 @@ test('the long walk: menu, starting shop, fight, reward, shop, event, leave and 
   // The result: a dialog; "See the board" closes it and the result stays on the screen.
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Victory' })).toBeVisible();
+  // What the last round came to stays by the enemy's bar, after the fact.
+  await expect(page.locator('#enemy-tally')).toBeVisible();
   await look(page, info, 'victory');
   await dialog.getByRole('button', { name: 'See the board' }).click();
   await expect(dialog).toHaveCount(0);

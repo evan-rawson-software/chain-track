@@ -429,7 +429,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     // A countdown's dots go over the tabs, so a tab never hides one.
     const countdown = view.pips?.[p.uid];
     const dots = countdown ? pips(shape.handle, countdown.left, countdown.of) : '';
-    overlays += `<g pointer-events="none" ${move}${hit ? '' : ' opacity="0.55"'}>${connectorMarks(outline, shape.ports, CELL, 'tab')}${rims}${dots}</g>`;
+    overlays += `<g pointer-events="none" data-of="${p.uid}" ${move}${hit ? '' : ' opacity="0.55"'}>${connectorMarks(outline, shape.ports, CELL, 'tab')}${rims}${dots}</g>`;
   }
   out += shadows + bodies + overlays;
 

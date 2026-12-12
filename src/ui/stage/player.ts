@@ -1,23 +1,33 @@
 // The player: shows a round that the rules have already played. It asks the
 // director for the round's cues and plays them against the stage in one
-// requestAnimationFrame loop: the sparks run, pieces fill as they are crossed,
-// the bars, block counters and jams follow, and the ticker says what each
-// piece did. Speed, Skip and reduced motion are handled here and nowhere else.
-// When the last cue has played, the round goes into the Combat log and the
-// screen takes over again.
+// requestAnimationFrame loop: the sparks run, pieces fill and punch as they are
+// crossed, what they do flies to where it lands, the bars, numbers, block
+// counters and jams follow, and the ticker says what each piece did. Speed,
+// Skip, hit-stops and reduced motion are handled here and nowhere else. When
+// the last cue has played, the round goes into the Combat log and the screen
+// takes over again.
+//
+// It also plays the arranging trace (`syncTrace`): the faint spark that loops
+// through the party's board while it can be arranged, from the director's
+// `traceOf`. It is handed to the browser as endless Web Animations, so it costs
+// no frame loop.
 
 import { defOf } from '../../rules';
-import type { Connector, Fight, FightEvent, SideName } from '../../rules';
+import type { Board, Connector, Fight, FightEvent, SideName } from '../../rules';
 import { storeLog } from '../appstate';
 import type { App } from '../appstate';
 import { h } from '../dom';
-import { roundLine } from '../text';
-import { direct, endState, PIECE_BEAT } from './director';
-import type { Cue } from './director';
+import { CELL, MARGIN } from '../draw';
+import { roundLine, roundSummary } from '../text';
+import { direct, endState, PIECE_BEAT, traceOf } from './director';
+import type { Cue, Tone } from './director';
 import type { Stage } from './stage';
 
 /** The glow round a spark: the colour of the connector it came in by, bright enough for the navy board. Gold at an entry with no socket known. */
 const GLOW: Record<Connector | 'gold', string> = { ember: '#ff6a52', tide: '#4cc6ff', gale: '#52e391', gold: '#ffd23f' };
+
+/** The colour of what flies from a piece: a hit, block, healing, what hinders, burn and thorns. */
+const TONE: Record<Tone, string> = { damage: '#ff5a4f', block: '#4cc6ff', heal: '#52e391', hinder: '#c493ff', burn: '#ffb347' };
 
 /** How long a number stays on a health bar, in milliseconds. */
 const FLOAT_MS = 900;
@@ -27,9 +37,20 @@ const THREAT_MS = 700;
 /** The flash of a threat's lines: red where a smash hits, white where a guard stops it, purple for a sever. */
 const THREAT_FLASH: Record<'hit' | 'stopped' | 'sever', string> = { hit: 'rgba(255, 59, 59, 0.62)', stopped: 'rgba(255, 255, 255, 0.55)', sever: 'rgba(207, 166, 255, 0.6)' };
 
+/** How long a jam's or a cut's beam takes to sweep its lines, a piece's punch, a big hit's shake and a puff, in milliseconds at normal speed. */
+const SWEEP_MS = 560;
+const PUNCH_MS = 170;
+const SHAKE_MS = 260;
+const PUFF_MS = 460;
+
 type SparkCue = Extract<Cue, { kind: 'spark' }>;
 type TrailCue = Extract<Cue, { kind: 'trail' }>;
 type LightCue = Extract<Cue, { kind: 'light' }>;
+type BoltCue = Extract<Cue, { kind: 'bolt' }>;
+type Point = { x: number; y: number };
+
+/** Where a point on a board is in a layer of the board's size, in pixels, and how many pixels a cell is there. */
+type Place = { at: (x: number, y: number) => Point; cell: number };
 
 export type Player = ReturnType<typeof makePlayer>;
 
@@ -68,6 +89,9 @@ export function makePlayer(app: App, stage: Stage) {
     const cues = direct({ fight, events, defs: app.defs, beat: PIECE_BEAT, speed: state.speed, reducedMotion: reduced, line: (ev) => line(ev, fight) });
     if (stage.on) {
       stage.busy = true;
+      // What each side loses this round counts up from nothing.
+      stage.setTally('party', null);
+      stage.setTally('foe', null);
       try {
         await play(cues, reduced);
       } finally {
@@ -75,41 +99,52 @@ export function makePlayer(app: App, stage: Stage) {
       }
     }
 
-    // The Combat log keeps every round of the fight, newest first, each in the order things happened.
-    state.log = [{ round: fight.round, lines: events.map((ev) => line(ev, fight)).filter((l) => l !== '') }, ...state.log];
+    // The Combat log keeps every round of the fight, newest first, each in the order things happened, then what it came to.
+    const sum = cues.find((c): c is Extract<Cue, { kind: 'summary' }> => c.kind === 'summary');
+    const lines = events.map((ev) => line(ev, fight)).filter((l) => l !== '');
+    state.log = [{ round: fight.round, lines: sum ? [...lines, roundSummary(sum.dealt, sum.took)] : lines, ...(sum ? { dealt: sum.dealt, took: sum.took } : {}) }, ...state.log];
     if (state.run) storeLog(state.run, state.log);
     state.playing = false;
   }
 
   /**
    * Play cues against the stage until the last one. One requestAnimationFrame loop starts each cue on time; what
-   * moves smoothly in between (a spark along its track, a piece's fill) is handed to the browser as a Web Animation
-   * started at the right point, so the loop itself does almost nothing between cues.
+   * moves smoothly in between (a spark along its track, a piece's fill, a bolt in flight) is handed to the browser as
+   * a Web Animation started at the right point, so the loop itself does almost nothing between cues.
    */
   function play(cues: Cue[], reduced: boolean): Promise<void> {
     return new Promise((resolve) => {
-      const start = performance.now();
+      let start = performance.now();
       let next = 0;
       let done = false;
       let frame = 0;
       let drawn = stage.drawnTimes;
-      /** The heads and trails of the sparks running now, and when each goes out. */
-      const sparks: { el: HTMLElement; until: number }[] = [];
+      /** A hit-stop under way: when it began and ends, and the animations it has paused. */
+      let hold: { from: number; until: number; paused: Animation[] } | null = null;
+      /** The heads and trails of the sparks running now, the bolts in flight and the puffs, and when each goes (round time). */
+      const sparks: { el: Element; until: number }[] = [];
       const lights: LightCue[] = [];
       const fizzled: { side: SideName; uid: string }[] = [];
       /** Pieces that have been lit or marked, so the marks can be taken off at the end. */
       const touched = new Set<SVGGElement>();
-      const floats: { el: HTMLElement; until: number }[] = [];
+      /** Numbers, flashes and beams: they go by the clock. */
+      const floats: { el: Element; until: number }[] = [];
       /** The trail asked for behind each spark, by the spark's id. It comes just before its spark. */
       const trails = new Map<number, TrailCue>();
+      /** Bolts to launch this frame: where they go is read for all of them before anything is added to the page. */
+      let launching: BoltCue[] = [];
 
-      /** Start a spark (and its trail, if it has one) where it should be at time `t`. */
       /** Where each board's points are in its spark layer: read once a round, since reading it makes the browser lay the page out. */
-      const places = new Map<SideName, ReturnType<Stage['inLayer']>>();
+      const places = new Map<SideName, Place | null>();
+      const placeOf = (side: SideName): Place | null => {
+        if (!places.has(side)) places.set(side, stage.inLayer(side));
+        return places.get(side) ?? null;
+      };
+
+      /** Start a spark (and its trail, if it has one) where it should be at time `t`. Its size and glow are its Charge. */
       function startSpark(cue: SparkCue, t: number): void {
         const layer = stage.sparkLayer(cue.side);
-        if (!places.has(cue.side)) places.set(cue.side, stage.inLayer(cue.side));
-        const place = places.get(cue.side);
+        const place = placeOf(cue.side);
         if (!place) return;
         const color = GLOW[cue.glow ?? 'gold'];
         const duration = Math.max(1, cue.end - cue.at);
@@ -121,7 +156,12 @@ export function makePlayer(app: App, stage: Stage) {
             return frame;
           });
         const make = (cls: string, opacity: number | null, delay: number): HTMLElement => {
-          const el = h('div', { class: `spark ${cls}${cue.dim ? ' dim' : ''}`, style: `--glow:${color};--cell:${place.cell.toFixed(1)}px` }, h('div', { class: 'spark-glow' }), h('div', { class: 'spark-core' }));
+          const el = h(
+            'div',
+            { class: `spark ${cls}${cue.dim ? ' dim' : ''}`, style: `--glow:${color};--cell:${place.cell.toFixed(1)}px;--power:${cue.power.toFixed(2)}` },
+            h('div', { class: 'spark-glow' }),
+            h('div', { class: 'spark-core' }),
+          );
           layer.append(el);
           const anim = el.animate(frames(opacity), { duration, easing: 'linear', fill: 'both', delay });
           anim.currentTime = t - cue.at;
@@ -156,28 +196,168 @@ export function makePlayer(app: App, stage: Stage) {
         fills.delete(el);
       }
 
+      /** A piece punches: it squashes and stretches about its middle, a little harder each time. Its tabs go with it. */
+      function punch(side: SideName, uid: string, power: number): void {
+        const parts = stage.punched(side, uid);
+        if (parts.length === 0) return;
+        const box = parts[0].getBBox();
+        const origin = `${(box.x + box.width / 2).toFixed(1)}px ${(box.y + box.height / 2).toFixed(1)}px`;
+        const a = 0.05 + 0.08 * power;
+        for (const el of parts) {
+          // The piece is put in place by its transform attribute; the punch keeps that place and scales on top of it.
+          const m = el.transform.baseVal.consolidate()?.matrix;
+          const base = `translate(${m?.e ?? 0}px, ${m?.f ?? 0}px)`;
+          el.style.transformOrigin = origin;
+          el.animate(
+            [
+              { transform: `${base} scale(1, 1)` },
+              { transform: `${base} scale(${(1 + a).toFixed(3)}, ${(1 - a * 0.7).toFixed(3)})`, offset: 0.3 },
+              { transform: `${base} scale(${(1 - a * 0.35).toFixed(3)}, ${(1 + a * 0.5).toFixed(3)})`, offset: 0.65 },
+              { transform: `${base} scale(1, 1)` },
+            ],
+            { duration: Math.round(PUNCH_MS / state.speed), easing: 'ease-out' },
+          );
+        }
+      }
+
+      /** Launch the bolts asked for this frame: read where each goes first, then add them all. */
+      function launch(t: number): void {
+        if (launching.length === 0) return;
+        const ways = launching.map((cue) => {
+          const from = stage.onScreen(cue.side, cue.from.x, cue.from.y);
+          const to = cue.onto === 'bar' ? stage.barEdge(cue.target) : cue.onto === 'block' ? stage.chipPoint(cue.target) : cue.to ? stage.onScreen(cue.target, cue.to.x, cue.to.y) : null;
+          return { cue, from, to };
+        });
+        launching = [];
+        for (const { cue, from, to } of ways) {
+          if (!from || !to) continue;
+          const duration = Math.max(1, cue.end - cue.at);
+          // A slight arc, bowing up from the straight line, more for a longer way.
+          const dx = to.x - from.x;
+          const dy = to.y - from.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const bow = Math.min(60, len * 0.18);
+          const c = { x: (from.x + to.x) / 2 + (dy / len) * bow * (dx >= 0 ? 1 : -1), y: (from.y + to.y) / 2 - Math.abs(dx / len) * bow };
+          const frames: Keyframe[] = [0, 0.25, 0.5, 0.75, 1].map((k) => {
+            const x = (1 - k) * (1 - k) * from.x + 2 * (1 - k) * k * c.x + k * k * to.x;
+            const y = (1 - k) * (1 - k) * from.y + 2 * (1 - k) * k * c.y + k * k * to.y;
+            return { offset: k, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${(0.7 + 0.5 * k).toFixed(2)})` };
+          });
+          const px = 11 + 15 * cue.size;
+          const el = h('div', { class: `bolt ${cue.tone}`, style: `--glow:${TONE[cue.tone]};--px:${px.toFixed(1)}px` }, h('div', { class: 'bolt-glow' }), h('div', { class: 'bolt-core' }));
+          stage.overlay.append(el);
+          const anim = el.animate(frames, { duration, easing: 'cubic-bezier(0.45, 0, 0.9, 0.65)', fill: 'both' });
+          anim.currentTime = Math.min(duration, t - cue.at);
+          sparks.push({ el, until: cue.end });
+        }
+      }
+
       /** Flash the lines a threat lands on, on its board's spark layer, and take the flash away when it has faded. */
       function flash(cue: Extract<Cue, { kind: 'threat' }>, now: number): void {
-        if (!places.has(cue.side)) places.set(cue.side, stage.inLayer(cue.side));
-        const place = places.get(cue.side);
+        const place = placeOf(cue.side);
         if (!place || cue.lines.length === 0) return;
-        const [from, to] = [Math.min(...cue.lines), Math.max(...cue.lines) + 1];
-        const a = cue.line === 'columns' ? place.at(from, 0) : place.at(0, from);
-        const b = cue.line === 'columns' ? place.at(to, cue.height) : place.at(cue.width, to);
+        const box = lanesBox(place, cue.line, cue.lines, cue.width, cue.height);
         const el = h('div', {
           class: `threat-flash ${cue.outcome}`,
-          style: `position:absolute;left:${a.x.toFixed(1)}px;top:${a.y.toFixed(1)}px;width:${(b.x - a.x).toFixed(1)}px;height:${(b.y - a.y).toFixed(1)}px;background:${THREAT_FLASH[cue.outcome]};border-radius:6px;pointer-events:none`,
+          style: `position:absolute;left:${box.left.toFixed(1)}px;top:${box.top.toFixed(1)}px;width:${box.width.toFixed(1)}px;height:${box.height.toFixed(1)}px;background:${THREAT_FLASH[cue.outcome]};border-radius:6px;pointer-events:none`,
         });
         stage.sparkLayer(cue.side).append(el);
         const ms = Math.round(THREAT_MS / state.speed);
-        if (!reduced) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+        if (!reduced) {
+          // A smash slams down its lines (or across them) before it fades; a stopped one and a sever just fade.
+          el.style.transformOrigin = cue.line === 'columns' ? 'top' : 'left';
+          const along = cue.line === 'columns' ? 'scaleY' : 'scaleX';
+          el.animate(
+            cue.outcome === 'hit'
+              ? [{ transform: `${along}(0)`, opacity: 1 }, { transform: `${along}(1)`, opacity: 1, offset: 0.14 }, { transform: `${along}(1)`, opacity: 0 }]
+              : [{ opacity: 1 }, { opacity: 0 }],
+            { duration: ms, easing: 'ease-out', fill: 'forwards' },
+          );
+        }
         floats.push({ el, until: now + ms });
+        // A guard that stops a smash rings: it punches hard, and the lines say so in a word.
+        if (cue.outcome === 'stopped') {
+          if (cue.guard && !reduced) punch(cue.side, cue.guard, 1);
+          const word = h('div', { class: 'lane-word', style: `left:${(box.left + box.width / 2).toFixed(1)}px;top:${(box.top + box.height / 2).toFixed(1)}px` }, 'Stopped');
+          stage.sparkLayer(cue.side).append(word);
+          floats.push({ el: word, until: now + Math.max(ms, 900) });
+        }
+      }
+
+      /** A jam's or a cut's beam sweeping the lines it lands on, as their hatching is drawn. */
+      function sweep(cue: Extract<Cue, { kind: 'sweep' }>, now: number): void {
+        const place = placeOf(cue.side);
+        if (!place) return;
+        const box = lanesBox(place, cue.line, cue.lines, cue.width, cue.height);
+        const beam = h('div', { class: 'beam' });
+        const el = h('div', { class: `lane-sweep ${cue.what} ${cue.line}`, style: `left:${box.left.toFixed(1)}px;top:${box.top.toFixed(1)}px;width:${box.width.toFixed(1)}px;height:${box.height.toFixed(1)}px` }, beam);
+        stage.sparkLayer(cue.side).append(el);
+        const ms = Math.round(SWEEP_MS / state.speed);
+        if (!reduced) {
+          const move = cue.line === 'columns' ? ['translateY(-100%)', `translateY(${box.height.toFixed(1)}px)`] : ['translateX(-100%)', `translateX(${box.width.toFixed(1)}px)`];
+          beam.animate([{ transform: move[0] }, { transform: move[1] }], { duration: Math.round(ms * 0.7), easing: 'ease-in', fill: 'both' });
+          el.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+        }
+        floats.push({ el, until: now + ms });
+      }
+
+      /** A puff where the spark loses its Charge (cut) or stops dead (sever). */
+      function puff(cue: Extract<Cue, { kind: 'puff' }>, t: number): void {
+        const place = placeOf(cue.side);
+        if (!place) return;
+        const at = place.at(cue.x, cue.y);
+        const el = h('div', { class: `puff ${cue.why}`, style: `--cell:${place.cell.toFixed(1)}px;transform:translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)` }, h('div', {}));
+        stage.sparkLayer(cue.side).append(el);
+        const ms = Math.round(PUFF_MS / state.speed);
+        el.firstElementChild!.animate([{ transform: 'translate(-50%, -50%) scale(0.3)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(1.5)', opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+        sparks.push({ el, until: t + ms });
+      }
+
+      /** A big hit shakes the side it lands on: its board and its bar. */
+      function shake(side: SideName, power: number): void {
+        const d = 2 + 4 * power;
+        for (const el of stage.shaken(side)) {
+          el.animate(
+            [
+              { transform: 'translate(0, 0)' },
+              { transform: `translate(${-d}px, ${(d * 0.4).toFixed(1)}px)` },
+              { transform: `translate(${d}px, ${(-d * 0.3).toFixed(1)}px)` },
+              { transform: `translate(${(-d * 0.5).toFixed(1)}px, 0)` },
+              { transform: 'translate(0, 0)' },
+            ],
+            { duration: Math.round(SHAKE_MS / state.speed), easing: 'ease-out' },
+          );
+        }
+      }
+
+      /** Hold the show still for a moment (a hit-stop): every animation on the stage pauses, and the round's clock stops. */
+      function holdFor(ms: number, now: number): void {
+        if (hold) return;
+        const paused = stage.element.getAnimations({ subtree: true }).filter((a) => a.playState === 'running');
+        for (const a of paused) a.pause();
+        hold = { from: now, until: now + ms, paused };
+      }
+
+      /** Let a hit-stop go: the round's clock carries on from where it stopped. */
+      function release(now: number): void {
+        if (!hold) return;
+        start += Math.max(0, Math.min(now, hold.until) - hold.from);
+        for (const a of hold.paused) a.play();
+        hold = null;
+      }
+
+      /** A block counter pops as it goes up. */
+      function pop(el: Element): void {
+        if (!reduced) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.28)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
       }
 
       function startCue(cue: Cue, t: number, now: number): void {
         switch (cue.kind) {
           case 'threat':
             flash(cue, now);
+            break;
+          case 'sweep':
+            sweep(cue, now);
             break;
           case 'trail':
             trails.set(cue.spark, cue);
@@ -191,6 +371,15 @@ export function makePlayer(app: App, stage: Stage) {
             if (el) light(cue, el, t);
             break;
           }
+          case 'punch':
+            punch(cue.side, cue.uid, cue.power);
+            break;
+          case 'bolt':
+            launching.push(cue);
+            break;
+          case 'puff':
+            puff(cue, t);
+            break;
           case 'fizzle': {
             fizzled.push({ side: cue.side, uid: cue.uid });
             const el = stage.piece(cue.side, cue.uid);
@@ -208,12 +397,30 @@ export function makePlayer(app: App, stage: Stage) {
             break;
           case 'block':
             stage.setBlock(cue.side, cue.value);
+            if (cue.gain) pop(stage.blockChip(cue.side));
             break;
           case 'float': {
-            const el = stage.float(cue.side, cue.text, cue.tone);
+            const el = stage.float(cue.side, cue.text, cue.tone, cue.size, cue.place);
             floats.push({ el, until: now + FLOAT_MS });
             break;
           }
+          case 'shake':
+            shake(cue.side, cue.power);
+            break;
+          case 'hold':
+            holdFor(cue.ms, now);
+            break;
+          case 'sting':
+            stage
+              .bar(cue.side)
+              .animate([{ boxShadow: '0 0 0 0 rgba(255, 179, 71, 0)' }, { boxShadow: '0 0 0 5px rgba(255, 179, 71, 0.95)', offset: 0.3 }, { boxShadow: '0 0 0 0 rgba(255, 179, 71, 0)' }], { duration: 360 });
+            break;
+          case 'tally':
+            stage.setTally(cue.side, cue.value);
+            break;
+          case 'summary':
+            stage.setTicker([{ side: null, text: roundSummary(cue.dealt, cue.took) }]);
+            break;
           case 'ticker':
             stage.setTicker(cue.lines);
             break;
@@ -267,7 +474,9 @@ export function makePlayer(app: App, stage: Stage) {
         done = true;
         cancelAnimationFrame(frame);
         clearTimeout(watchdog);
-        // Everything that moved goes: the sparks, the fills, the numbers. The screen draws the boards as they now are.
+        if (hold) for (const a of hold.paused) a.play();
+        hold = null;
+        // Everything that moved goes: the sparks, the bolts, the fills, the numbers. The screen draws the boards as they now are.
         for (const s of sparks) s.el.remove();
         for (const el of touched) {
           unlight(el);
@@ -279,16 +488,26 @@ export function makePlayer(app: App, stage: Stage) {
 
       function step(now: number): void {
         if (done) return;
-        const t = now - start;
         if (state.skip) {
           // Skip: straight to how the round left things.
-          for (const cue of endState(cues.slice(next))) startCue(cue, t, now);
+          release(now);
+          for (const cue of endState(cues.slice(next))) startCue(cue, now - start, now);
           finish();
           return;
         }
-        while (next < cues.length && cues[next].at <= t) startCue(cues[next++], t, now);
+        // A hit-stop holds everything still until it is over.
+        if (hold) {
+          if (now < hold.until) {
+            frame = requestAnimationFrame(step);
+            return;
+          }
+          release(now);
+        }
+        const t = now - start;
+        while (next < cues.length && cues[next].at <= t && !hold) startCue(cues[next++], t, now);
+        launch(t);
         update(t, now);
-        if (next >= cues.length) {
+        if (next >= cues.length && !hold) {
           finish();
           return;
         }
@@ -297,10 +516,135 @@ export function makePlayer(app: App, stage: Stage) {
 
       // A page in the background gets no frames. One timer at the end of the round makes sure it still ends.
       const last = cues.length > 0 ? cues[cues.length - 1].at : 0;
-      const watchdog = setTimeout(() => step(performance.now()), last + 250);
+      const held = cues.reduce((n, c) => n + (c.kind === 'hold' ? c.ms : 0), 0);
+      const watchdog = setTimeout(() => {
+        const now = performance.now();
+        release(now);
+        while (next < cues.length) startCue(cues[next++], now - start, now);
+        finish();
+      }, last + held + 400);
       frame = requestAnimationFrame(step);
     });
   }
 
-  return { playRound };
+  // ---- the arranging trace ----
+
+  /** The trace running now: where, for which board and size (its key), and its sparks. */
+  let trace: { key: string; layer: HTMLElement; els: Element[] } | null = null;
+  /** When the trace of the board with this key began, so that drawing the screen again carries it on where it was. */
+  let traceFrom = { key: '', at: 0 };
+
+  /** Where a board's points are in a layer laid over its picture. */
+  function placeOver(svg: Element, b: Board): Place | null {
+    const width = svg.clientWidth;
+    if (width === 0) return null;
+    const unit = width / (b.width * CELL + MARGIN.left + MARGIN.right);
+    return { at: (x, y) => ({ x: (MARGIN.left + x * CELL) * unit, y: (MARGIN.top + y * CELL) * unit }), cell: CELL * unit };
+  }
+
+  function stopTrace(): void {
+    if (!trace) return;
+    for (const el of trace.els) el.remove();
+    trace = null;
+  }
+
+  /**
+   * Run the trace on the party's board wherever it can be arranged: on the map and in the starting shop, and on the
+   * fight's stage before the fight and between rounds. Called after every drawing of the screen; it starts again from the
+   * entries only when the board has changed. Not while a round plays or once the fight is over; hidden while a piece is
+   * held (the style sheet), since the path is changing.
+   */
+  function syncTrace(): void {
+    const where = traceHost();
+    if (!where) {
+      stopTrace();
+      return;
+    }
+    const { layer, board: b, place } = where;
+    const calm = reducedMotion();
+    const key = `${b.width}x${b.height}:${b.placed.map((p) => `${p.uid}@${p.x},${p.y},${p.rot}`).join(';')}:${Math.round(place.cell * 100)}:${calm}`;
+    if (trace && trace.key === key && trace.layer === layer && trace.els.every((el) => el.parentElement === layer)) return;
+    stopTrace();
+    const { sparks, period, lines } = traceOf(b, app.defs, app.shown.steps);
+    if (sparks.length === 0) return;
+    if (traceFrom.key !== key) traceFrom = { key, at: performance.now() };
+    const els: Element[] = [];
+    if (calm) {
+      // With less motion nothing loops: a faint line along the path instead, brighter where the Charge is higher.
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'trace-lines');
+      svg.innerHTML = lines
+        .map((l) => {
+          const pts = l.points.map((p) => place.at(p.x, p.y)).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+          return `<polyline points="${pts}" stroke-opacity="${(0.35 + 0.45 * l.power).toFixed(2)}" stroke-width="${(place.cell * (0.06 + 0.05 * l.power)).toFixed(1)}"/>`;
+        })
+        .join('');
+      layer.append(svg);
+      els.push(svg);
+    } else {
+      const phase = (performance.now() - traceFrom.at) % period;
+      const off = (ms: number) => Math.max(0, Math.min(1, ms / period));
+      const spot = (p: Point) => {
+        const at = place.at(p.x, p.y);
+        return `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      };
+      for (const s of sparks) {
+        const first = s.track[0];
+        const last = s.track[s.track.length - 1];
+        // Out of sight until its time comes round, then along its way, then out of sight until the loop starts again.
+        const frames: Keyframe[] = [
+          { offset: 0, opacity: 0, transform: spot(first) },
+          { offset: off(s.at), opacity: 0, transform: spot(first) },
+          ...s.track.map((p) => ({ offset: off(p.t), opacity: 1, transform: spot(p) })),
+          { offset: off(s.end), opacity: 0, transform: spot(last) },
+          { offset: 1, opacity: 0, transform: spot(last) },
+        ];
+        const el = h(
+          'div',
+          { class: 'spark trace', style: `--glow:${GLOW[s.glow ?? 'gold']};--cell:${place.cell.toFixed(1)}px;--power:${s.power.toFixed(2)}` },
+          h('div', { class: 'spark-glow' }),
+          h('div', { class: 'spark-core' }),
+        );
+        layer.append(el);
+        const anim = el.animate(frames, { duration: period, iterations: Infinity, easing: 'linear' });
+        anim.currentTime = phase;
+        els.push(el);
+      }
+    }
+    trace = { key, layer, els };
+  }
+
+  /** The layer to run the trace in, the board, and where its points are; or null where the board cannot be arranged now. */
+  function traceHost(): { layer: HTMLElement; board: Board; place: Place } | null {
+    if (state.playing || !state.run) return null;
+    if (stage.on) {
+      if (stage.busy || (state.screen === 'fight' ? state.fight?.result !== 'ongoing' : state.screen !== 'arrange')) return null;
+      const place = stage.inLayer('party');
+      return place ? { layer: stage.sparkLayer('party'), board: app.board(), place } : null;
+    }
+    // The map and the starting shop: the board the screen drew, with a layer over it.
+    const wrap = root.querySelector<HTMLElement>('.board-wrap.traced');
+    const svg = wrap?.querySelector('.board-svg');
+    const layer = wrap?.querySelector<HTMLElement>('.spark-layer');
+    if (!svg || !layer) return null;
+    const place = placeOver(svg, app.board());
+    return place ? { layer, board: app.board(), place } : null;
+  }
+
+  // A window that changes size moves the board's cells: the trace follows.
+  let resized = 0;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resized);
+    resized = requestAnimationFrame(syncTrace);
+  });
+
+  return { playRound, syncTrace };
+}
+
+/** The box of some lines on a board, in its layer's pixels. */
+function lanesBox(place: Place, line: 'columns' | 'rows', lines: number[], width: number, height: number): { left: number; top: number; width: number; height: number } {
+  const [from, to] = [Math.min(...lines), Math.max(...lines) + 1];
+  const a = line === 'columns' ? place.at(from, 0) : place.at(0, from);
+  const b = line === 'columns' ? place.at(to, height) : place.at(width, to);
+  return { left: a.x, top: a.y, width: b.x - a.x, height: b.y - a.y };
 }

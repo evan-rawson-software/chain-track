@@ -64,6 +64,11 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     return h('span', { class: 'chip block-chip zero', id, title: label }, icon('block'), h('span', { class: 'n' }, '0'));
   }
 
+  /** What a side has lost to hits this round, beside its name: hidden until the first hit of a round, kept until the next round starts. */
+  function tally(id: string): HTMLElement {
+    return h('span', { class: 'tally', id, hidden: true }, h('span', { class: 'n' }, '0'));
+  }
+
   function bar(id: string, cls: string): HTMLElement {
     return h('div', { class: `bar ${cls}`, id }, h('div', { class: 'fill' }), h('span', { class: 'bar-text' }));
   }
@@ -73,11 +78,11 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     const foe = slot('board-wrap foe-board');
     const party = slot('board-wrap');
     const enemyName = h('h2', {});
-    const enemyWho = h('div', { class: 'who' }, enemyName, chip('enemy-block', 'Enemy block'));
+    const enemyWho = h('div', { class: 'who' }, enemyName, tally('enemy-tally'), chip('enemy-block', 'Enemy block'));
     const enemyBar = bar('enemy-health', 'enemy-bar');
     const enemy = h('section', { class: 'enemy panel' });
     const ticker = h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' });
-    const partyWho = h('div', { class: 'who' }, h('h2', {}, 'Party'), chip('party-block', 'Party block'));
+    const partyWho = h('div', { class: 'who' }, h('h2', {}, 'Party'), tally('party-tally'), chip('party-block', 'Party block'));
     const partyBar = bar('party-health', 'party-bar');
     const partyPanel = h('section', { class: 'board-panel panel party-board' });
     const side = h('div', { class: 'col-side' });
@@ -156,16 +161,60 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
   }
 
   function setBlock(side: SideName, value: number): void {
-    const chipEl = (side === 'party' ? ready().partyWho : ready().enemyWho).querySelector<HTMLElement>('.block-chip')!;
+    const chipEl = blockChip(side);
     chipEl.querySelector('.n')!.textContent = String(value);
     chipEl.classList.toggle('zero', value === 0);
   }
 
-  /** A number rising off a health bar. The caller takes it away when its time is up. */
-  function float(side: SideName, text: string, tone: string): HTMLElement {
-    const el = h('span', { class: `float ${tone}` }, text);
-    (side === 'party' ? ready().partyBar : ready().enemyBar).append(el);
+  const blockChip = (side: SideName): HTMLElement => (side === 'party' ? ready().partyWho : ready().enemyWho).querySelector<HTMLElement>('.block-chip')!;
+  const barOf = (side: SideName): HTMLElement => (side === 'party' ? ready().partyBar : ready().enemyBar);
+
+  /** What a side has lost to hits this round, or null to hide it (as a round starts). */
+  function setTally(side: SideName, value: number | null): void {
+    const el = ready()[side === 'party' ? 'partyWho' : 'enemyWho'].querySelector<HTMLElement>('.tally')!;
+    el.hidden = value === null;
+    // A loss, written as the numbers on the bars are: "−52". It stays after the round; the dark pill tells it from them.
+    el.querySelector('.n')!.textContent = `−${value ?? 0}`;
+    el.title = `${side === 'party' ? 'Taken' : 'Dealt'} this round: ${value ?? 0}`;
+  }
+
+  /**
+   * A number on a health bar where the hit lands: `place` is the side's health after it as a share of its full health,
+   * so the number sits at the edge of what is left (the style sheet turns it round on the enemy's bar where that empties
+   * the other way); `size`, 0 to 1, how big it is. The caller takes it away when its time is up.
+   */
+  function float(side: SideName, text: string, tone: string, size = 0, place = 0.9): HTMLElement {
+    const el = h('span', { class: `float ${tone}`, style: `--size:${size.toFixed(2)};--at:${Math.max(0.1, Math.min(0.9, place)).toFixed(3)}` }, text);
+    barOf(side).append(el);
     return el;
+  }
+
+  /**
+   * Where things fly to, on the screen (for the overlay): the edge of what is left of a side's health bar, or its block
+   * counter. Reading these makes the browser lay the page out, so the player reads them once a moment at most.
+   */
+  function barEdge(side: SideName): { x: number; y: number } {
+    const bar = barOf(side).getBoundingClientRect();
+    const fill = barOf(side).querySelector<HTMLElement>('.fill')!.getBoundingClientRect();
+    // A bar that empties towards its start (the enemy's on a phone) has its edge on the left of its fill.
+    const edge = fill.left - bar.left > 6 ? fill.left : fill.right;
+    return { x: edge, y: bar.top + bar.height / 2 };
+  }
+
+  function chipPoint(side: SideName): { x: number; y: number } {
+    const box = blockChip(side).getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  }
+
+  /** What a big hit on a side shakes: its board and its health bar. */
+  const shaken = (side: SideName): HTMLElement[] => [ready().slots[side].wrap, barOf(side)];
+
+  /** A piece's parts that punch when it fires: its body and its tabs (drawn over every piece, in a group of their own). */
+  function punched(side: SideName, uid: string): SVGGElement[] {
+    const body = piece(side, uid);
+    if (!body) return [];
+    const tabs = ready().slots[side].art.querySelector<SVGGElement>(`g[data-of="${CSS.escape(uid)}"]`);
+    return tabs ? [body, tabs] : [body];
   }
 
   function setTicker(lines: { side: SideName | null; text: string }[] | string): void {
@@ -258,9 +307,16 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     showBoard,
     drawMarks,
     piece,
+    punched,
     setBar,
     setBlock,
+    blockChip,
+    bar: barOf,
+    setTally,
     float,
+    barEdge,
+    chipPoint,
+    shaken,
     setTicker,
     frame,
     enemyCard,

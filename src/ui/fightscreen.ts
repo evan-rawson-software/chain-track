@@ -14,7 +14,7 @@ import type { BoardView } from './draw';
 import { connChips, icon, keywordChip, menuButton, pieceName } from './parts';
 import { makeStage } from './stage/stage';
 import { climbList, KIND_NAME, statusStrip } from './runscreens';
-import { chargeLine, countdownText, effectText, KEYWORDS, keywordsOf } from './text';
+import { chargeLine, countdownText, effectText, KEYWORDS, keywordsOf, roundSummary } from './text';
 import type { Keyword } from './text';
 
 export type FightScreen = ReturnType<typeof makeFightScreen>;
@@ -289,9 +289,10 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const sel = state.selected;
     const locked = lockedNow();
     const wrap = h('div', {
-      class: 'board-wrap',
+      // `traced`: the player runs the arranging trace in its spark layer (stage/player.ts, `syncTrace`).
+      class: 'board-wrap traced',
       style: `--ratio:${ratioOf(b)}`,
-      html: boardSvg(b, app.defs, { marks: NO_MARKS, steps, links: linksOf(b, app.defs), selected: sel, locked }),
+      html: boardSvg(b, app.defs, { marks: NO_MARKS, steps, links: linksOf(b, app.defs), selected: sel, locked }) + '<div class="spark-layer" aria-hidden="true"></div>',
       onpointerdown: (e: Event) => {
         const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
         if (uid) drag.watchForDrag(e as PointerEvent, uid);
@@ -629,7 +630,10 @@ export function makeFightScreen(app: App, drag: Dragging) {
 
     // One stage for the whole fight, from arranging against the enemy's opening board to leaving the fight.
     stage.open(sheetKey);
-    if (!stage.busy) stage.setTicker(state.playing ? 'The sparks run…' : '');
+    // Between rounds the line says what the last round came to, after the fact (on a phone the tallies by the bars say it).
+    const lastRound = state.log[0];
+    const summary = inFight && lastRound && lastRound.round === f.round - 1 && lastRound.dealt !== undefined ? roundSummary(lastRound.dealt, lastRound.took ?? 0) : '';
+    if (!stage.busy) stage.setTicker(state.playing ? 'The sparks run…' : summary);
     const above = [
       h(
         'header',

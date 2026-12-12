@@ -460,17 +460,26 @@ button:disabled {
 }
 
 .float {
+  /*
+   * A number where a hit lands: on the bar, at the edge of what is left (--at, the health after it as a share of full
+   * health), sized by the hit's share of full health (--size, 0 to 1). It pops in place rather than rising, so it stays
+   * clear of the block counter above the bar. The player puts it there and takes it away.
+   */
   position: absolute;
-  right: 8px;
-  top: -8px;
-  padding: 0 8px;
+  left: calc(var(--at, 0.9) * 100%);
+  top: 50%;
+  translate: -50% -50%;
+  z-index: 3;
+  padding: 0 calc(6px + 4px * var(--size, 0));
   background: var(--card);
   border: 2.5px solid var(--ink);
   border-radius: 12px;
   font-weight: 700;
-  font-size: 15px;
+  font-size: calc(14px + 10px * var(--size, 0));
+  line-height: 1.15;
+  white-space: nowrap;
   pointer-events: none;
-  animation: rise 0.9s ease-out forwards;
+  animation: impact 0.9s ease-out forwards;
 }
 
 .float.hurt {
@@ -481,16 +490,46 @@ button:disabled {
   color: var(--good);
 }
 
-@keyframes rise {
-  from {
-    transform: translateY(8px);
+@keyframes impact {
+  0% {
+    transform: scale(1.55);
+  }
+  18% {
+    transform: scale(1);
     opacity: 1;
   }
-  to {
-    transform: translateY(-22px);
+  72% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-9px);
     opacity: 0;
   }
 }
+
+/* What a side has lost to hits this round, beside its block counter: from its first hit until the next round starts. */
+.tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  margin-left: auto;
+  margin-right: 6px;
+  padding: 0 8px;
+  background: var(--ink);
+  color: var(--yellow);
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.tally[hidden] {
+  display: none;
+}
+
+
 
 .chip,
 .pill {
@@ -1281,15 +1320,17 @@ button.quiet {
   transform: translate(-50%, -50%);
 }
 
+/* The spark grows and glows with the Charge it brings (--power, 0 to 1): no number, only the spark. */
 .spark-glow {
-  width: calc(var(--cell) * 0.8);
-  height: calc(var(--cell) * 0.8);
+  width: calc(var(--cell) * (0.7 + 0.8 * var(--power, 0)));
+  height: calc(var(--cell) * (0.7 + 0.8 * var(--power, 0)));
   background: radial-gradient(circle, var(--glow) 0, color-mix(in srgb, var(--glow) 55%, transparent) 35%, transparent 70%);
+  opacity: calc(0.75 + 0.25 * var(--power, 0));
 }
 
 .spark-core {
-  width: calc(var(--cell) * 0.26);
-  height: calc(var(--cell) * 0.26);
+  width: calc(var(--cell) * (0.24 + 0.12 * var(--power, 0)));
+  height: calc(var(--cell) * (0.24 + 0.12 * var(--power, 0)));
   background: #ffffff;
   border: 1.5px solid var(--ink);
   box-sizing: border-box;
@@ -1297,22 +1338,175 @@ button.quiet {
 
 .spark.tail .spark-core {
   border: 0;
-  width: calc(var(--cell) * 0.2);
-  height: calc(var(--cell) * 0.2);
+  width: calc(var(--cell) * (0.18 + 0.08 * var(--power, 0)));
+  height: calc(var(--cell) * (0.18 + 0.08 * var(--power, 0)));
 }
 
 .spark.tail .spark-glow {
-  width: calc(var(--cell) * 0.5);
-  height: calc(var(--cell) * 0.5);
+  width: calc(var(--cell) * (0.45 + 0.5 * var(--power, 0)));
+  height: calc(var(--cell) * (0.45 + 0.5 * var(--power, 0)));
 }
 
-/* Crossing a piece that does not fire, the spark is dimmed and has no glow. */
+/* Crossing a piece that does not fire, the spark is dimmed, has no glow and sputters. */
 .spark.dim {
   opacity: 0.45;
 }
 
 .spark.dim .spark-glow {
   display: none;
+}
+
+.spark.dim .spark-core {
+  animation: sputter 0.16s steps(2, jump-none) infinite;
+}
+
+@keyframes sputter {
+  to {
+    opacity: 0.2;
+  }
+}
+
+/*
+ * The arranging trace: a faint spark looping along the path while the board can be arranged, brighter with Charge.
+ * Hidden while a piece is held, since the path is changing. With less motion, a faint line along the path instead.
+ */
+.spark.trace .spark-core {
+  width: calc(var(--cell) * (0.2 + 0.1 * var(--power, 0)));
+  height: calc(var(--cell) * (0.2 + 0.1 * var(--power, 0)));
+  border-width: 1.5px;
+  opacity: calc(0.8 + 0.2 * var(--power, 0));
+}
+
+.spark.trace .spark-glow {
+  width: calc(var(--cell) * (0.75 + 0.75 * var(--power, 0)));
+  height: calc(var(--cell) * (0.75 + 0.75 * var(--power, 0)));
+  opacity: calc(0.55 + 0.45 * var(--power, 0));
+}
+
+.trace-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.trace-lines polyline {
+  fill: none;
+  stroke: #ffffff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#app.dragging :is(.spark.trace, .trace-lines) {
+  visibility: hidden;
+}
+
+/* What a piece does, flying from it to where it lands: a ball in its colour (--glow) with a soft glow, --px across. */
+.bolt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.bolt-glow,
+.bolt-core {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.bolt-glow {
+  width: calc(var(--px) * 2.4);
+  height: calc(var(--px) * 2.4);
+  background: radial-gradient(circle, var(--glow) 0, color-mix(in srgb, var(--glow) 50%, transparent) 35%, transparent 70%);
+}
+
+.bolt-core {
+  width: var(--px);
+  height: var(--px);
+  background: var(--glow);
+  border: 2px solid var(--ink);
+  box-sizing: border-box;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.75);
+}
+
+/* A jam or a cut landing: a beam sweeps its lines as their hatching is drawn. */
+.lane-sweep {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 6px;
+  pointer-events: none;
+  background: rgba(196, 147, 255, 0.28);
+}
+
+.lane-sweep.cut {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.lane-sweep .beam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.lane-sweep.columns .beam {
+  width: 100%;
+  height: 45%;
+  background: linear-gradient(to bottom, transparent, rgba(207, 166, 255, 0.9) 65%, #ffffff 88%, transparent);
+}
+
+.lane-sweep.rows .beam {
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(to right, transparent, rgba(207, 166, 255, 0.9) 65%, #ffffff 88%, transparent);
+}
+
+.lane-sweep.cut .beam {
+  filter: saturate(0) brightness(1.4);
+}
+
+/* The word on a threat's lines when a guard stops it. */
+.lane-word {
+  position: absolute;
+  translate: -50% -50%;
+  padding: 1px 10px 2px;
+  background: #ffffff;
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Where the spark loses its Charge (white) or a sever stops it dead (purple): a ring that spreads and fades. */
+.puff {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+.puff > div {
+  position: absolute;
+  width: calc(var(--cell) * 0.9);
+  height: calc(var(--cell) * 0.9);
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+}
+
+.puff.sever > div {
+  border-color: #cfa6ff;
+  box-shadow: 0 0 10px #cfa6ff;
 }
 
 /* Above both boards, for what will move between them. It catches no taps. */
@@ -2311,9 +2505,26 @@ h2 .coins-beside {
     margin-left: auto;
   }
 
+  /* The enemy's bar empties the other way here, so its numbers sit at the other end of what is left. */
   :is(.screen-fight, .screen-arrange) .enemy > .bar .float {
-    right: auto;
-    left: 8px;
+    left: calc((1 - var(--at, 0.9)) * 100%);
+  }
+
+  /* The enemy's tally sits by its block counter, which is at the middle of the screen here. */
+  :is(.screen-fight, .screen-arrange) .enemy > .who .tally {
+    margin-left: 0;
+    margin-right: auto;
+  }
+
+  :is(.screen-fight, .screen-arrange) :is(.enemy, .party-board) > .who .tally {
+    height: 22px;
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+
+  /* Between rounds the round's line has the place: the line saying what the last round came to is for the wide screen. */
+  #app:not(.playing) .ticker {
+    display: none;
   }
 
   /* One line under the bars: the round (and the Fatigue chip, and the Combat log) between rounds, the running words while a round plays. */

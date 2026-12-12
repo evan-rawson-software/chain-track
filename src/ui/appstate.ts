@@ -68,6 +68,9 @@ export function loadRun(): Run | null {
 export interface LogRound {
   round: number;
   lines: string[];
+  /** What the party dealt and took in hits that round (2026-12-12), for the line between rounds. Unset in a log kept before. */
+  dealt?: number;
+  took?: number;
 }
 
 const LOG_KEY = 'chain-log-v1';
