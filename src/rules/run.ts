@@ -143,6 +143,8 @@ export interface RunRules {
      * that applies is used. The same numbers decide what sizes an enemy reaches for when it builds its board.
      */
     sizeWeights: { floor: number; stop: number; weights: Record<string, number> }[];
+    /** Coins paid into the party's purse each time a player skips a choice of pieces (proposed). 0 pays nothing. */
+    skipCoins: number;
   };
   shop: {
     stock: number;
@@ -837,7 +839,7 @@ function climb(d: Run, content: Content): void {
 }
 
 /**
- * After a fight ends: take the winnings and move on, or end the run. Beating a
+ * After a fight ends: go on to the rewards, or end the run. Beating a
  * boss of a floor before the last also heals the party, adds a row to the
  * board and opens the next floor's map (`climb`), and then the party chooses
  * pieces as after a hard fight. Beating the last floor's boss wins the run.
@@ -870,13 +872,17 @@ export function finishFight(run: Run, content: Content): OpResult<Run> {
   return { ok: true, value: d };
 }
 
-/** A player takes one of their offered pieces, or passes with `choice` null. */
+/**
+ * A player takes one of their offered pieces, or skips with `choice` null. A skip pays
+ * `rewards.skipCoins` into the party's purse, after a fight and after an event's offer alike.
+ */
 export function pickReward(run: Run, content: Content, player: number, choice: number | null): OpResult<Run> {
   const list = run.phase === 'reward' ? run.offers?.[player] : null;
   if (!list) return fail('That player has nothing to choose.');
   if (choice !== null && !list[choice]) return fail('There is no such piece on offer.');
   const d = draft(run);
   if (choice !== null) addPiece(d, player, list[choice]);
+  else d.coins += content.run.rewards.skipCoins;
   d.offers![player] = null;
   if (d.offers!.every((o) => o === null)) advance(d, content);
   return { ok: true, value: d };

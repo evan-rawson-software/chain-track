@@ -354,7 +354,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
           'button',
           // Green only for good news. Any player's press moves the whole party on, as before.
           { type: 'button', class: won ? 'primary' : null, onclick: () => dispatch({ kind: 'finishFight' }) },
-          won ? (last ? 'Finish the run' : 'Take the winnings') : 'Continue',
+          won ? (last ? 'Finish the run' : 'Rewards') : 'Continue',
         ),
       ),
       dialog ? h('button', { type: 'button', class: 'quiet', onclick: closeResult }, 'See the board') : null,
@@ -453,7 +453,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       boardView(b, steps, over ? [] : partyHead(f)),
       benchesView(b),
       state.lastRound.length > 0 && !state.playing
-        ? h('details', { class: 'last-round panel' }, h('summary', {}, 'What happened last round'), h('ol', {}, state.lastRound.map((l) => h('li', {}, l))))
+        ? h('details', { class: 'last-round panel' }, h('summary', {}, 'Combat log'), h('ol', {}, state.lastRound.map((l) => h('li', {}, l))))
         : null,
       h(
         'div',

@@ -130,7 +130,12 @@ describe('the floors', () => {
     expect(problems({ floors: [{ boss: 'warden', alsoHard: ['nobody'] }] })).toMatch(/unknown enemy, nobody/);
     expect(problems({ afterBoss: { rows: -1, mostRows: 2, healPercent: 100 } })).toMatch(/rows gained/);
     expect(problems({ afterBoss: { rows: 1, mostRows: 2, healPercent: 150 } })).toMatch(/percent of health/);
-    expect(problems({ rewards: { offers: 3, sizeWeights: [{ floor: 0, stop: 1, weights: { '1': 1 } }] } })).toMatch(/floor and stop/);
+    expect(problems({ rewards: { ...content.run.rewards, sizeWeights: [{ floor: 0, stop: 1, weights: { '1': 1 } }] } })).toMatch(/floor and stop/);
+    expect(problems({ rewards: { ...content.run.rewards, skipCoins: -1 } })).toMatch(/Skipping a reward/);
+    expect(problems({ rewards: { ...content.run.rewards, skipCoins: 2.5 } })).toMatch(/Skipping a reward/);
+    expect(problems({ rewards: { ...content.run.rewards, skipCoins: 0 } })).toBe('');
+    // An event's offer of pieces must cost more than skipping it pays, or skipping would make coins.
+    expect(problems({ rewards: { ...content.run.rewards, skipCoins: 15 } })).toMatch(/spark-shrine: "Give coin" offers pieces for 15 coins, no more than skipping pays/);
     expect(problems({ map: { ...content.run.map, fixed: { '9': ['shop'] } } })).toMatch(/sets stop 9/);
     expect(problems({ map: { ...content.run.map, laterFloors: { fixed: { '1': ['boss'] }, minStop: {} } } })).toMatch(/later floors sets stop 1/);
   });

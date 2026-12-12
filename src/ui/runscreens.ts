@@ -257,7 +257,7 @@ function rewardScreen(ctx: RunCtx): HTMLElement[] {
       h(
         'section',
         { class: 'panel reward', style: `--pc:${OWNER_COLOR[player]}` },
-        h('h2', {}, run.players > 1 ? `${ctx.names[player]}, ${classOf(run, content, player)?.name ?? ''}` : 'Take one, or none'),
+        h('h2', {}, run.players > 1 ? `${ctx.names[player]}, ${classOf(run, content, player)?.name ?? ''}` : 'Take one, or skip'),
         list === null
           ? h('p', { class: 'fine' }, 'Has chosen.')
           : ctx.seat !== null && ctx.seat !== player
@@ -266,7 +266,7 @@ function rewardScreen(ctx: RunCtx): HTMLElement[] {
               ...list.map((def, i) =>
                 pieceCard(defs[def], player, h('button', { type: 'button', class: 'primary', onclick: () => ctx.act({ kind: 'pickReward', player, choice: i }) }, 'Take')),
               ),
-              h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => ctx.act({ kind: 'pickReward', player, choice: null }) }, 'Take none')),
+              h('div', { class: 'row' }, skipButton(ctx, player)),
             ],
       ),
     ),
@@ -274,6 +274,15 @@ function rewardScreen(ctx: RunCtx): HTMLElement[] {
     piecesPanel(ctx),
     ctx.message ? h('div', { class: 'dock' }, messageLine(ctx.message)) : null,
   ].filter((x): x is HTMLElement => x !== null);
+}
+
+/** Taking none of the offered pieces: "Skip", with what a skip pays into the purse when it pays anything. */
+function skipButton(ctx: RunCtx, player: number): HTMLElement {
+  const coins = ctx.content.run.rewards.skipCoins;
+  const act = () => ctx.act({ kind: 'pickReward', player, choice: null });
+  return coins > 0
+    ? h('button', { type: 'button', class: 'price', onclick: act }, 'Skip', icon('coin'), `+${coins}`)
+    : h('button', { type: 'button', onclick: act }, 'Skip');
 }
 
 // ---- events ---------------------------------------------------------------

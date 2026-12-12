@@ -17,7 +17,7 @@ const content: Content = {
     map: { stops: 2, nodesMin: 2, nodesMax: 2, fixed: { '1': ['fight'], '2': ['shop'] }, weights: { fight: 1 }, minStop: {}, noRepeat: [] },
     tiers: { normal: tier, elite: tier, boss: tier },
     modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
-    rewards: { offers: 2, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1 } }] },
+    rewards: { offers: 2, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1 } }], skipCoins: 0 },
     shop: { stock: 2, rareStock: 0, prices: { '1': 5, '2': 10, '3': 15 }, rarePrice: 50, sellPercent: 50, heal: { coinsPerPlayer: 5, percent: 25 }, free: { start: 5, step: 5 }, reroll: { start: 5, step: 5 } },
     restEvent: 'rest',
     // No early fights unless a test asks: an enemy's own piece is on its board from the first fight.

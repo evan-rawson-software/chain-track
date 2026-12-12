@@ -281,7 +281,9 @@ enemy builds and changes its board only from its simple pieces and none of its o
 decides it into `Run.encounter.early`, the fight keeps the rule in `Fight.foeSimple`, and `makeFoe` and `changeFoe`
 take it as their last argument. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
 beaten enemy's pool, always one of the pieces only it has (a new copy, not the one on its board); one from the pool of the player's
-class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal). After a
+class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal). Taking none
+(`pickReward` with `choice: null`) is "Skip" and pays `rewards.skipCoins` coins into the purse, for an event's
+offer of pieces too (the owner's word and "about 10"; the rest a proposal). After a
 boss, the enemy's own place never offers a piece that heals (`heals` in `strength.ts`); with none
 left it is a generic piece. So the content check lets only a boss's own pieces heal.
 

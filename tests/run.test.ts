@@ -58,7 +58,7 @@ const runRules: RunRules = {
   map: mapRules,
   tiers: { normal: { ...flat, coinsPerPlayer: 10 }, elite: { ...flat, coinsPerPlayer: 20, rarePercent: 100 }, boss: { ...flat, coinsPerPlayer: 0 } },
   modes: { free: { healthPercent: 100, strengthPercent: 100 }, fixed: { healthPercent: 100, strengthPercent: 100 } },
-  rewards: { offers: 3, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1, '3': 1 } }] },
+  rewards: { offers: 3, sizeWeights: [{ floor: 1, stop: 1, weights: { '1': 1, '2': 1, '3': 1 } }], skipCoins: 0 },
   shop: { stock: 3, rareStock: 1, prices: { '1': 10, '2': 20, '3': 30 }, rarePrice: 80, sellPercent: 50, heal: { coinsPerPlayer: 10, percent: 25 }, free: { start: 15, step: 10 }, reroll: { start: 5, step: 5 } },
   restEvent: 'rest',
   // No early fights unless a test asks: an enemy's own piece is on its board from the first fight.
@@ -413,7 +413,7 @@ describe('fights in a run', () => {
   });
 
   it('still fills the offers when the enemy has no piece of the sizes that suit the floor', () => {
-    const c: Content = { ...content, run: { ...runRules, rewards: { offers: 3, sizeWeights: [{ floor: 1, stop: 1, weights: { '3': 1 } }] } } };
+    const c: Content = { ...content, run: { ...runRules, rewards: { offers: 3, sizeWeights: [{ floor: 1, stop: 1, weights: { '3': 1 } }], skipCoins: 0 } } };
     const run = winFight(must(travel(runOn(['fight'], c), c, 0)), c);
     expect(run.offers![0]).toHaveLength(3);
   });
@@ -429,6 +429,26 @@ describe('fights in a run', () => {
     run = must(pickReward(run, content, 0, null));
     expect(Object.keys(run.board.pieces).length).toBe(owned + 1);
     expect([run.phase, run.offers]).toEqual(['map', null]);
+  });
+
+  it('pays the skip coins into the purse each time a player skips, and nothing for a piece taken', () => {
+    const c: Content = { ...content, run: { ...runRules, rewards: { ...runRules.rewards, skipCoins: 7 } } };
+    let run = winFight(must(travel(runOn(['fight'], c, 2), c, 0)), c);
+    const coins = run.coins;
+    // Taking a piece pays nothing.
+    expect(must(pickReward(run, c, 0, 0)).coins).toBe(coins);
+    // Each player who skips pays into the one purse, so two skips pay twice.
+    run = must(pickReward(run, c, 0, null));
+    expect(run.coins).toBe(coins + 7);
+    run = must(pickReward(run, c, 1, null));
+    expect([run.coins, run.phase]).toEqual([coins + 14, 'map']);
+  });
+
+  it('pays nothing for a skip when the skip coins are 0', () => {
+    let run = winFight(must(travel(runOn(['fight'], content, 2), content, 0)));
+    const coins = run.coins;
+    run = must(pickReward(must(pickReward(run, content, 0, null)), content, 1, null));
+    expect(run.coins).toBe(coins);
   });
 
   it('offers a rare piece after a hard fight, and forgets it if nobody takes it', () => {
@@ -762,7 +782,7 @@ describe('three floors', () => {
       { floor: 2, stop: 1, weights: { '3': 1 } },
       { floor: 3, stop: 5, weights: { '4': 1 } },
     ];
-    const c: Content = { ...c3, run: { ...c3.run, rewards: { offers: 3, sizeWeights: sets } } };
+    const c: Content = { ...c3, run: { ...c3.run, rewards: { ...c3.run.rewards, sizeWeights: sets } } };
     const at = (floor: number, stop: number) => Object.keys(sizeWeights(c, { floor, path: Array.from({ length: stop }, () => 0) }))[0];
     expect([at(1, 0), at(1, 3), at(1, 4), at(1, 9), at(2, 0), at(3, 4), at(3, 5)]).toEqual(['1', '1', '2', '2', '3', '3', '4']);
   });
@@ -935,6 +955,17 @@ describe('events', () => {
     for (const list of r.offers!) for (const def of list!) expect([2, 3]).toContain(r.generated[def].cells.length);
     r = must(pickReward(must(pickReward(r, c, 0, 0)), c, 1, null));
     expect(r.phase).toBe('map');
+  });
+
+  it('pays the skip coins for skipping an event\'s offer of pieces, as after a fight', () => {
+    const { run, c } = at(event('e', [{ op: 'pick', sizes: [2, 3] }]), 2);
+    const paid: Content = { ...c, run: { ...c.run, rewards: { ...c.run.rewards, skipCoins: 5 } } };
+    let r = must(leave(must(chooseEvent(run, paid, 0)), paid));
+    const coins = r.coins;
+    r = must(pickReward(r, paid, 0, 0));
+    expect(r.coins).toBe(coins);
+    r = must(pickReward(r, paid, 1, null));
+    expect([r.coins, r.phase]).toEqual([coins + 5, 'map']);
   });
 
   it('can lead to a fight, which pays as that tier does', () => {

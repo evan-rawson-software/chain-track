@@ -1636,6 +1636,14 @@ button.quiet {
   color: var(--ink);
 }
 
+/* "Skip [coin] +10" on the reward screen: spaced like a price, white like any choice that is not the main one. */
+.reward .row button.price {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
 .card-actions button.primary:not(.price) {
   background: var(--mint);
 }
