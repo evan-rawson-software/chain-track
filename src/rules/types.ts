@@ -242,6 +242,8 @@ export interface EnemyDef {
   unique: PieceDef[];
   /** The ordinary pieces it also builds its board from, by id. */
   pool: string[];
+  /** The floors (from 1) where an ordinary or hard enemy can be met. Unset: every floor. A boss's floors are the run's. */
+  floors?: number[];
 }
 
 /**

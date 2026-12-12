@@ -12,8 +12,9 @@ import { canStart, COPY_MARK, firstStartable, portCounts } from './copies';
 import { changeFoe, foePool, makeFoe, simplePool } from './foe';
 import { cornersOf } from './generate';
 import { EFFECT_KINDS, effectStrength, heals, isSimple, mainEffect, pieceStrength } from './strength';
+import { limitsOn } from './map';
 import type { NodeKind } from './map';
-import { rowsGainedOn, SHELF_NEEDS } from './run';
+import { enemiesFor, rowsGainedOn, SHELF_NEEDS } from './run';
 import type { ClassDef, Content, EventDef, RunRules } from './run';
 import { CONNECTORS, SIDES } from './types';
 import type { Defs, EnemyDef, PieceDef, Rules, Tier } from './types';
@@ -168,11 +169,28 @@ const KINDS: NodeKind[] = ['fight', 'elite', 'event', 'shop', 'rest', 'boss'];
 const TIERS: Tier[] = ['normal', 'elite', 'boss'];
 const OPS = ['gainCoins', 'loseCoins', 'heal', 'healPercent', 'loseHealth', 'gainMaxHealth', 'gainPiece', 'gainRare', 'losePiece', 'copyPiece', 'pick', 'fight'];
 
-/** The floors (from 1) where an enemy can be met: a boss on its own floors and where one lets it in as a hard fight, any other on every floor. */
+/**
+ * The floors (from 1) where an enemy can be met, as `enemiesFor` picks: a boss on its own floor and where one lets
+ * it in as a hard fight, any other on the floors it names, or every floor.
+ */
 function floorsMeeting(c: Content, e: EnemyDef): number[] {
   const floors = (c.run.floors ?? []).map((_, i) => i + 1);
-  if (e.tier !== 'boss') return floors.length > 0 ? floors : [1];
-  return floors.filter((f) => c.run.floors[f - 1].boss === e.id || c.run.floors[f - 1].alsoHard?.includes(e.id));
+  if (floors.length === 0) return e.tier === 'boss' ? [] : [1];
+  return floors.filter((f) => TIERS.some((t) => enemiesFor(c, f, t).includes(e)));
+}
+
+/**
+ * The fewest fights a party has won on reaching this floor (from 1): each floor before it has a boss, and any stop
+ * of its map set to fights only must be won to pass. So a floor where this is at least the run's early fights is
+ * never met early.
+ */
+function winsBefore(c: Content, floor: number): number {
+  let wins = 0;
+  for (let f = 1; f < floor; f++) {
+    const fixed = Object.values(limitsOn(c.run.map, f).fixed);
+    wins += 1 + fixed.filter((kinds) => kinds.length > 0 && kinds.every((k) => k === 'fight' || k === 'elite')).length;
+  }
+  return wins;
 }
 
 /** Every problem with the shape of a run: its floors and their bosses, what a boss brings, each floor's map, and piece sizes along the run. */
@@ -187,6 +205,18 @@ export function floorProblems(c: Content): string[] {
     const boss = c.enemies.find((e) => e.id === floor.boss);
     if (!boss || boss.tier !== 'boss') out.push(`Floor ${i + 1} needs a boss, and ${floor.boss} is not one.`);
     for (const id of floor.alsoHard ?? []) if (!c.enemies.some((e) => e.id === id)) out.push(`Floor ${i + 1} lets in an unknown enemy, ${id}, as a hard fight.`);
+  }
+  // An enemy kept to some floors names floors the run has; every floor still has an ordinary and a hard enemy.
+  const floorCount = (run.floors ?? []).length;
+  for (const e of c.enemies) {
+    if (e.floors === undefined) continue;
+    if (e.tier === 'boss') out.push(`${e.id}: a boss is met on the floors the run gives it, so it cannot name floors of its own.`);
+    else if (!Array.isArray(e.floors) || e.floors.length === 0) out.push(`${e.id}: it names no floor to be met on.`);
+    else for (const f of e.floors) if (!Number.isInteger(f) || f < 1 || f > floorCount) out.push(`${e.id}: it names floor ${f}, and a run has ${floorCount}.`);
+  }
+  for (let f = 1; f <= floorCount; f++) {
+    if (enemiesFor(c, f, 'normal').length === 0) out.push(`Floor ${f} has no ordinary enemy.`);
+    if (enemiesFor(c, f, 'elite').length === 0) out.push(`Floor ${f} has no hard enemy.`);
   }
   const after = run.afterBoss;
   if (!after || !Number.isInteger(after.rows) || after.rows < 0 || !Number.isInteger(after.mostRows) || after.mostRows < 0) out.push('Beating a boss needs a whole number of rows gained, and a most.');
@@ -237,9 +267,9 @@ export function floorProblems(c: Content): string[] {
  * In a run's first few fights (`earlyFights`) an enemy builds only from the
  * simple pieces of its set, none of its own. It must still be able to lay out a
  * full board and keep changing it, for every party size, on the smallest
- * board where it can be met, where pieces are tightest. That may be past floor
- * 1, since how many fights it takes to climb depends on the map. It stops at
- * the first problem.
+ * board where it can be met early (`heights`), where pieces are tightest. That
+ * may be past floor 1, since how many fights it takes to climb depends on the
+ * map. It stops at the first problem.
  */
 function earlyProblems(c: Content, e: EnemyDef, heights: number[]): string[] {
   const early = c.run.earlyFights;
@@ -272,6 +302,46 @@ function earlyProblems(c: Content, e: EnemyDef, heights: number[]): string[] {
     }
   }
   return [];
+}
+
+/** What `boardProblems` found for an enemy, with the content it was found for: the same enemy in the same content gives the same answer. */
+const boardChecked = new WeakMap<EnemyDef, { defs: Defs; rules: Rules; run: RunRules; out: string[] }>();
+
+/**
+ * Can this enemy lay out and keep changing its board wherever it can be met, and from its simple pieces where it can
+ * be met early? It reads only the enemy, the pieces, the rules and the run's rules, so the answer is kept for as long
+ * as those are the same objects: the tests check many changes to the classes and pieces of one content.
+ */
+function boardProblems(c: Content, e: EnemyDef): string[] {
+  const kept = boardChecked.get(e);
+  if (kept && kept.defs === c.defs && kept.rules === c.rules && kept.run === c.run) return kept.out;
+  const out: string[] = [];
+  // Every enemy must be able to lay out a full board with one of its own pieces on it, for any party and
+  // for every height a board can reach in a run (`rowsGainedOn`), on the floors where it can be met.
+  const heights = [...new Set(floorsMeeting(c, e).map((floor) => rowsGainedOn(c, floor)))];
+  for (const gained of heights) {
+    for (let players = 1; players <= c.run.maxPlayers; players++) {
+      const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
+      const where = `${players} player${players > 1 ? 's' : ''}${gained > 0 ? ` and ${gained} row${gained > 1 ? 's' : ''} gained` : ''}`;
+      // The smallest board, where pieces are tightest, is tried with the most seeds.
+      for (let seed = 1; seed <= (gained === 0 ? 10 : 5); seed++) {
+        const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained);
+        const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id);
+        if (foe.placed.length < want || !own || findProblem(foe, c.defs)) out.push(`${e.id}: could not lay out its board for ${where} (seed ${seed * 7919}).`);
+        // And it must find something to change before each of the next few rounds.
+        let board = foe;
+        for (let round = 1; round <= 6; round++) {
+          const next = changeFoe(board, c.defs, foePool(e), c.rules, players, seed * 7919, round);
+          if (next.changed.length === 0) out.push(`${e.id}: its board stopped changing in round ${round} for ${where} (seed ${seed * 7919}).`);
+          board = next.board;
+        }
+      }
+    }
+  }
+  const early = floorsMeeting(c, e).filter((floor) => winsBefore(c, floor) < (c.run.earlyFights?.fights ?? 0));
+  if (early.length > 0) out.push(...earlyProblems(c, e, [...new Set(early.map((floor) => rowsGainedOn(c, floor)))]));
+  boardChecked.set(e, { defs: c.defs, rules: c.rules, run: c.run, out });
+  return out;
 }
 
 /** Every problem with the content a run reads. Empty when it is sound. */
@@ -335,29 +405,7 @@ export function runProblems(c: Content): string[] {
     if (new Set(e.pool).size !== e.pool.length) out.push(`${e.id}: a piece is in its set twice.`);
     if (e.pool.length < c.run.rewards.offers) out.push(`${e.id}: its set is too small to choose a reward from.`);
     if (!whole(e.pieces)) out.push(`${e.id}: it needs at least one piece on its board.`);
-    // Every enemy must be able to lay out a full board with one of its own pieces on it, for any party and
-    // for every height a board can reach in a run (`rowsGainedOn`), on the floors where it can be met.
-    const heights = [...new Set(floorsMeeting(c, e).map((floor) => rowsGainedOn(c, floor)))];
-    for (const gained of heights) {
-      for (let players = 1; players <= c.run.maxPlayers; players++) {
-        const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
-        const where = `${players} player${players > 1 ? 's' : ''}${gained > 0 ? ` and ${gained} row${gained > 1 ? 's' : ''} gained` : ''}`;
-        // The smallest board, where pieces are tightest, is tried with the most seeds.
-        for (let seed = 1; seed <= (gained === 0 ? 10 : 5); seed++) {
-          const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained);
-          const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id);
-          if (foe.placed.length < want || !own || findProblem(foe, c.defs)) out.push(`${e.id}: could not lay out its board for ${where} (seed ${seed * 7919}).`);
-          // And it must find something to change before each of the next few rounds.
-          let board = foe;
-          for (let round = 1; round <= 6; round++) {
-            const next = changeFoe(board, c.defs, foePool(e), c.rules, players, seed * 7919, round);
-            if (next.changed.length === 0) out.push(`${e.id}: its board stopped changing in round ${round} for ${where} (seed ${seed * 7919}).`);
-            board = next.board;
-          }
-        }
-      }
-    }
-    out.push(...earlyProblems(c, e, heights));
+    out.push(...boardProblems(c, e));
   }
 
   out.push(...floorProblems(c));

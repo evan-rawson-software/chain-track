@@ -715,12 +715,13 @@ const TIER_OF: Partial<Record<NodeKind, Tier>> = { fight: 'normal', elite: 'elit
 /**
  * Who the party can meet in a fight of this tier on its floor: the floor's own
  * boss at the top; for a hard fight the hard enemies, and any boss the floor
- * lets in as one; otherwise the enemies of that tier.
+ * lets in as one; otherwise the enemies of that tier. An enemy that names its
+ * floors is met only on those.
  */
 export function enemiesFor(content: Content, floor: number, tier: Tier): EnemyDef[] {
   const here = content.run.floors[Math.min(floor, content.run.floors.length) - 1];
   if (tier === 'boss') return content.enemies.filter((e) => e.id === here?.boss && e.tier === 'boss');
-  const pool = content.enemies.filter((e) => (e.tier ?? 'normal') === tier);
+  const pool = content.enemies.filter((e) => (e.tier ?? 'normal') === tier && (!e.floors || e.floors.includes(floor)));
   if (tier === 'elite') pool.push(...content.enemies.filter((e) => here?.alsoHard?.includes(e.id) && !pool.includes(e)));
   return pool;
 }

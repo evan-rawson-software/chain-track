@@ -349,7 +349,11 @@ rule), both boards gain a row (decided), up to `mostRows`, the next floor's map 
 the party chooses pieces as after any fight. `bossPrize` says what that will bring and
 `Run.climb` what it brought, until the party travels, for the screens. Beating the last floor's
 boss wins the run. A floor in `floors` can let an earlier boss in as a hard fight (`alsoHard`,
-`enemiesFor`). Numbers for the map (`laterFloors` sets other limits for floors 2 and 3), enemy
+`enemiesFor`). An ordinary or hard enemy can be kept to some floors (`floors` in
+`content/enemies.json`; unset, every floor): `enemiesFor` picks by it, and the content checks lay
+out its board only at the heights of those floors, and from simple pieces only if it can be met in
+the early fights there (`winsBefore`); `floorProblems()` refuses a floor that does not exist and a
+floor left with no ordinary or no hard enemy. Numbers for the map (`laterFloors` sets other limits for floors 2 and 3), enemy
 scaling by stop and floor (`tiers`), piece sizes by floor and stop (`rewards.sizeWeights`),
 rewards, the shop and the two modes are in `content/run.json`; `floorProblems()` checks them. Events are data in `content/events.json`: choices made of small effects
 (`EventEffect`). Event amounts are per player. The text describing a choice is built from its

@@ -679,6 +679,17 @@ describe('three floors', () => {
     expect(met).toEqual(['b1', 'b2', 'b3']);
   });
 
+  it('meets an enemy that names its floors only on those, and one that names none on every floor', () => {
+    const late = { ...foe('late', 'normal', 1, 1), floors: [2, 3] };
+    const hard2 = { ...foe('hard2', 'elite', 1, 1), floors: [2] };
+    const c: Content = { ...c3, enemies: [...c3.enemies, late, hard2], defs: { ...c3.defs, ...Object.fromEntries([...late.unique, ...hard2.unique].map((p) => [p.id, p])) } };
+    const met = (floor: number, kind: NodeKind) =>
+      [...new Set(Array.from({ length: 30 }, (_, seed) => must(travel({ ...begin(c, 1, seed, 'free'), floor, map: line(kind) }, c, 0)).encounter!.enemyId))].sort();
+    expect([1, 2, 3].map((floor) => met(floor, 'fight'))).toEqual([['weak'], ['late', 'weak'], ['late', 'weak']]);
+    // A floor's returning boss is let in as before, beside the hard enemies kept to that floor.
+    expect([1, 2, 3].map((floor) => met(floor, 'elite'))).toEqual([['tough'], ['b1', 'hard2', 'tough'], ['tough']]);
+  });
+
   it('lets a floor bring an earlier boss back as a hard fight', () => {
     const met = (floor: number) =>
       new Set(Array.from({ length: 30 }, (_, seed) => must(travel({ ...begin(c3, 1, seed, 'free'), floor, map: line('elite') }, c3, 0)).encounter!.enemyId));

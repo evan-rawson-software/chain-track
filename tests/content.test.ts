@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
-import { rowsGainedOn } from '../src/rules';
+import { enemiesFor, isSimple, rowsGainedOn } from '../src/rules';
 import { content, contentProblems, floorProblems, defs, enemyList, heals, lookalikeProblems, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
-import type { ClassDef, PieceDef } from '../src/rules';
-import { testDefs } from './helpers';
+import type { ClassDef, EnemyDef, PieceDef } from '../src/rules';
+import { testDefs, testEnemy } from './helpers';
 
 /** Two cells, one above the other, with a socket and a tab both on the west: written so, a tab that points back. */
 const hook: PieceDef = {
@@ -14,9 +14,10 @@ const hook: PieceDef = {
 };
 
 describe('content', () => {
+  // The full check lays out and changes every enemy's board many times, so it takes a while.
   it('has no problems', () => {
     expect(contentProblems()).toEqual([]);
-  });
+  }, 20000);
 
   it('gives every piece a way to place its sockets and tabs that can start a board, so every copy can', () => {
     const broken = { ...defs.spark, id: 'broken', ports: [{ x: 0, y: 0, side: 'E' as const, type: 'ember' as const, kind: 'tab' as const }] };
@@ -41,6 +42,18 @@ describe('content', () => {
     expect(problems({}, [none])).toContain(`brute: its set has no simple pieces for the run's first ${content.run.earlyFights.fights} fights.`);
     expect(problems({ earlyFights: { fights: 3, simple: { kinds: ['damage', 'nonsense' as 'block'], flagged: false } } }, [brute])).toContain('all known kinds');
     expect(problems({ earlyFights: { fights: -1, simple: content.run.earlyFights.simple } }, [brute])).toContain('a number of fights');
+  });
+
+  it('asks for simple pieces only of an enemy that can be met in the first few fights', () => {
+    const brute = enemyList.find((e) => e.id === 'brute')!;
+    const none = { ...brute, pool: brute.pool.filter((id) => !isSimple(content.defs[id], content.run.earlyFights.simple)) };
+    const problems = (e: EnemyDef, run: Partial<typeof content.run> = {}) => runProblems({ ...content, enemies: [e], run: { ...content.run, ...run } }).join(' ');
+    expect(problems({ ...none, floors: [1, 2] })).toContain('brute: its set has no simple pieces');
+    // Reaching floor 2 means winning floor 1's first stop, which is always a fight, and its boss: two fights.
+    expect(content.run.map.fixed['1']).toEqual(['fight']);
+    expect(problems({ ...none, floors: [2, 3] })).not.toContain('simple pieces');
+    expect(problems({ ...none, floors: [2] }, { earlyFights: { ...content.run.earlyFights, fights: 3 } })).toContain('brute: its set has no simple pieces');
+    expect(problems({ ...none, floors: [2] }, { map: { ...content.run.map, fixed: {} } })).toContain('brute: its set has no simple pieces');
   });
 
   it('needs the run to say whether it avoids repeats, and the enemy a most number of the same piece', () => {
@@ -154,6 +167,34 @@ describe('the floors', () => {
     expect(problems({ map: { ...content.run.map, fixed: { '9': ['shop'] } } })).toMatch(/sets stop 9/);
     expect(problems({ map: { ...content.run.map, laterFloors: { fixed: { '1': ['boss'] }, minStop: {} } } })).toMatch(/later floors sets stop 1/);
   });
+
+  it('keep an enemy that names its floors to those, and refuse floors a run does not have, or a floor with no ordinary or no hard enemy', () => {
+    const bosses = enemyList.filter((e) => e.tier === 'boss');
+    const weak = testEnemy(100, 2, 'weak', 'normal');
+    const late = { ...testEnemy(100, 2, 'late', 'normal'), floors: [2, 3] };
+    const hard = testEnemy(100, 2, 'hard', 'elite');
+    const fixed = { ...content, enemies: [...bosses, weak, late, hard] };
+    expect([1, 2, 3].map((f) => enemiesFor(fixed, f, 'normal').map((e) => e.id))).toEqual([['weak'], ['weak', 'late'], ['weak', 'late']]);
+    const check = (...enemies: EnemyDef[]) => floorProblems({ ...content, enemies: [...bosses, ...enemies] }).join(' ');
+    expect(check(weak, late, hard)).toBe('');
+    expect(check(late, hard)).toBe('Floor 1 has no ordinary enemy.');
+    // Floors 2 and 3 let Rust Colossus in as a hard fight; floor 1 has only the hard enemies.
+    expect(check(weak, { ...hard, floors: [2, 3] })).toBe('Floor 1 has no hard enemy.');
+    expect(check(weak, hard, { ...late, floors: [4] })).toBe('late: it names floor 4, and a run has 3.');
+    expect(check(weak, hard, { ...late, floors: [0] })).toBe('late: it names floor 0, and a run has 3.');
+    expect(check(weak, hard, { ...late, floors: [] })).toBe('late: it names no floor to be met on.');
+    expect(check(weak, hard, ...bosses.map((b) => (b.id === 'warden' ? { ...b, floors: [2] } : b)))).toMatch(/warden: a boss is met on the floors the run gives it/);
+  });
+
+  it('meet the new enemies on their own floors, and the first ones on every floor', () => {
+    const ids = (floor: number, tier: 'normal' | 'elite') => enemiesFor(content, floor, tier).map((e) => e.id);
+    expect([1, 2, 3].map((f) => ids(f, 'normal'))).toEqual([
+      ['brute', 'toad', 'thornling', 'shearwing'],
+      ['brute', 'toad', 'thornling', 'shearwing', 'hookbill', 'weevil'],
+      ['brute', 'toad', 'thornling', 'shearwing', 'moth', 'gorehorn'],
+    ]);
+    expect([1, 2, 3].map((f) => ids(f, 'elite'))).toEqual([['lockjaw'], ['lockjaw', 'twinscale', 'colossus'], ['lockjaw', 'mantis', 'colossus']]);
+  });
 });
 
 describe('the classes', () => {
@@ -174,7 +215,8 @@ describe('the classes', () => {
     expect(runProblems(content).join(' ')).not.toMatch(/start/);
   });
 
-  // Three full content checks, each of which lays out and changes every enemy's board many times, so it takes a while.
+  // Three full content checks. Each lays out and changes every enemy's board many times, unless a check before it in
+  // this file already has for the same enemies, pieces and rules (`boardProblems` keeps the answer), so it may take a while.
   it('can each find an attack, a block piece and a piece with two tabs among their own pieces and the generic ones', () => {
     const without = (drop: (p: PieceDef) => boolean) => runProblems({ ...content, pieces: content.pieces.filter((p) => !drop(p)) }).join(' ');
     const tabs = (p: PieceDef) => p.ports.filter((port) => port.kind === 'tab').length;
@@ -185,10 +227,10 @@ describe('the classes', () => {
 });
 
 describe('the enemies', () => {
-  it('each have at least one piece that only they have, and it jams, cuts or raises thorns', () => {
+  it('each have at least one piece that only they have, and each carries a trick: more than plain damage or block', () => {
     for (const e of enemyList) {
       expect(e.unique.length).toBeGreaterThan(0);
-      expect(e.unique.some((p) => p.effects.some((x) => x.kind === 'jam' || x.kind === 'cut' || x.kind === 'thorns'))).toBe(true);
+      for (const p of e.unique) expect([p.id, isSimple(p, content.run.earlyFights.simple)]).toEqual([p.id, false]);
       for (const p of e.unique) expect(defs[p.id].enemy).toBe(e.id);
     }
     // No two enemies share one.
