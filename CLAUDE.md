@@ -51,12 +51,17 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   and across devices.
 - **No forecast.** The owner had the summary of what a round will do removed. Do not add text or
   marks that work out the round for the players: a jam or a cut is drawn only once its piece fires.
+  *Changed 2026-12-12 (to be built): the rows or columns an enemy's threats aim at are marked on the
+  party's board before the round, with no amounts, and a faint spark trace runs through the board
+  while arranging; still nothing adds up the round. See docs/DESIGN.md, "The review of 2026-12-12".*
 - **No numbers on pieces, not even the firing order.** The owner found amounts too small to read
   and later had the order numbers removed as well: players follow the spark to read the order. A
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
   the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `fightscreen.ts`).
   An enemy's piece is described with its real amounts, scaled to the enemy's strength by
   `effectsAt` in `fight.ts`; a piece with Charge adds a "Charge N (+X%): …" line.
+  *Changed 2026-12-12 (to be built): the arranging trace shows the order by motion; still no
+  numbers on pieces. In a round, numbers appear only where a hit lands.*
 - **The main menu is four options and nothing else:** Single player, Multiplayer, Settings, Exit.
   Run settings are chosen in the lobby each of the first two opens. The owner had the "How it
   works" text removed as a wall of text: do not add long explanations to the menu.
@@ -72,6 +77,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   shows or that players are meant to work out: its place in the firing order, that tabs split the
   spark or that none ends it, where a piece comes from (which enemy's it is, which class's
   pool it is in), how many cells it has, and the "Here: …" line of what it comes to with no Charge.
+  (*Changed 2026-12-12, to be built: a reward's trophy frame shows the beaten enemy's own piece;
+  tooltips stay as they are.*)
   Say what a piece does and, with Charge, what that comes to. Write an added amount as "+N", not "N more",
   several hits and doubling as "×N" ("Deal 1 damage ×4", ", ×2 while the opponent is at half health or less"),
   "per", not "for each" ("+2 per round"), "this round", not "for the rest of the round", "the opponent",
@@ -92,6 +99,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   pieces fill at once, and a board is drawn again when a jam or cut lands, so `lit` in `playback.ts`
   remembers them. It is the `.wipe` path in `boardSvg`, animated in `style.css` over the
   `--beat` that `light` in `playback.ts` sets from `PIECE_BEAT` and the playback speed.
+  *Changed 2026-12-12 (to be built): a persistent fight stage driven by a cue timeline replaces
+  `playback.ts`; the fill stays, as the wake of a drawn spark.*
 - **The lobby's class picker is each class's name and a few words, nothing more.** A class has no
   starting pieces to show, and the owner had the section listing the pieces only that class is
   offered removed: do not list a class's pool in the lobby. The owner found two-sentence class
@@ -105,7 +114,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   Reroll button. No paragraph of instructions on that screen.
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
   board works" list and the sentence naming its new or moved pieces removed; those pieces are
-  ringed on the board instead.
+  ringed on the board instead. *Changed 2026-12-12 (to be built): in the one-screen phone fight the
+  one line moves off the card, and an enemy's passive rule may take its place.*
 - **The result of a fight is a dialog** (`resultView` and `resultDialog` in `fightscreen.ts`), over the
   dimmed fight screen once the last round has been shown. "See the board" or Escape closes it
   (`resultClosed`, screen state in `appstate.ts`, not in the run) and the result stays at the top of the screen.
@@ -122,7 +132,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   request): before and in a fight, `partyHead` in `fightscreen.ts` (the "Party" line with its block
   counter and the health bar, made like the enemy's) is the top of the board's section in
   `boardView`, at every width; there is no separate party card. `playback.ts` finds the bars and
-  counters by id, so keep `party-health` and `party-block`.
+  counters by id, so keep `party-health` and `party-block`. *Changed 2026-12-12 (to be built): in a
+  fight on a phone both health bars move to a strip at the top (the one-screen layout); keep the ids.*
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
   the bottom.
@@ -219,6 +230,8 @@ piece, for the single-fight check (`npm run sim`); a run does not use it.
 Strength follows rules the owner set (more inputs stronger, more outputs weaker, no output
 strongest, complex shapes stronger). Tests in `tests/content.test.ts` enforce them for written
 pieces of the same size, so a new or retuned piece may need its numbers adjusted to pass.
+*Changed 2026-12-12 (to be built): these rules hold for plain pieces only; the set-up and payoff
+pieces that read the spark's path are priced by what they do alone.*
 
 The spark's path (`pathOf`, in `board.ts`) is depth-first from each source, in through a socket and out
 through the piece's tabs in the order its `ports` list them (for a copy, the order they were rolled). Each socket takes the spark
@@ -234,7 +247,9 @@ fires when its spark reaches it (`reachedAt`), every branch of a split runs at o
 fires first when both sides are reached together. How distance is counted is a proposal. Piece
 events carry `time` and `takes`, which `playback.ts` uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
-moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round. A piece
+moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round
+(*changed 2026-12-12, to be built: some effects will carry between rounds, and countdown blows count
+rounds; fights are to be tuned so a good board wins in about 3 rounds, in place of 3 to 5 and 5 to 8*). A piece
 means the same on either board: damage goes to the other side. Charge raises a piece's amounts, but
 not a bash (the owner's rule, 2026-12-11): its percent of the block stays as written, and the Charge
 line and the round's log leave it out (`raisedByCharge` in `fight.ts`, `chargeLine` in `text.ts`).
@@ -339,6 +354,7 @@ A change to a run's shape bumps `Run.version` (10), which `appstate.ts` and `ses
 map (`RunMap.stops`, `MapNode.stop`, `MapRules.stops`, `minStop`; `stopOf(run)` is the stop the
 party is at, from 1, and the boss is the stop after the last). A board's **rows** are rows of cells.
 Players read the same words: "Floor 2 of 3", "Stop 5 of 8", "Boss" (`whereText` in `text.ts`).
+(*Changed 2026-12-12, to be built: about 5 or 6 stops a floor in place of 8, once the fight changes land.*)
 Do not call a row of the map a floor.
 
 A run is three floors (the owner's decision, 2026-12-11), each ending in its boss, in the order of
