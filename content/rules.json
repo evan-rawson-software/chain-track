@@ -29,7 +29,7 @@
     "piecesPerExtraPlayer": 2,
     "strengthPerExtraPlayerPercent": 15,
     "changesPerRound": 1,
-    "movePercent": 50,
+    "movePercent": 65,
     "copies": 1
   },
   "weakenCap": 75,

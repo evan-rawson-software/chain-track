@@ -11,6 +11,7 @@ import {
   occupancy,
   onBoard,
   OPPOSITE,
+  pathOf,
   placePiece,
   shapeOf,
   STEP,
@@ -30,14 +31,17 @@ interface Opening {
 export function makeBot(defs: Defs, rules: Rules) {
   /**
    * How good a board is against the enemy's board this round: it plays the
-   * round and weighs the damage done against the damage taken.
+   * round and weighs the damage done against the damage taken. Of two boards
+   * that come out the same, the one whose spark reaches more pieces is better,
+   * so a round where nothing lands still leads somewhere.
    */
   function score(board: Board, fight: Fight): number {
     const c = clash({ ...fight, board }, defs, rules);
     const damage = fight.enemy.health - c.enemyHealth;
     if (c.result === 'won') return 10000 + damage;
     const taken = fight.party.health - c.partyHealth;
-    return damage - 1.5 * taken - (c.result === 'lost' ? 500 : 0);
+    const reached = new Set(pathOf(board, defs).map((v) => v.uid)).size;
+    return damage - 1.5 * taken - (c.result === 'lost' ? 500 : 0) + 0.1 * reached;
   }
 
   /** Empty cells where a new piece's socket could link on: in front of an open tab, or at a source. */

@@ -71,32 +71,32 @@
   },
   "tiers": {
     "normal": {
-      "healthPercent": 30,
-      "healthPercentPerStop": 4,
-      "healthPercentPerFloor": 45,
-      "strengthPercent": 12,
+      "healthPercent": 35,
+      "healthPercentPerStop": 7,
+      "healthPercentPerFloor": 100,
+      "strengthPercent": 6,
       "strengthPercentPerStop": 1,
-      "strengthPercentPerFloor": 12,
+      "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 10,
       "rarePercent": 10
     },
     "elite": {
-      "healthPercent": 34,
-      "healthPercentPerStop": 4,
-      "healthPercentPerFloor": 45,
-      "strengthPercent": 16,
+      "healthPercent": 50,
+      "healthPercentPerStop": 7,
+      "healthPercentPerFloor": 110,
+      "strengthPercent": 9,
       "strengthPercentPerStop": 1,
-      "strengthPercentPerFloor": 12,
+      "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 20,
       "rarePercent": 100
     },
     "boss": {
-      "healthPercent": 36,
-      "healthPercentPerStop": 4,
-      "healthPercentPerFloor": 45,
-      "strengthPercent": 14,
+      "healthPercent": 90,
+      "healthPercentPerStop": 7,
+      "healthPercentPerFloor": 150,
+      "strengthPercent": 8,
       "strengthPercentPerStop": 1,
-      "strengthPercentPerFloor": 12,
+      "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 20,
       "rarePercent": 0
     }
