@@ -1,7 +1,7 @@
 // Plain-language descriptions of what pieces do.
 
 import { raisedByCharge } from '../rules';
-import type { Effect, EffectResult, PieceDef, Run } from '../rules';
+import type { Effect, EffectResult, FightEvent, PieceDef, Run } from '../rules';
 
 /**
  * A keyword is one word on a piece that stands for a rule. A piece's facts show
@@ -173,4 +173,26 @@ export function whereShort(run: Run): string {
   const stops = run.map.stops.length - 1;
   const at = run.path.length;
   return `floor ${run.floor}${at === 0 ? '' : at > stops ? ', the boss' : `, stop ${at}`}`;
+}
+
+/**
+ * One line of a round, for the ticker and the Combat log, in the log's third person ("its side"). `pieceName`
+ * names the piece of an event (the enemy's with the enemy's name before it).
+ */
+export function roundLine(ev: FightEvent, pieceName: (ev: Extract<FightEvent, { type: 'piece' }>) => string): string {
+  if (ev.type === 'piece') {
+    const ours = ev.side === 'party';
+    const name = pieceName(ev);
+    if (!ev.step.fired) return `${name} is ${ev.step.skipped === 'stagger' ? 'staggered' : 'jammed'} and does not fire.`;
+    // A Charge that raised nothing it did (a bash's) is not named.
+    const charge = ev.step.charge > 0 && ev.step.results.some((r) => raisedByCharge(r.kind)) ? ` (Charge ${ev.step.charge})` : '';
+    const thorns = ev.thornsTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.thornsTaken} damage from thorns.` : '';
+    const burn = ev.burnTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.burnTaken} damage from burn.` : '';
+    const wards = ev.warded === 1 ? ' A ward stops one hit.' : ev.warded > 1 ? ` Wards stop ${ev.warded} hits.` : '';
+    return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${ev.step.results.map((r) => resultText(r, true)).join(', ')}.${wards}${thorns}${burn}`;
+  }
+  // In the log's third person, as thorns and burn are.
+  if (ev.type === 'fatigue') return `${ev.side === 'party' ? 'You take' : 'It takes'} ${ev.amount} damage from fatigue.`;
+  if (ev.type === 'result') return ev.result === 'won' ? 'The enemy is defeated.' : 'The party is defeated.';
+  return '';
 }

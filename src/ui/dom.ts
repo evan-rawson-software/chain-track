@@ -25,7 +25,22 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/**
+ * Make `children` the children of `parent`, in that order, without taking out
+ * any node that is already there and stays. A node that is removed and put
+ * back loses its running animations and ends a touch drag on it, so the fight
+ * stage's parts are left where they are and the rest is put round them. With
+ * only new nodes this is the same as `replaceChildren`.
+ */
+export function place(parent: Element, children: Node[]): void {
+  const keep = new Set(children);
+  for (const node of [...parent.childNodes]) if (!keep.has(node)) node.remove();
+  let at: ChildNode | null = parent.firstChild;
+  for (const node of children) {
+    if (node === at) at = at.nextSibling;
+    else parent.insertBefore(node, at);
+  }
+}
 
 /** True on a screen wide enough for two columns. The style sheet uses the same width. */
 export const isWide = (): boolean => window.matchMedia('(min-width: 900px)').matches;

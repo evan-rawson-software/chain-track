@@ -1,0 +1,267 @@
+// The fight stage: the part of the fight screen that stays on screen from the
+// moment the fight is first shown (arranging against the enemy's opening
+// board) until the party leaves it. It holds the enemy's card with its board,
+// the ticker, the party's health and board, a spark layer over each board and
+// an overlay above both for things that will move between them. `render()` in
+// app.ts never takes these out of the page: `frame` puts the screen's other
+// parts (the result, the dock, the spare pieces, the log, the cards of tapped
+// pieces) round them with `place`, and a board that changes has its picture
+// drawn again inside its own wrapper. The player (player.ts) moves things on
+// the stage; the stage itself decides nothing.
+
+import type { Board, Defs, Marks, SideName } from '../../rules';
+import { h, place } from '../dom';
+import { boardSvg, CELL, MARGIN } from '../draw';
+import type { BoardView } from '../draw';
+import { icon } from '../parts';
+
+
+/** What a board on the stage is drawn from: the board and everything `boardSvg` is told about it but its marks. */
+export interface StageBoard {
+  board: Board;
+  defs: Defs;
+  view: Omit<BoardView, 'marks'>;
+}
+
+/** What the screen hands the stage's boards: where to send a tap, a press or a right click. */
+export interface StageHooks {
+  partyPointerDown(e: PointerEvent): void;
+  partyClick(e: MouseEvent, svg: SVGSVGElement): void;
+  partyContextMenu(e: MouseEvent): void;
+  foeClick(e: MouseEvent): void;
+}
+
+/** One board on the stage: its wrapper (kept), the picture inside it (drawn again when the board changes) and its spark layer (kept). */
+interface Slot {
+  wrap: HTMLElement;
+  art: HTMLElement;
+  sparks: HTMLElement;
+  /** The picture drawn last, so the same picture is not drawn again. */
+  drawn: string;
+  last: StageBoard | null;
+  marks: Marks | null;
+  /** Pieces found on the picture, by uid. Cleared when the picture is drawn again. */
+  pieces: Map<string, SVGGElement | null>;
+}
+
+export type Stage = ReturnType<typeof makeStage>;
+
+export function makeStage(root: HTMLElement, hooks: StageHooks) {
+  let key: string | null = null;
+  /** Goes up each time a board's picture is drawn again, so the player knows to light its pieces again. */
+  let drawnTimes = 0;
+
+  function slot(cls: string): Slot {
+    const art = h('div', { class: 'board-art' });
+    const sparks = h('div', { class: 'spark-layer', 'aria-hidden': 'true' });
+    const wrap = h('div', { class: cls }, art, sparks);
+    return { wrap, art, sparks, drawn: '', last: null, marks: null, pieces: new Map() };
+  }
+
+  function chip(id: string, label: string): HTMLElement {
+    return h('span', { class: 'chip block-chip zero', id, title: label }, icon('block'), h('span', { class: 'n' }, '0'));
+  }
+
+  function bar(id: string, cls: string): HTMLElement {
+    return h('div', { class: `bar ${cls}`, id }, h('div', { class: 'fill' }), h('span', { class: 'bar-text' }));
+  }
+
+  /** The parts that stay. Made again only for another fight. */
+  function build() {
+    const foe = slot('board-wrap foe-board');
+    const party = slot('board-wrap');
+    const enemyName = h('h2', {});
+    const enemyWho = h('div', { class: 'who' }, enemyName, chip('enemy-block', 'Enemy block'));
+    const enemyBar = bar('enemy-health', 'enemy-bar');
+    const enemy = h('section', { class: 'enemy panel' });
+    const ticker = h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' });
+    const partyWho = h('div', { class: 'who' }, h('h2', {}, 'Party'), chip('party-block', 'Party block'));
+    const partyBar = bar('party-health', 'party-bar');
+    const partyPanel = h('section', { class: 'board-panel panel party-board' });
+    const side = h('div', { class: 'col-side' });
+    const main = h('div', { class: 'col-main' });
+    const overlay = h('div', { class: 'stage-overlay', 'aria-hidden': 'true' });
+    const el = h('div', { class: 'stage' }, side, main, overlay);
+    foe.wrap.addEventListener('click', (e) => hooks.foeClick(e));
+    party.wrap.addEventListener('pointerdown', (e) => hooks.partyPointerDown(e));
+    party.wrap.addEventListener('contextmenu', (e) => hooks.partyContextMenu(e));
+    party.wrap.addEventListener('click', (e) => {
+      const svg = party.art.querySelector<SVGSVGElement>('.board-svg');
+      if (svg) hooks.partyClick(e, svg);
+    });
+    return { el, side, main, overlay, enemy, enemyName, enemyWho, enemyBar, ticker, partyPanel, partyWho, partyBar, slots: { party, foe } as Record<SideName, Slot> };
+  }
+
+  let parts: ReturnType<typeof build> | null = null;
+  const ready = () => parts!;
+
+  /** The stage for this fight: the same one as last time if the fight is the same, a new one if not. */
+  function open(fight: string): void {
+    if (parts && key === fight) return;
+    key = fight;
+    parts = build();
+  }
+
+  /** Forget the stage: the party has left the fight. */
+  function close(): void {
+    parts = null;
+    key = null;
+  }
+
+  // ---- the boards ----
+
+  function draw(side: SideName, marks: Marks): void {
+    const s = ready().slots[side];
+    const what = s.last;
+    if (!what) return;
+    const svg = boardSvg(what.board, what.defs, { ...what.view, marks });
+    s.marks = marks;
+    if (svg === s.drawn) return;
+    s.drawn = svg;
+    s.art.innerHTML = svg;
+    s.pieces.clear();
+    drawnTimes += 1;
+    const b = what.board;
+    s.wrap.style.setProperty('--ratio', ((b.width * CELL + MARGIN.left + MARGIN.right) / (b.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3));
+  }
+
+  /** Show a board as the screen has it now. Its picture is drawn again only if it has changed. */
+  function showBoard(side: SideName, what: StageBoard, marks: Marks): HTMLElement {
+    ready().slots[side].last = what;
+    draw(side, marks);
+    return ready().slots[side].wrap;
+  }
+
+  /** Draw a board again with these jams and cuts on it, as it was last shown otherwise. For the player. */
+  function drawMarks(side: SideName, marks: Marks): void {
+    draw(side, marks);
+  }
+
+  /** A piece's picture on a board, or null. */
+  function piece(side: SideName, uid: string): SVGGElement | null {
+    const s = ready().slots[side];
+    if (!s.pieces.has(uid)) s.pieces.set(uid, s.art.querySelector<SVGGElement>(`.pc[data-uid="${CSS.escape(uid)}"]`));
+    return s.pieces.get(uid) ?? null;
+  }
+
+  // ---- the health bars, block counters, numbers and words ----
+
+  function setBar(side: SideName, value: number, max: number): void {
+    const el = side === 'party' ? ready().partyBar : ready().enemyBar;
+    el.querySelector<HTMLElement>('.fill')!.style.width = `${Math.max(0, Math.min(100, (value / max) * 100))}%`;
+    el.querySelector<HTMLElement>('.bar-text')!.textContent = `${value} / ${max}`;
+  }
+
+  function setBlock(side: SideName, value: number): void {
+    const chipEl = (side === 'party' ? ready().partyWho : ready().enemyWho).querySelector<HTMLElement>('.block-chip')!;
+    chipEl.querySelector('.n')!.textContent = String(value);
+    chipEl.classList.toggle('zero', value === 0);
+  }
+
+  /** A number rising off a health bar. The caller takes it away when its time is up. */
+  function float(side: SideName, text: string, tone: string): HTMLElement {
+    const el = h('span', { class: `float ${tone}` }, text);
+    (side === 'party' ? ready().partyBar : ready().enemyBar).append(el);
+    return el;
+  }
+
+  function setTicker(lines: { side: SideName | null; text: string }[] | string): void {
+    const t = ready().ticker;
+    if (typeof lines === 'string') t.textContent = lines;
+    else t.replaceChildren(...lines.map((l) => h('div', { class: l.side ?? '' }, l.text)));
+  }
+
+  // ---- the frame ----
+
+  /**
+   * The fight screen: `above` over everything, then the side column and the main column, which hold the stage's
+   * own parts among the others. On a phone they run together as one list (the side column first); from 900 pixels
+   * wide they sit side by side, as `columns()` in dom.ts lays out every other screen.
+   */
+  function frame(above: HTMLElement[], side: HTMLElement[], main: HTMLElement[]): HTMLElement[] {
+    const p = ready();
+    place(p.side, side);
+    place(p.main, main);
+    return [...above, p.el];
+  }
+
+  /** The enemy's card: name, health and board are the stage's own; `note` and `detail` are put round them. */
+  function enemyCard(name: string, note: HTMLElement, wrap: HTMLElement, detail: HTMLElement | null): HTMLElement {
+    const p = ready();
+    p.enemyName.textContent = name;
+    place(p.enemy, [p.enemyWho, p.enemyBar, note, wrap, ...(detail ? [detail] : [])]);
+    return p.enemy;
+  }
+
+  /** The party's card: its health (when `head`), then `extra` (headings and lines while arranging), then its board. */
+  function partyCard(head: boolean, extra: HTMLElement[], wrap: HTMLElement): HTMLElement {
+    const p = ready();
+    place(p.partyPanel, [...(head ? [p.partyWho, p.partyBar] : []), ...extra, wrap]);
+    return p.partyPanel;
+  }
+
+  /**
+   * Where a point on a board (in cells from its top-left corner) is in its spark layer, in pixels, and how many
+   * pixels a cell is there. Read once when something starts to move: the board does not change size during a round.
+   */
+  function inLayer(side: SideName): { at: (x: number, y: number) => { x: number; y: number }; cell: number } | null {
+    const s = ready().slots[side];
+    const b = s.last?.board;
+    const width = s.wrap.clientWidth;
+    if (!b || width === 0) return null;
+    const unit = width / (b.width * CELL + MARGIN.left + MARGIN.right);
+    return { at: (x, y) => ({ x: (MARGIN.left + x * CELL) * unit, y: (MARGIN.top + y * CELL) * unit }), cell: CELL * unit };
+  }
+
+  /** Where a point on a board is on the screen, for the overlay above both boards. Null with no board. */
+  function onScreen(side: SideName, x: number, y: number): { x: number; y: number } | null {
+    const s = ready().slots[side];
+    const local = inLayer(side);
+    if (!local) return null;
+    const box = s.wrap.getBoundingClientRect();
+    const p = local.at(x, y);
+    return { x: box.left + p.x, y: box.top + p.y };
+  }
+
+  return {
+    open,
+    close,
+    /** True while a stage is up. */
+    get on(): boolean {
+      return parts !== null;
+    },
+    /** The stage's element: the same node for the whole fight. */
+    get element(): HTMLElement {
+      return ready().el;
+    },
+    /** The layer above both boards, for what moves between them. */
+    get overlay(): HTMLElement {
+      return ready().overlay;
+    },
+    /** How many times a board's picture has been drawn again. */
+    get drawnTimes(): number {
+      return drawnTimes;
+    },
+    /** The layer over a board for its sparks. `inLayer` says where a point of the board is in it. */
+    sparkLayer: (side: SideName): HTMLElement => ready().slots[side].sparks,
+    inLayer,
+    /** The ticker's element. */
+    get ticker(): HTMLElement {
+      return ready().ticker;
+    },
+    showBoard,
+    drawMarks,
+    piece,
+    setBar,
+    setBlock,
+    float,
+    setTicker,
+    frame,
+    enemyCard,
+    partyCard,
+    onScreen,
+    /** True while the player is showing a round: then the screen leaves the bars, counters, ticker and boards to it. */
+    busy: false,
+    root,
+  };
+}

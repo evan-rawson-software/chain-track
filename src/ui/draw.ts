@@ -58,7 +58,8 @@ const BOARD_CELL = '#262b78';
 const DROP = 0.075;
 
 // Knob proportions, as shares of a cell.
-const DEPTH = 0.32; // how far a knob reaches
+/** How far a tab's knob reaches out of its piece, as a share of a cell. A piece's fill runs across its outline, knobs and all. */
+export const DEPTH = 0.32;
 const BASE = 0.21; // half the width of the flare where the neck meets the edge
 const NECK = 0.09; // half the width of the neck
 const CORNER = 0.14; // how far each corner is rounded

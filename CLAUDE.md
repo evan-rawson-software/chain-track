@@ -106,11 +106,25 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   a price button. Do not recolour it with CSS.
 - **A piece that fires fills from left to right like a progress bar** until the next piece fires
   (the owner's request): the bar lasts as long as the spark takes to cross the piece. Several
-  pieces fill at once, and a board is drawn again when a jam or cut lands, so `lit` in `playback.ts`
-  remembers them. It is the `.wipe` path in `boardSvg`, animated in `style.css` over the
-  `--beat` that `light` in `playback.ts` sets from `PIECE_BEAT` and the playback speed.
-  *Changed 2026-12-12 (to be built): a persistent fight stage driven by a cue timeline replaces
-  `playback.ts`; the fill stays, as the wake of a drawn spark.*
+  pieces fill at once. It is the `.wipe` path in `boardSvg`, uncovered by the player
+  (`light` in `stage/player.ts`) as a Web Animation over the time of its `light` cue, and
+  started again where it had got to when a jam or cut makes the board be drawn again. The spark
+  head rides its leading edge (`fillEdge` in `stage/director.ts`), so the fill is the spark's wake.
+- **The fight is a stage** (built 2026-12-12; the owner chose a web stage that stays on screen and
+  plays a timeline). `stage/stage.ts` holds, from the first arranging screen of a fight until the
+  party leaves it, the enemy's card with its board, the ticker, the party's health and board, a
+  spark layer over each board and an overlay above both. `render()` never takes them out of the
+  page: `place` in `dom.ts` puts the screen's other parts round them, and a board whose picture
+  changes is drawn again inside its own wrapper (only when the picture differs). A round is shown
+  in two steps. `stage/director.ts` is pure (no DOM, tested in `tests/stage.test.ts`): it turns
+  the round's events, the fight before the round and the rules' path (`pathOf`) into cues, plain
+  data with a time in milliseconds (`Cue`), keeping the events' `time` and `takes` exactly.
+  `stage/player.ts` plays them in one `requestAnimationFrame` loop, with Speed, Skip
+  (`endState`) and reduced motion handled there and nowhere else, then puts the round in the
+  Combat log. **A new thing to show in a round is a new kind of cue**: make it in `direct`, give it
+  a case in the player's `startCue`, and keep it free of DOM references. A kind of event the
+  director does not know is passed over. Under reduced motion the spark still moves but has no
+  trail, and a piece is lit for its time instead of filling.
 - **The lobby's class picker is each class's name and a few words, nothing more.** A class has no
   starting pieces to show, and the owner had the section listing the pieces only that class is
   offered removed: do not list a class's pool in the lobby. The owner found two-sentence class
@@ -139,10 +153,10 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
   and "The spark reaches..." removed from the fight screen. They are still shown while arranging.
 - **The party's health is above its board, as the enemy's is above the enemy's** (the owner's
-  request): before and in a fight, `partyHead` in `fightscreen.ts` (the "Party" line with its block
-  counter and the health bar, made like the enemy's) is the top of the board's section in
-  `boardView`, at every width; there is no separate party card. `playback.ts` finds the bars and
-  counters by id, so keep `party-health` and `party-block`. *Changed 2026-12-12 (to be built): in a
+  request): before and in a fight, the stage's party card (`partyCard` in `stage/stage.ts`: the
+  "Party" line with its block counter and the health bar, made like the enemy's) has them at the
+  top of the board's section, at every width; there is no separate party card. Keep the ids
+  `party-health`, `party-block`, `enemy-health` and `enemy-block`, which tests and tools look for. *Changed 2026-12-12 (to be built): in a
   fight on a phone both health bars move to a strip at the top (the one-screen layout); keep the ids.*
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
@@ -160,8 +174,9 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   It is left out while there is nothing to sell, as at the start of a run.
 - **The app is split by job.** `app.ts` holds the state, the run and `dispatch`, playing together,
   and `render`, which picks the screen. It makes one `App` (`appstate.ts`) and hands it to the
-  parts: `lobbies.ts` (menu, lobbies, settings), `fightscreen.ts` (arranging and the fight),
-  `playback.ts` (showing a round), `drag.ts` and `tooltip.ts`. `runscreens.ts` has the map, rewards,
+  parts: `lobbies.ts` (menu, lobbies, settings), `fightscreen.ts` (arranging and the fight, which
+  it lays out on the fight's stage, `stage/stage.ts`), `stage/player.ts` (showing a round, from the
+  cues of `stage/director.ts`), `drag.ts` and `tooltip.ts`. `runscreens.ts` has the map, rewards,
   events and shop. A part reads `app.defs` and `app.session` each time it needs them, because both
   change, and never keeps a copy.
 - Plain language in everything the player reads.
@@ -255,7 +270,7 @@ Both sides have a board (`Fight.board`, `Fight.foe`). `clash` in `fight.ts` runs
 once, by distance (the owner's choice): a spark takes a beat to cross each cell of a piece, a piece
 fires when its spark reaches it (`reachedAt`), every branch of a split runs at once, and the party
 fires first when both sides are reached together. How distance is counted is a proposal. Piece
-events carry `time` and `takes`, which `playback.ts` uses to keep the sparks' time. Every effect lands
+events carry `time` and `takes`, which the stage's director (`stage/director.ts`) uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
 moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round
 (*changed 2026-12-12, to be built: some effects will carry between rounds, and countdown blows count

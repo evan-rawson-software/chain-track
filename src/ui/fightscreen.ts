@@ -4,13 +4,14 @@
 // `change` and `dispatch`.
 
 import { applyAction, bossPrize, chargeBonus, defOf, effectsAt, fatigueOn, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
-import type { Board, ChainStep, Fight, Marks, Rot } from '../rules';
+import type { Board, ChainStep, Fight, Rot } from '../rules';
 import { content, rules } from '../rules/content';
 import type { App } from './appstate';
 import { h } from './dom';
 import type { Dragging } from './drag';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { connChips, icon, keywordChip, menuButton, pieceName } from './parts';
+import { makeStage } from './stage/stage';
 import { climbList, KIND_NAME, statusStrip } from './runscreens';
 import { chargeLine, effectText, KEYWORDS, keywordsOf } from './text';
 import type { Keyword } from './text';
@@ -70,20 +71,40 @@ export function makeFightScreen(app: App, drag: Dragging) {
     };
   }
 
-  function barView(id: string, value: number, max: number, cls: string): HTMLElement {
-    return h(
-      'div',
-      { class: `bar ${cls}`, id },
-      h('div', { class: 'fill', style: `width:${Math.max(0, (value / max) * 100)}%` }),
-      h('span', { class: 'bar-text' }, `${value} / ${max}`),
-    );
+  /** The stage that holds both boards for the whole fight: the enemy's card, the ticker and the party's board stay on screen. */
+  const stage = makeStage(app.root, {
+    partyPointerDown: (e) => {
+      const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
+      if (uid) drag.watchForDrag(e, uid);
+    },
+    partyContextMenu: (e) => {
+      const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
+      if (!uid) return;
+      e.preventDefault();
+      // While a piece is in hand the right button turns it instead.
+      if (drag.held() || Date.now() - drag.endedAt() < 400 || drag.pointer() !== 'mouse' || state.playing) return;
+      change({ kind: 'bench', uid });
+    },
+    partyClick: (e, svg) => tapCell(...cellAt(board(), svg, e)),
+    foeClick: (e) => {
+      // A finger has no hover: tapping one of its pieces shows what the piece does.
+      if (state.playing) return;
+      const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid') ?? null;
+      state.foeSelected = uid === state.foeSelected ? null : uid;
+      render();
+    },
+  });
+
+  /** The cell of a board under a click. */
+  function cellAt(b: Board, svg: SVGSVGElement, me: MouseEvent): [number, number] {
+    const box = svg.getBoundingClientRect();
+    const total = b.width * CELL + MARGIN.left + MARGIN.right;
+    const scale = total / box.width;
+    return [Math.floor(((me.clientX - box.left) * scale - MARGIN.left) / CELL), Math.floor(((me.clientY - box.top) * scale - MARGIN.top) / CELL)];
   }
 
   /** A board's shape, width over height, so that a wide screen can size it to fit the height of the window. */
   const ratioOf = (b: Board): string => ((b.width * CELL + MARGIN.left + MARGIN.right) / (b.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3);
-
-  const chip = (id: string, value: number, label: string) =>
-    h('span', { class: `chip block-chip${value === 0 ? ' zero' : ''}`, id, title: label }, icon('block'), h('span', { class: 'n' }, String(value)));
 
   /** The enemy: its health, and its board, which the players read to see what is coming. */
   function enemyView(f: Fight, steps: ChainStep[]): HTMLElement {
@@ -92,29 +113,17 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const inFight = state.screen === 'fight';
     // The pieces that are new or have moved are ringed on the board. The owner had the sentence naming them removed.
     const note = 'Its board changes every round.';
-    const draw = (marks: Marks) =>
-      boardSvg(foe, app.defs, { marks, steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged });
-    const wrap = h('div', {
-      class: 'board-wrap foe-board',
-      style: `--ratio:${ratioOf(foe)}`,
-      html: draw(NO_MARKS),
-      // A finger has no hover: tapping one of its pieces shows what the piece does.
-      onclick: (ev: Event) => {
-        if (state.playing) return;
-        const uid = (ev.target as Element).closest('.pc')?.getAttribute('data-uid') ?? null;
-        state.foeSelected = uid === state.foeSelected ? null : uid;
-        render();
-      },
-    });
-    app.redraw.foe = (marks) => {
-      wrap.innerHTML = draw(marks);
-    };
+    // While a round is being shown the player draws the board and its jams; the screen leaves it alone.
+    const wrap = stage.busy
+      ? stage.sparkLayer('foe').parentElement!
+      : stage.showBoard('foe', { board: foe, defs: app.defs, view: { steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged } }, NO_MARKS);
+    if (!stage.busy) {
+      stage.setBar('foe', f.enemy.health, f.enemy.maxHealth);
+      stage.setBlock('foe', 0);
+    }
     const picked = state.foeSelected ? foeFacts(state.foeSelected) : null;
-    return h(
-      'section',
-      { class: 'enemy panel' },
-      h('div', { class: 'who' }, h('h2', {}, e.name), chip('enemy-block', 0, 'Enemy block')),
-      barView('enemy-health', f.enemy.health, f.enemy.maxHealth, 'enemy-bar'),
+    return stage.enemyCard(
+      e.name,
       h(
         'div',
         { class: 'foe-note' },
@@ -127,50 +136,9 @@ export function makeFightScreen(app: App, drag: Dragging) {
     );
   }
 
-  /**
-   * The party's name, block and health, at the top of its board as the enemy's are at the top of its own.
-   * Nothing here says what the round will do: the owner wants players to work that out.
-   */
-  function partyHead(f: Fight): HTMLElement[] {
-    return [h('div', { class: 'who' }, h('h2', {}, 'Party'), chip('party-block', 0, 'Party block')), barView('party-health', f.party.health, f.party.maxHealth, 'party-bar')];
-  }
-
-  /** The party's board. In a fight and before it, `head` is the party's health, drawn above the board. */
-  function boardView(b: Board, steps: ChainStep[], head: HTMLElement[] = []): HTMLElement {
-    const sel = state.selected;
+  /** What the arranging screen says above the party's board: its heading and how many pieces the spark reaches. Nothing in a fight. */
+  function boardLines(b: Board, steps: ChainStep[]): HTMLElement[] {
     const locked = lockedNow();
-    const draw = (marks: Marks) =>
-      boardSvg(b, app.defs, { marks, steps, links: linksOf(b, app.defs), selected: sel, locked });
-    const wrap = h('div', {
-      class: 'board-wrap',
-      style: `--ratio:${ratioOf(b)}`,
-      html: draw(NO_MARKS),
-      onpointerdown: (e: Event) => {
-        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
-        if (uid) drag.watchForDrag(e as PointerEvent, uid);
-      },
-      oncontextmenu: (e: Event) => {
-        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
-        if (!uid) return;
-        e.preventDefault();
-        // While a piece is in hand the right button turns it instead.
-        if (drag.held() || Date.now() - drag.endedAt() < 400 || drag.pointer() !== 'mouse' || state.playing) return;
-        change({ kind: 'bench', uid });
-      },
-      onclick: (e: Event) => {
-        const svg = wrap.querySelector('svg')!;
-        const box = svg.getBoundingClientRect();
-        const total = b.width * CELL + MARGIN.left + MARGIN.right;
-        const scale = total / box.width;
-        const me = e as MouseEvent;
-        const x = Math.floor(((me.clientX - box.left) * scale - MARGIN.left) / CELL);
-        const y = Math.floor(((me.clientY - box.top) * scale - MARGIN.top) / CELL);
-        tapCell(x, y);
-      },
-    });
-    app.redraw.party = (marks) => {
-      wrap.innerHTML = draw(marks);
-    };
     const onBoardCount = b.placed.length;
     const reached = new Set(steps.map((s) => s.uid)).size;
     const loops = steps.length - reached;
@@ -183,16 +151,53 @@ export function makeFightScreen(app: App, drag: Dragging) {
             ? '1 piece connected.'
             : `All ${onBoardCount} pieces connected.${twice}`
           : `${reached} of ${onBoardCount} pieces connected.${twice}`;
-    return h(
-      'section',
-      { class: `board-panel panel${head.length > 0 ? ' party-board' : ''}` },
-      head,
+    const lines: (HTMLElement | null)[] = [
       // In a fight the board speaks for itself: the owner had its heading and the line about what the spark reaches removed there.
       state.screen === 'fight' ? null : h('div', { class: 'panel-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Run ${state.run!.seed}`)),
       state.screen === 'fight' ? null : h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
       locked.length > 0 ? h('p', { class: 'fine status' }, 'A piece with a pin cannot be moved. You can still put spare pieces down.') : null,
-      wrap,
-    );
+    ];
+    return lines.filter((x): x is HTMLElement => x !== null);
+  }
+
+  /**
+   * The party's board on the stage, with the party's name, block and health at its top as the enemy's are at the top
+   * of its own (`head`). Nothing here says what the round will do: the owner wants players to work that out.
+   */
+  function stageBoardView(b: Board, steps: ChainStep[], f: Fight, head: boolean): HTMLElement {
+    const wrap = stage.busy
+      ? stage.sparkLayer('party').parentElement!
+      : stage.showBoard('party', { board: b, defs: app.defs, view: { steps, links: linksOf(b, app.defs), selected: state.selected, locked: lockedNow() } }, NO_MARKS);
+    if (!stage.busy) {
+      stage.setBar('party', f.party.health, f.party.maxHealth);
+      stage.setBlock('party', 0);
+    }
+    return stage.partyCard(head, boardLines(b, steps), wrap);
+  }
+
+  /** The party's board on the map and in the starting shop, where it can be arranged too. A fight has it on the stage. */
+  function boardView(b: Board, steps: ChainStep[]): HTMLElement {
+    const sel = state.selected;
+    const locked = lockedNow();
+    const wrap = h('div', {
+      class: 'board-wrap',
+      style: `--ratio:${ratioOf(b)}`,
+      html: boardSvg(b, app.defs, { marks: NO_MARKS, steps, links: linksOf(b, app.defs), selected: sel, locked }),
+      onpointerdown: (e: Event) => {
+        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
+        if (uid) drag.watchForDrag(e as PointerEvent, uid);
+      },
+      oncontextmenu: (e: Event) => {
+        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
+        if (!uid) return;
+        e.preventDefault();
+        // While a piece is in hand the right button turns it instead.
+        if (drag.held() || Date.now() - drag.endedAt() < 400 || drag.pointer() !== 'mouse' || state.playing) return;
+        change({ kind: 'bench', uid });
+      },
+      onclick: (e: Event) => tapCell(...cellAt(b, wrap.querySelector<SVGSVGElement>('.board-svg')!, e as MouseEvent)),
+    });
+    return h('section', { class: 'board-panel panel' }, boardLines(b, steps), wrap);
   }
 
   function benchesView(b: Board): HTMLElement {
@@ -443,7 +448,10 @@ export function makeFightScreen(app: App, drag: Dragging) {
             ]
         : [h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight')];
 
-    return [
+    // One stage for the whole fight, from arranging against the enemy's opening board to leaving the fight.
+    stage.open(`${run.seed}:${run.floor}:${run.path.length}:${run.encounter?.enemyId ?? ''}`);
+    if (!stage.busy) stage.setTicker(state.playing ? 'The sparks run…' : '');
+    const above = [
       h(
         'header',
         { class: 'top' },
@@ -454,13 +462,11 @@ export function makeFightScreen(app: App, drag: Dragging) {
       ),
       seatStrip(),
       statusStrip(run, content, false, app.session ? app.session.seat() : null),
+    ].filter((x): x is HTMLElement => x !== null);
+    const side = [
       inFight && over && !resultOpen() ? resultView(f, false) : null,
       enemyView(f, foeSteps),
-      h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The sparks run…' : ''),
-      // Once the fight is over the result says how it went, so the party's health is not shown again.
-      boardView(b, steps, over ? [] : partyHead(f)),
-      benchesView(b),
-      state.log.length > 0 && !state.playing ? logView() : null,
+      stage.ticker,
       h(
         'div',
         { class: 'dock' },
@@ -470,6 +476,13 @@ export function makeFightScreen(app: App, drag: Dragging) {
         actions.length > 0 ? h('div', { class: 'actions' }, actions) : null,
       ),
     ].filter((x): x is HTMLElement => x !== null);
+    const main = [
+      // Once the fight is over the result says how it went, so the party's health is not shown again.
+      stageBoardView(b, steps, f, !over),
+      benchesView(b),
+      state.log.length > 0 && !state.playing ? logView() : null,
+    ].filter((x): x is HTMLElement => x !== null);
+    return stage.frame(above, side, main);
   }
 
   /** The Combat log: every round of the fight, newest first, each under its heading. It stays open if the player opened it. */
@@ -493,5 +506,5 @@ export function makeFightScreen(app: App, drag: Dragging) {
     dispatch({ kind: 'round' });
   }
 
-  return { playScreen, resultDialog, boardView, benchesView, detailView, pieceFacts, foeFacts };
+  return { playScreen, resultDialog, boardView, benchesView, detailView, pieceFacts, foeFacts, stage };
 }

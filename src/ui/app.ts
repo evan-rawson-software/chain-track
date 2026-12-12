@@ -2,8 +2,10 @@
 // a fight, and the screens of a run. This file holds what they share: the
 // state, the run and the one way to change it (`dispatch`), playing together,
 // and `render`, which picks the screen. The screens themselves are in
-// lobbies.ts, fightscreen.ts and runscreens.ts; playback.ts shows a round,
-// drag.ts and tooltip.ts handle the pointer. The screens hold no rules: they
+// lobbies.ts, fightscreen.ts and runscreens.ts. A fight is a stage that stays
+// on screen (stage/stage.ts), and a round is shown on it by the player
+// (stage/player.ts) from the director's cues (stage/director.ts); drag.ts and
+// tooltip.ts handle the pointer. The screens hold no rules: they
 // ask src/rules what is legal and what happens, and draw the answer.
 
 import { actionKey, applyAction, canArrange, createRun, encounterEnemy, resolveChain, runDefs } from '../rules';
@@ -15,14 +17,14 @@ import type { Votes } from '../net/protocol';
 import { content, defs as writtenDefs, rules } from '../rules/content';
 import { CHOICES_KEY, loadChoices, loadLog, loadRun, newSeed, storeRun } from './appstate';
 import type { App, State } from './appstate';
-import { columns, h } from './dom';
+import { columns, h, place } from './dom';
 import { makeDrag } from './drag';
 import { OWNER_COLOR } from './draw';
 import { makeFightScreen } from './fightscreen';
 import { makeLobbies } from './lobbies';
 import { messageLine } from './parts';
-import { makePlayback } from './playback';
 import { KIND_NAME, runScreen } from './runscreens';
+import { makePlayer } from './stage/player';
 import { list } from './text';
 import { makeTooltip } from './tooltip';
 
@@ -341,7 +343,7 @@ export function startApp(root: HTMLElement): void {
 
   /** Show a round that has been played, then move on to the run as it now stands and to anything that arrived meanwhile. */
   async function playBack(from: Run, to: Run, events: FightEvent[]): Promise<void> {
-    await playback.playRound(from.fight!, events);
+    await player.playRound(from.fight!, events);
     setRun(to);
     const next = queued.shift();
     if (next) receive(next.run, next.events);
@@ -362,7 +364,6 @@ export function startApp(root: HTMLElement): void {
       return saved;
     },
     shown: { steps: [], foe: null },
-    redraw: { party: null, foe: null },
     render,
     dispatch,
     change,
@@ -387,8 +388,8 @@ export function startApp(root: HTMLElement): void {
     message,
   };
   const drag = makeDrag(app);
-  const playback = makePlayback(app);
   const fight = makeFightScreen(app, drag);
+  const player = makePlayer(app, fight.stage);
   const tooltip = makeTooltip(app, drag, fight);
   const lobbies = makeLobbies(app);
 
@@ -446,10 +447,13 @@ export function startApp(root: HTMLElement): void {
                 // At the end of a run the summary and its buttons come first on a phone, above the board.
                 run.phase === 'won' || run.phase === 'lost',
               )
-            : columns(fight.playScreen(), ['result', 'enemy', 'ticker'], true);
+            : fight.playScreen();
+    // The fight's stage lasts while the party is arranging for the fight or in it.
+    if (state.screen !== 'arrange' && state.screen !== 'fight') fight.stage.close();
     // The result of a fight, over the fight screen, once its last round has been shown.
     const dialog = state.screen === 'fight' ? fight.resultDialog() : null;
-    root.replaceChildren(...screen, ...(dialog ? [dialog] : []));
+    // The stage's parts stay where they are; everything else is put round them.
+    place(root, [...screen, ...(dialog ? [dialog] : [])]);
     if (run) {
       const strip = seatStrip();
       if (strip) root.querySelector('header.top')?.after(strip);

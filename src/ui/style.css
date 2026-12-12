@@ -555,6 +555,7 @@ button:disabled {
   gap: 2px;
   font-size: 15px;
   font-weight: 700;
+  line-height: 21px;
   color: var(--yellow);
   padding: 0 2px;
 }
@@ -563,9 +564,28 @@ button:disabled {
   display: none;
 }
 
-/* Both boards fire at once, so there is usually a line for each: keep room for two so the boards stay put. */
+/*
+ * While a round plays the ticker is always two lines high, so the party's board below it stays put. Both boards
+ * fire at once, so there is usually a line for each: each takes one line, cut short if it is longer. A line on its
+ * own may take both. The Combat log has every line in full.
+ */
 #app.playing .ticker {
-  min-height: 46px;
+  height: 44px;
+  overflow: hidden;
+}
+
+#app.playing .ticker > div {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+#app.playing .ticker > div:only-child {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .result.won {
@@ -926,29 +946,14 @@ button.quiet {
 
 /*
  * The bar that fills a piece from left to right once it has fired: full when the
- * spark has crossed it, which is when what follows it fires. The app sets --beat
- * on the piece to the time that takes, and --since when a board is drawn again
- * part-way through so the bar carries on from where it was.
+ * spark has crossed it, which is when what follows it fires. The fight's player
+ * (stage/player.ts) uncovers it frame by frame, so it carries on where it was
+ * when a board is drawn again part-way through.
  */
 .pc .wipe {
   fill: #ffffff;
   fill-opacity: 0.6;
   clip-path: inset(0 100% 0 0) fill-box;
-}
-
-.pc.firing .wipe {
-  animation: wipe var(--beat, 480ms) linear forwards;
-  animation-delay: var(--since, 0ms);
-}
-
-@keyframes wipe {
-  from {
-    clip-path: inset(0 100% 0 0) fill-box;
-  }
-
-  to {
-    clip-path: inset(0 0 0 0) fill-box;
-  }
 }
 
 /* For someone who has asked for less motion the piece is simply lit for that time. */
@@ -1231,6 +1236,96 @@ button.quiet {
 }
 
 /* ---- the enemy's board ---- */
+
+/* ---- the fight stage ---- */
+
+/*
+ * The stage holds the fight's two columns, and in them the enemy's card, the ticker and the party's board, for the
+ * whole fight. It has no box of its own: the columns are laid out as on every other screen.
+ */
+.stage {
+  display: contents;
+}
+
+/* A board on the stage: its picture, and the spark layer over it, in the same units and the same box. */
+.board-wrap {
+  position: relative;
+}
+
+.spark-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 12px;
+}
+
+/*
+ * The spark: a small white head with a dark edge and a soft glow in the colour of the connector it came in by,
+ * with a short trail of smaller copies behind it. The player moves it along the spark's path; --cell is the size
+ * of a board cell on screen.
+ */
+.spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.spark-glow,
+.spark-core {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.spark-glow {
+  width: calc(var(--cell) * 0.8);
+  height: calc(var(--cell) * 0.8);
+  background: radial-gradient(circle, var(--glow) 0, color-mix(in srgb, var(--glow) 55%, transparent) 35%, transparent 70%);
+}
+
+.spark-core {
+  width: calc(var(--cell) * 0.26);
+  height: calc(var(--cell) * 0.26);
+  background: #ffffff;
+  border: 1.5px solid var(--ink);
+  box-sizing: border-box;
+}
+
+.spark.tail .spark-core {
+  border: 0;
+  width: calc(var(--cell) * 0.2);
+  height: calc(var(--cell) * 0.2);
+}
+
+.spark.tail .spark-glow {
+  width: calc(var(--cell) * 0.5);
+  height: calc(var(--cell) * 0.5);
+}
+
+/* Crossing a piece that does not fire, the spark is dimmed and has no glow. */
+.spark.dim {
+  opacity: 0.45;
+}
+
+.spark.dim .spark-glow {
+  display: none;
+}
+
+/* Above both boards, for what will move between them. It catches no taps. */
+.stage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.stage-overlay:empty {
+  display: none;
+}
 
 /* Smaller than the party's board: it is read, not worked on. */
 .foe-board {

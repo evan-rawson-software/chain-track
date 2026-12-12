@@ -1,9 +1,9 @@
 // What the app's screens share: the state of the screen, what is kept between
 // visits, and the handful of things every part of the app can ask for or do.
-// app.ts makes one `App` and hands it to the parts: lobbies.ts, fightscreen.ts,
-// playback.ts, drag.ts and tooltip.ts.
+// app.ts makes one `App` and hands it to the parts: lobbies.ts, fightscreen.ts
+// (with the fight's stage), stage/player.ts, drag.ts and tooltip.ts.
 
-import type { Action, Adjustment, Board, ChainStep, Defs, EnemyDef, Fight, Marks, Mode, Rot, Run } from '../rules';
+import type { Action, Adjustment, Board, ChainStep, Defs, EnemyDef, Fight, Mode, Rot, Run } from '../rules';
 import type { Session } from '../net/session';
 import { RUN_VERSION } from '../rules';
 import { content } from '../rules/content';
@@ -136,8 +136,6 @@ export interface App {
   readonly saved: Run | null;
   /** The spark's steps for the boards on screen, kept so a tooltip can say what a piece comes to where it stands. `percent` is how strong the enemy's pieces are. */
   shown: { steps: ChainStep[]; foe: { board: Board; steps: ChainStep[]; percent: number } | null };
-  /** Draws a board again with new jams and cuts on it, during playback. Set when the board is drawn. */
-  redraw: { party: ((marks: Marks) => void) | null; foe: ((marks: Marks) => void) | null };
 
   render(): void;
   /** Do something to the run. This is the only way a screen changes it. */
