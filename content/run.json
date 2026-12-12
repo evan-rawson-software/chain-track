@@ -103,7 +103,7 @@
   },
   "rewards": {
     "offers": 3,
-    "skipCoins": 10,
+    "skipCoins": 15,
     "sizeWeights": [
       {
         "floor": 1,
@@ -183,7 +183,7 @@
   },
   "restEvent": "campfire",
   "earlyFights": {
-    "fights": 3,
+    "fights": 2,
     "simple": {
       "kinds": [
         "damage",

@@ -270,3 +270,43 @@ describe('steps that move the whole party on', () => {
     expect(played.kind === 'done' && played.events.length).toBeGreaterThan(0);
   });
 });
+
+describe('moving on from a fight\'s result', () => {
+  const finish: Action = { kind: 'finishFight' };
+  /** The party in a fight that is over: the run as it is when the result is shown. */
+  const ended = (core: HostCore): void => {
+    begin(core);
+    core.act(0, go);
+    for (let seat = 1; seat < core.present().length; seat++) core.act(seat, go);
+    for (const seat of core.present()) core.act(seat, { kind: 'beginFight' });
+    const run = core.run!;
+    expect(run.phase).toBe('fight');
+    core.run = { ...run, fight: { ...run.fight!, result: 'won' } };
+  };
+
+  it('waits until every player has pressed it', () => {
+    const core = game();
+    ended(core);
+    expect(core.act(0, finish)).toEqual({ kind: 'waiting', votes: { finishFight: [0] } });
+    expect(core.run!.phase).toBe('fight');
+    expect(core.act(1, finish).kind).toBe('done');
+    expect(core.run!.phase).toBe('reward');
+  });
+
+  it('takes a press back when the player presses again', () => {
+    const core = game();
+    ended(core);
+    core.act(0, finish);
+    expect(core.act(0, finish)).toEqual({ kind: 'waiting', votes: {} });
+    expect(core.run!.phase).toBe('fight');
+  });
+
+  it('does not wait for a player who has dropped out', () => {
+    const core = game(2);
+    ended(core);
+    core.leave('g2');
+    expect(core.act(0, finish).kind).toBe('waiting');
+    expect(core.act(1, finish).kind).toBe('done');
+    expect(core.run!.phase).toBe('reward');
+  });
+});

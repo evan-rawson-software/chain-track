@@ -513,22 +513,28 @@ function sellPanel(ctx: RunCtx, fee: number): HTMLElement | null {
 
 /**
  * The three floors as marks in a row, each with its boss's crown: beaten bosses
- * filled and ticked, the floor the run ended on marked, floors not reached faded.
+ * filled and ticked, the floor the run ended on marked (the crown crossed when
+ * the boss won, a plain cross when the party fell before the boss), floors not
+ * reached faded.
  */
 function floorMarks(run: Run, content: Content): HTMLElement {
   const won = run.phase === 'won';
+  const toBoss = run.encounter?.tier === 'boss';
   return h(
     'ol',
     { class: 'floor-marks' },
     content.run.floors.map((floor, i) => {
       const n = i + 1;
       const state = won || n < run.floor ? 'beaten' : n === run.floor ? 'fell' : 'ahead';
+      const early = state === 'fell' && !toBoss;
       const boss = content.enemies.find((e) => e.id === floor.boss)?.name ?? 'the boss';
-      const says = state === 'beaten' ? `${boss} beaten` : state === 'fell' ? 'the run ended here' : 'not reached';
+      const says = state === 'beaten' ? `${boss} beaten` : state === 'fell' ? (early ? 'fell before the boss' : `fell to ${boss}`) : 'not reached';
       return h(
         'li',
-        { class: state, 'aria-label': `Floor ${n}: ${says}` },
-        h('span', { class: 'mark', 'aria-hidden': 'true' }, icon('boss'), state === 'beaten' ? h('span', { class: 'badge' }, '✓') : state === 'fell' ? h('span', { class: 'badge' }, '✕') : null),
+        { class: early ? 'fell early' : state, 'aria-label': `Floor ${n}: ${says}` },
+        early
+          ? h('span', { class: 'mark', 'aria-hidden': 'true' }, '✕')
+          : h('span', { class: 'mark', 'aria-hidden': 'true' }, icon('boss'), state === 'beaten' ? h('span', { class: 'badge' }, '✓') : state === 'fell' ? h('span', { class: 'badge' }, '✕') : null),
         h('span', { class: 'floor-name' }, `Floor ${n}`),
       );
     }),

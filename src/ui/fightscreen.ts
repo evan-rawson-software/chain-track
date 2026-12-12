@@ -353,13 +353,14 @@ export function makeFightScreen(app: App, drag: Dragging) {
       h('p', {}, won ? `${enemy().name} fell in round ${f.round} with the party on ${f.party.health} of ${f.party.maxHealth} health.` : `${enemy().name} won in round ${f.round}.`),
       won ? (prize ? climbList(prize.healed + f.party.health >= f.party.maxHealth, prize.healed, prize.rows, prize.floor) : null) : lost,
       dialog ? message() : null,
+      dialog ? waitingLine() : null,
       h(
         'div',
         { class: 'row' },
         h(
           'button',
-          // Green only for good news. Any player's press moves the whole party on, as before.
-          { type: 'button', class: won ? 'primary' : null, onclick: () => dispatch({ kind: 'finishFight' }) },
+          // Green only for good news. Online the party moves on once every player has pressed it; pressing again takes it back.
+          { type: 'button', class: `${won ? 'primary' : ''}${asked({ kind: 'finishFight' }) ? ' asked' : ''}`.trim() || null, onclick: () => dispatch({ kind: 'finishFight' }) },
           won ? (last ? 'Finish the run' : 'Rewards') : 'Continue',
         ),
       ),

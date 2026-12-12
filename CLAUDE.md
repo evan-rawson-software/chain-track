@@ -126,8 +126,9 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   (`canArrange` in `run.ts`). The party cannot set out from the starting shop while a player
   owns no piece, unless that player can afford nothing on their shelf (the owner's rule; the
   exception is a proposal): `stillToBuy` in `run.ts`, which `leave` checks and "Set out" asks.
-- **The pieces for sale in a shop are cards of one height** (the owner's request): the `.shelf` grid
-  in `style.css`, as tall as its tallest card, in every shop and at every width.
+- **The pieces for sale in a shop are cards of one height on wide screens** (the owner's request): the
+  `.shelf` grid in `style.css`, as tall as its tallest card, in every shop from 900px; on a phone each
+  card takes its own height (the owner's choice, 2026-12-11).
 - **The shop's "Sell pieces" is an open section of tiles, not an accordion** (the owner's request):
   one tile a piece (picture, name, a tag only when on the board or Fixed, a "Sell [coin] N" button),
   spare pieces first. `sellPanel` in `runscreens.ts`; online it shows only this player's pieces.

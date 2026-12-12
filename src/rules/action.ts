@@ -99,11 +99,12 @@ export function seatOf(run: Run, action: Action): number | null {
 
 /**
  * True for the steps that move the whole party on: where to go, when to start
- * the fight, when to play the round, what to choose at an event, when to leave.
+ * the fight, when to play the round, when to move on from a fight's result,
+ * what to choose at an event, when to leave.
  * With several players these wait until everyone has asked for the same thing.
  */
 export function needsEveryone(action: Action): boolean {
-  return action.kind === 'travel' || action.kind === 'beginFight' || action.kind === 'round' || action.kind === 'chooseEvent' || action.kind === 'leave';
+  return action.kind === 'travel' || action.kind === 'beginFight' || action.kind === 'round' || action.kind === 'finishFight' || action.kind === 'chooseEvent' || action.kind === 'leave';
 }
 
 /** A short name for an action, the same for two players who ask for the same thing. */

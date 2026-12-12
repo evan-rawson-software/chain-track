@@ -35,10 +35,10 @@ describe('content', () => {
     // Only one simple piece in its set: it cannot lay out a board of several pieces with it.
     const thin = { ...brute, pool: [...brute.pool.filter((id) => !plain(id)), brute.pool.find(plain)!] };
     const problems = (run: Partial<typeof content.run>, enemies = [thin]) => runProblems({ ...content, enemies, run: { ...content.run, ...run } }).join(' ');
-    expect(problems({})).toContain("brute: has too few simple pieces to keep changing its board in the run's first 3 fights");
+    expect(problems({})).toContain(`brute: has too few simple pieces to keep changing its board in the run's first ${content.run.earlyFights.fights} fights`);
     expect(problems({ earlyFights: { ...content.run.earlyFights, fights: 0 } })).not.toContain('simple pieces');
     const none = { ...brute, pool: brute.pool.filter((id) => !plain(id)) };
-    expect(problems({}, [none])).toContain("brute: its set has no simple pieces for the run's first 3 fights.");
+    expect(problems({}, [none])).toContain(`brute: its set has no simple pieces for the run's first ${content.run.earlyFights.fights} fights.`);
     expect(problems({ earlyFights: { fights: 3, simple: { kinds: ['damage', 'nonsense' as 'block'], flagged: false } } }, [brute])).toContain('all known kinds');
     expect(problems({ earlyFights: { fights: -1, simple: content.run.earlyFights.simple } }, [brute])).toContain('a number of fights');
   });
@@ -148,8 +148,9 @@ describe('the floors', () => {
     expect(problems({ rewards: { ...content.run.rewards, skipCoins: -1 } })).toMatch(/Skipping a reward/);
     expect(problems({ rewards: { ...content.run.rewards, skipCoins: 2.5 } })).toMatch(/Skipping a reward/);
     expect(problems({ rewards: { ...content.run.rewards, skipCoins: 0 } })).toBe('');
-    // An event's offer of pieces must cost more than skipping it pays, or skipping would make coins.
-    expect(problems({ rewards: { ...content.run.rewards, skipCoins: 15 } })).toMatch(/spark-shrine: "Give coin" offers pieces for 15 coins, no more than skipping pays/);
+    // An event's offer of pieces must cost at least what skipping it pays, or skipping would make coins.
+    expect(problems({ rewards: { ...content.run.rewards, skipCoins: 15 } })).toBe('');
+    expect(problems({ rewards: { ...content.run.rewards, skipCoins: 16 } })).toMatch(/spark-shrine: "Give coin" offers pieces for 15 coins, less than skipping pays/);
     expect(problems({ map: { ...content.run.map, fixed: { '9': ['shop'] } } })).toMatch(/sets stop 9/);
     expect(problems({ map: { ...content.run.map, laterFloors: { fixed: { '1': ['boss'] }, minStop: {} } } })).toMatch(/later floors sets stop 1/);
   });

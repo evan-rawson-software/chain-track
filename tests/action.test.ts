@@ -117,9 +117,9 @@ describe('actions', () => {
   });
 
   it('wait for everyone when they move the whole party on', () => {
-    const shared = (['travel', 'beginFight', 'round', 'chooseEvent', 'leave'] as const).map((kind) => needsEveryone({ kind, index: 0 } as Action));
-    expect(shared).toEqual([true, true, true, true, true]);
-    expect([needsEveryone(place), needsEveryone({ kind: 'buyHeal' }), needsEveryone({ kind: 'finishFight' }), needsEveryone({ kind: 'sell', uid: ee })]).toEqual([false, false, false, false]);
+    const shared = (['travel', 'beginFight', 'round', 'finishFight', 'chooseEvent', 'leave'] as const).map((kind) => needsEveryone({ kind, index: 0 } as Action));
+    expect(shared).toEqual([true, true, true, true, true, true]);
+    expect([needsEveryone(place), needsEveryone({ kind: 'buyHeal' }), needsEveryone({ kind: 'sell', uid: ee })]).toEqual([false, false, false]);
   });
 
   it('have the same key when two players ask for the same thing', () => {

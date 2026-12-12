@@ -222,12 +222,12 @@ export function floorProblems(c: Content): string[] {
   }
   const skipCoins = run.rewards.skipCoins;
   if (!Number.isInteger(skipCoins) || skipCoins < 0) out.push('Skipping a reward must pay a whole number of coins, 0 or more.');
-  // Skipping an event's offer of pieces pays as after a fight, so such a choice must cost each player more than a skip pays.
+  // Skipping an event's offer of pieces pays as after a fight, so such a choice must cost each player at least what a skip pays.
   for (const e of c.events) {
     for (const choice of e.choices) {
       if (!choice.effects.some((x) => x.op === 'pick')) continue;
       const cost = choice.effects.reduce((n, x) => n + (x.op === 'loseCoins' ? x.amount : x.op === 'gainCoins' ? -x.amount : 0), 0);
-      if (Number.isInteger(skipCoins) && skipCoins > 0 && cost <= skipCoins) out.push(`${e.id}: "${choice.label}" offers pieces for ${cost} coins, no more than skipping pays.`);
+      if (Number.isInteger(skipCoins) && skipCoins > 0 && cost < skipCoins) out.push(`${e.id}: "${choice.label}" offers pieces for ${cost} coins, less than skipping pays.`);
     }
   }
   return out;
