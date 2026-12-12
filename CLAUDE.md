@@ -13,18 +13,22 @@ Live build: https://evan-rawson-software.github.io/chain-track/
 
 ```bash
 npm run dev        # Vite dev server
-npm test           # Vitest
+npm test           # the fast test set (Vitest project `fast`): after every change
+npm run test:full  # the fast and the full set (whole runs, the full content sweep): before every push, and in the deploy check
 npm run typecheck  # tsc --noEmit
 npm run build      # typecheck + production build to dist/
 npm run sim        # single fights against every enemy, with two automated parties: -- <deals> <players> <enemy strength %>
 npm run sim:run    # whole runs with an automated party: -- <runs> <players> [fixed] [class,class]
+npm run sim:choices # which decisions matter: the same seeds with each decision made carelessly, same arguments as sim:run
 ```
 
-Pushing to `main` deploys to GitHub Pages after the tests and build pass.
+Pushing to `main` deploys to GitHub Pages after the full test set and the build pass. Run
+`npm run sim:choices` with every balance pass (the owner's decision, 2026-12-12) and record the table.
 
 The owner playtests on the live build and has asked (2026-12-05) that prototype changes be
-committed to `main` and deployed without asking first. Run the tests, typecheck and build, and
-look at the changed screens at phone width, before pushing.
+committed to `main` and deployed without asking first. Run `npm test` after each change, and
+`npm run test:full`, the typecheck and the build, and look at the changed screens at phone width,
+before pushing.
 
 The owner has asked (2026-12-10) that coding be done by Opus agents: hand the code changes for a
 task to a subagent running on Opus, with a brief that says what the owner asked for and points it
@@ -43,7 +47,13 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   sockets, tabs, anchoring and effects apart from amounts, `lookalikeProblems`): the owner had such
   sets merged, so make a new piece differ in more than its numbers.
 - **Every rule has a test.** Tests use the small fixed set in `tests/helpers.ts`, not the real
-  content, so tuning does not break them. In the tests an enemy's board does not change between
+  content, so tuning does not break them. A test goes in the fast set (`tests/*.test.ts`) unless it
+  plays whole runs or sweeps the real content in full: those go in the full set
+  (`tests/*.full.test.ts`; `vitest.config.ts` sorts them). The whole-run tests
+  (`tests/runs*.test.ts`, with the checks in `tests/runcheck.ts`) play the real content with the
+  automated party of `scripts/play.ts` and check every rule after every action; when a new rule
+  holds for every run, add its check to `runProblem` there. `contentProblems('quick')` is for the
+  fast set only: the game and the full set use the full sweep. In the tests an enemy's board does not change between
   rounds unless the test's rules say so, and fights are set up with both boards written out.
 - **The screens hold no rules.** `src/ui/` asks `src/rules` what is legal and what will happen,
   and draws the answer. The only way a screen changes a run is `dispatch(action)` in `app.ts`,
@@ -347,7 +357,8 @@ fight or an event pays goes to each player, and an action is paid by the player 
 (`seatOf` in `action.ts`: the buyer, the player rerolling, the owner of a piece sold or freed), never
 by another. An event's cost needs every player to afford their share (`cannotPay`). The screens show
 the coins of the player on the device or acting (`coinCounter` in `parts.ts`); `partyCoins` is the total.
-A change to a run's shape bumps `Run.version` (10), which `appstate.ts` and `session.ts` check.
+A change to a run's shape bumps `RUN_VERSION` in `run.ts` (10), the one constant that `Run.version`,
+`appstate.ts` and `session.ts` read.
 
 **Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;
 `content/run.json` `floors`, one entry a floor with its boss). A **stop** is one row of a floor's

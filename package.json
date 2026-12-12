@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --project fast",
+    "test:full": "vitest run --project fast --project full",
     "typecheck": "tsc --noEmit",
     "sim": "vite-node scripts/sim.ts",
-    "sim:run": "vite-node scripts/run-sim.ts"
+    "sim:run": "vite-node scripts/run-sim.ts",
+    "sim:choices": "vite-node scripts/choices.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

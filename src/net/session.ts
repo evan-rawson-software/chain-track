@@ -3,6 +3,7 @@
 // device runs the rules and tells the others; a guest's device only asks.
 
 import type { Action, Content, FightEvent, Mode, Run } from '../rules';
+import { RUN_VERSION } from '../rules';
 import { HostCore } from './host';
 import type { HostSave } from './host';
 import { CODE_TAKEN, openGuest, openHost } from './link';
@@ -70,7 +71,7 @@ export const saveName = (name: string): void => write(localStorage, NAME_KEY, na
 /** A game this device was hosting, which can be opened again under the same code. */
 export const savedHost = (): HostSave | null => {
   const save = read<HostSave>(localStorage, HOST_KEY);
-  return save && save.lobby && (!save.run || (save.run.version === 10 && save.run.phase !== 'won' && save.run.phase !== 'lost')) ? save : null;
+  return save && save.lobby && (!save.run || (save.run.version === RUN_VERSION && save.run.phase !== 'won' && save.run.phase !== 'lost')) ? save : null;
 };
 export const forgetHost = (): void => write(localStorage, HOST_KEY, null);
 

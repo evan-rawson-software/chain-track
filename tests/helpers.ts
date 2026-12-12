@@ -66,8 +66,10 @@ export const testDefs: Defs = Object.fromEntries(
     piece('merge', [[0, 0], [0, 1], [0, 2]], [port(0, 0, 'W', E, 'socket'), port(0, 2, 'W', E, 'socket')], [{ kind: 'damage', amount: 10 }]),
     // A socket and nothing else: the spark stops here.
     piece('end', ONE, [port(0, 0, 'W', E, 'socket')], [{ kind: 'damage', amount: 10 }]),
-    // Two tabs back to back, for testing what a tab may touch.
+    // Two tabs back to back, for testing what a tab may touch. No spark can reach it, so test runs leave it out (`runPieces`).
     piece('tabs', ONE, [port(0, 0, 'W', E, 'tab'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    // A block piece that splits the spark: west socket, north and south tabs. The generic piece with two tabs in test runs.
+    piece('split', ONE, [port(0, 0, 'W', E, 'socket'), port(0, 0, 'N', E, 'tab'), port(0, 0, 'S', E, 'tab')], [{ kind: 'block', amount: 10 }]),
     piece('bar', [[0, 0], [1, 0]], [port(0, 0, 'W', E, 'socket'), port(1, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
     piece('ell', [[0, 0], [1, 0], [1, 1]], [port(0, 0, 'W', E, 'socket'), port(1, 1, 'S', E, 'tab')], [{ kind: 'damage', amount: 5, hits: 3 }]),
     piece('amp', ONE, straight(E, E), [{ kind: 'charge', amount: 2 }]),
@@ -105,6 +107,13 @@ export const testDefs: Defs = Object.fromEntries(
     { ...piece('own', ONE, straight(E, E), [{ kind: 'jam', line: 'columns' }, { kind: 'block', amount: 5 }]), enemy: 'dummy' },
   ].map((p) => [p.id, p]),
 );
+
+/**
+ * The pieces a test run deals, sells and finds: every test piece but an enemy's own, and but "tabs", which no spark
+ * can reach. So a starting shelf's piece with two tabs can link up ("split", or a class's "fork"), and a shelf seldom
+ * needs its connectors rolled again.
+ */
+export const runPieces: PieceDef[] = Object.values(testDefs).filter((p) => !p.enemy && p.id !== 'tabs');
 
 /** An enemy whose own piece is "own" and which builds from a few plain ember pieces. */
 export function testEnemy(healthPerPlayer = 1000, pieces = 3, id = 'dummy', tier?: EnemyDef['tier']): EnemyDef {

@@ -901,6 +901,49 @@ Before, the lone classes on these 150 seeds won a little less than on 200 (Stoke
 **The screens.** Checked at 390px and 1280px with saved runs written into storage (`/home/claude/check/out/big-*.png` on the machine that built it): the starting shop's cards ("Gain 100 block. Deal 90 damage.", "Deal 135 damage."), a floor 1 fight mid-round ("577" health, floats of -25 and -2), a tapped piece's card with a Charge line ("Deal 175 damage. Charge 4 (+80%): 315 damage."), a four-player floor 3 boss at both widths ("46537 / 46562" and "435 / 960" in the bars), the Combat log ("Seawall (Charge 1): +108 block.", "Ram: 86 damage from its block."), an event ("Heal 40.", "+15 max health.", "Lose 25 health.") and the end of a run with a rare piece's card ("Charge 6 (+100%): 1094 damage."). Everything fits; no style was changed.
 
 
+### Tests and the choice report (built 2026-12-12)
+
+The designer's answers 17, 18 and 19 (see "The review of 2026-12-12"). That there are a fast and a full set, whole runs with rule checks, and a choice report with every balance pass is **decided**; how they are built, below, is **proposed**.
+
+- **Two test sets.** `npm test` runs the fast set (`tests/*.test.ts`), meant for after every change; `npm run test:full` runs it and the full set (`tests/*.full.test.ts`), before every push and in the deploy check. The fast set checks the enemies' boards in the content with 2 seeds on the smallest board and 1 at the other heights (the test reviewer found that catches 21 of 25 planted breakages of an enemy's set); the full set runs the full check, 10 and 5, which is also what `contentProblems()` does when nothing asks for less. The test kit's starting shelves can now link up (a generic test piece with a socket and two tabs, and the old two-tab piece that no spark can reach left out of test runs), which cut its shelf rolls from about 29,500 to 3,200. On the build machine the whole suite took 13.2 to 13.9 seconds before (quiet) and 14.7 with other work running beside it; the fast set takes 7.9 to 8.9 seconds with that other work running, and the full set about 30.
+- **Whole runs with rule checks.** The automated party (`scripts/play.ts`, also used by `npm run sim:run`) plays only through the same actions the screens send, and records them. The full set plays 20 runs with the real content to their end: each class alone in both modes, six parties of two, three of three and three of four. After every action it checks that the party's board and both fight boards are legal, nobody's coins are below 0, health is between 0 and the most, nobody owns another class's piece, the enemy's board is the party's size before and in a fight, every piece named anywhere is known, the run is plain data, and the same action on a saved copy of the run gives the same run. Then it replays the recorded actions from the seed and compares. No outcome is stored, since the numbers are retuned daily. The fast set plays one two-player run through floor 1 with the same checks.
+- **The choice report.** `npm run sim:choices -- <runs> <players> [fixed] [classes]` plays the same seeds with the normal automated party and with each decision made carelessly in turn: the starting shop (random pieces it can afford, no rerolls), later shops (random pieces it can afford), rewards (a random offer), the map (a random place, not steering to a rest when hurt), arranging (one random arrangement that links instead of the best of 60) and adjusting (none), and events (the first choice it can pay for). It reports runs won, bosses beaten and health lost a fight, the change from the normal party and its noise (two standard errors), and marks a decision **empty** when its careless version is within the noise on both runs won and bosses beaten. It is a report, never a pass or a fail. Steering to a shop when the party has coins to spend was tried as part of the normal path and left out: it won fewer runs (26% against 30% for a lone Stoker and a lone Keeper over 50 seeds).
+
+### Which decisions matter (measured 2026-12-12, baseline)
+
+**Proposed reading, not a decision.** The automated party stands in for a player and is a poor one in places, so a decision that looks empty may show the bot's limits rather than the game's: read these as pointers. 50 runs a variant on seeds 2000 to 2049, alone, pieces free to move, at commit 6bea9ed. The noise is large at 50 runs (about ±18 points on runs won), so only big effects show.
+
+Stoker alone:
+
+| Careless at | Runs won | Change (noise) | Bosses beaten a run | Change (noise) | Health lost a fight | Reading |
+|---|---|---|---|---|---|---|
+| nothing (normal) | 15 of 50 (30%) | | 1.64 | | 27.7 | |
+| starting shop | 14 (28%) | -2 (±18) | 1.44 | -0.20 (±0.46) | 29.2 | empty |
+| later shops | 17 (34%) | +4 (±19) | 1.70 | +0.06 (±0.46) | 26.7 | empty |
+| rewards | 7 (14%) | -16 (±16) | 1.06 | -0.58 (±0.44) | 30.8 | matters |
+| map path | 14 (28%) | -2 (±18) | 1.52 | -0.12 (±0.45) | 27.9 | empty |
+| arranging | 0 (0%) | -30 (±13) | 0.36 | -1.28 (±0.35) | 43.8 | matters most |
+| adjusting | 7 (14%) | -16 (±16) | 1.10 | -0.54 (±0.44) | 27.9 | matters |
+| events | 14 (28%) | -2 (±18) | 1.50 | -0.14 (±0.46) | 27.9 | empty |
+
+Keeper alone:
+
+| Careless at | Runs won | Change (noise) | Bosses beaten a run | Change (noise) | Health lost a fight | Reading |
+|---|---|---|---|---|---|---|
+| nothing (normal) | 15 of 50 (30%) | | 1.36 | | 26.1 | |
+| starting shop | 20 (40%) | +10 (±19) | 1.48 | +0.12 (±0.51) | 26.0 | empty |
+| later shops | 17 (34%) | +4 (±19) | 1.50 | +0.14 (±0.50) | 26.8 | empty |
+| rewards | 18 (36%) | +6 (±19) | 1.44 | +0.08 (±0.51) | 25.9 | empty |
+| map path | 23 (46%) | +16 (±19) | 1.68 | +0.32 (±0.52) | 23.3 | empty, but careless did better |
+| arranging | 2 (4%) | -26 (±14) | 0.26 | -1.10 (±0.40) | 51.5 | matters most |
+| adjusting | 11 (22%) | -8 (±17) | 1.16 | -0.20 (±0.48) | 29.6 | empty |
+| events | 17 (34%) | +4 (±19) | 1.56 | +0.20 (±0.49) | 25.3 | empty |
+
+- **Arranging the board is the one decision that clearly matters** for both classes: one random arrangement instead of the best of 60 wins almost no runs.
+- **Adjusting in a fight matters for the Stoker** (30% to 14%) and not measurably for the Keeper (30% to 22%, within the noise).
+- **Choosing rewards matters for the Stoker** (30% to 14%), at the edge of the noise, **and not for the Keeper**, whose careless version won as often (36%).
+- **Buying in the starting shop and in later shops, the path on the map and event choices look empty** for both. For the Keeper, a random path that never steers to a rest won more runs (46% against 30%), just inside the noise: resting when hurt may cost more than it gives now that the party is healed after every boss.
+
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.
 - **Placing pieces without a plan fills about 40% of the board.** The network runs out of free tabs: a plain piece uses one and offers one, and a dead end offers none.

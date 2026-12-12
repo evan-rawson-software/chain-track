@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
 import { enemiesFor, isSimple, rowsGainedOn } from '../src/rules';
-import { content, contentProblems, floorProblems, defs, enemyList, heals, lookalikeProblems, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
+import { content, contentProblems, earlyBoardProblems, floorProblems, healingProblems, defs, enemyList, heals, lookalikeProblems, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
 import type { ClassDef, EnemyDef, PieceDef } from '../src/rules';
 import { testDefs, testEnemy } from './helpers';
 
@@ -14,9 +14,9 @@ const hook: PieceDef = {
 };
 
 describe('content', () => {
-  // The full check lays out and changes every enemy's board many times, so it takes a while.
+  // A quick sweep of the enemies' boards: tests/content.full.test.ts runs the full one.
   it('has no problems', () => {
-    expect(contentProblems()).toEqual([]);
+    expect(contentProblems('quick')).toEqual([]);
   }, 20000);
 
   it('gives every piece a way to place its sockets and tabs that can start a board, so every copy can', () => {
@@ -35,19 +35,23 @@ describe('content', () => {
     const plain = (id: string) => content.defs[id].effects.every((e) => (e.kind === 'damage' || e.kind === 'block') && Object.keys(e).every((k) => ['kind', 'amount', 'hits'].includes(k))) && !content.defs[id].anchor;
     // Only one simple piece in its set: it cannot lay out a board of several pieces with it.
     const thin = { ...brute, pool: [...brute.pool.filter((id) => !plain(id)), brute.pool.find(plain)!] };
-    const problems = (run: Partial<typeof content.run>, enemies = [thin]) => runProblems({ ...content, enemies, run: { ...content.run, ...run } }).join(' ');
+    // The early check on its own (`earlyBoardProblems`, which `runProblems` runs for every enemy), so the whole sweep is not run again.
+    const problems = (run: Partial<typeof content.run>, e: EnemyDef = thin) => earlyBoardProblems({ ...content, enemies: [e], run: { ...content.run, ...run } }, e).join(' ');
     expect(problems({})).toContain(`brute: has too few simple pieces to keep changing its board in the run's first ${content.run.earlyFights.fights} fights`);
+    expect(problems({}, brute)).toBe('');
     expect(problems({ earlyFights: { ...content.run.earlyFights, fights: 0 } })).not.toContain('simple pieces');
     const none = { ...brute, pool: brute.pool.filter((id) => !plain(id)) };
-    expect(problems({}, [none])).toContain(`brute: its set has no simple pieces for the run's first ${content.run.earlyFights.fights} fights.`);
-    expect(problems({ earlyFights: { fights: 3, simple: { kinds: ['damage', 'nonsense' as 'block'], flagged: false } } }, [brute])).toContain('all known kinds');
-    expect(problems({ earlyFights: { fights: -1, simple: content.run.earlyFights.simple } }, [brute])).toContain('a number of fights');
+    expect(problems({}, none)).toContain(`brute: its set has no simple pieces for the run's first ${content.run.earlyFights.fights} fights.`);
+    // How the early fights are set out is checked with no enemies, which is quick.
+    const setOut = (run: Partial<typeof content.run>) => runProblems({ ...content, enemies: [], run: { ...content.run, ...run } }, 'quick').join(' ');
+    expect(setOut({ earlyFights: { fights: 3, simple: { kinds: ['damage', 'nonsense' as 'block'], flagged: false } } })).toContain('all known kinds');
+    expect(setOut({ earlyFights: { fights: -1, simple: content.run.earlyFights.simple } })).toContain('a number of fights');
   });
 
   it('asks for simple pieces only of an enemy that can be met in the first few fights', () => {
     const brute = enemyList.find((e) => e.id === 'brute')!;
     const none = { ...brute, pool: brute.pool.filter((id) => !isSimple(content.defs[id], content.run.earlyFights.simple)) };
-    const problems = (e: EnemyDef, run: Partial<typeof content.run> = {}) => runProblems({ ...content, enemies: [e], run: { ...content.run, ...run } }).join(' ');
+    const problems = (e: EnemyDef, run: Partial<typeof content.run> = {}) => earlyBoardProblems({ ...content, enemies: [e], run: { ...content.run, ...run } }, e).join(' ');
     expect(problems({ ...none, floors: [1, 2] })).toContain('brute: its set has no simple pieces');
     // Reaching floor 2 means winning floor 1's first stop, which is always a fight, and its boss: two fights.
     expect(content.run.map.fixed['1']).toEqual(['fight']);
@@ -59,7 +63,7 @@ describe('content', () => {
   it('needs the run to say whether it avoids repeats, and the enemy a most number of the same piece', () => {
     // No enemies, so the check is quick; only these two lines are looked for.
     const problems = (run: object, foe: object = {}) =>
-      runProblems({ ...content, enemies: [], rules: { ...rules, foe: { ...rules.foe, ...foe } }, run: { ...content.run, ...run } }).join(' ');
+      runProblems({ ...content, enemies: [], rules: { ...rules, foe: { ...rules.foe, ...foe } }, run: { ...content.run, ...run } }, 'quick').join(' ');
     // The owner's choice: offers draw as before, and an enemy's board holds one of each piece.
     expect(content.run.fewerRepeats).toBe(false);
     expect(rules.foe.copies).toBe(1);
@@ -118,6 +122,17 @@ describe('healing', () => {
     for (let seed = 1; seed <= 300; seed++) expect(heals(generateRare(makeRng(seed), `r${seed}`, rules))).toBe(false);
     // A boss may still heal itself: its own pieces that heal are never offered after beating it.
     expect(uniqueList.filter(heals).map((p) => p.enemy)).toEqual(['warden']);
+  });
+
+  it('is refused by the content check on a piece in a class\'s set, a generic piece or an ordinary enemy\'s own, and allowed on a boss\'s own', () => {
+    const classPiece = defs[content.classes[0].pool[0]];
+    const healing = (p: PieceDef, enemy?: string): PieceDef => ({ ...p, enemy, effects: [...p.effects, { kind: 'heal', amount: 10 }] });
+    expect(healingProblems(content.pieces, enemyList)).toEqual([]);
+    expect(healingProblems([...content.pieces.filter((p) => p.id !== classPiece.id), healing(classPiece)], enemyList)).toEqual([`${classPiece.id}: a piece that players can be given must not heal.`]);
+    expect(healingProblems([healing(defs.spark)], enemyList)).toEqual(['spark: a piece that players can be given must not heal.']);
+    expect(healingProblems([{ ...healing(defs.spark), effects: [{ kind: 'damage', amount: 10, leech: true }] }], enemyList)).toHaveLength(1);
+    expect(healingProblems([healing(defs.spark, 'brute')], enemyList)).toHaveLength(1);
+    expect(healingProblems([healing(defs.spark, 'colossus')], enemyList)).toEqual([]);
   });
 });
 
@@ -200,7 +215,7 @@ describe('the floors', () => {
 describe('the classes', () => {
   const [first, second] = content.classes;
   /** The problems found when the first class is changed. */
-  const withFirst = (change: Partial<ClassDef>) => runProblems({ ...content, classes: [{ ...first, ...change }, ...content.classes.slice(1)] });
+  const withFirst = (change: Partial<ClassDef>) => runProblems({ ...content, classes: [{ ...first, ...change }, ...content.classes.slice(1)] }, 'quick');
 
   it('each have pieces of their own that no other class has, and the rest are generic', () => {
     const owned = content.classes.flatMap((c) => c.pool);
@@ -212,13 +227,13 @@ describe('the classes', () => {
 
   it('have no starting pieces: a run starts in a shop', () => {
     for (const cls of content.classes) expect(Object.keys(cls).sort(), cls.id).toEqual(['blurb', 'connectors', 'id', 'name', 'pool']);
-    expect(runProblems(content).join(' ')).not.toMatch(/start/);
+    expect(runProblems(content, 'quick').join(' ')).not.toMatch(/start/);
   });
 
   // Three full content checks. Each lays out and changes every enemy's board many times, unless a check before it in
   // this file already has for the same enemies, pieces and rules (`boardProblems` keeps the answer), so it may take a while.
   it('can each find an attack, a block piece and a piece with two tabs among their own pieces and the generic ones', () => {
-    const without = (drop: (p: PieceDef) => boolean) => runProblems({ ...content, pieces: content.pieces.filter((p) => !drop(p)) }).join(' ');
+    const without = (drop: (p: PieceDef) => boolean) => runProblems({ ...content, pieces: content.pieces.filter((p) => !drop(p)) }, 'quick').join(' ');
     const tabs = (p: PieceDef) => p.ports.filter((port) => port.kind === 'tab').length;
     expect(without((p) => mainEffect(p) === 'block')).toContain(`${first.id}: neither its own pieces nor the generic ones include a block piece.`);
     expect(without((p) => mainEffect(p) === 'damage' || mainEffect(p) === 'bash')).toContain(`${first.id}: neither its own pieces nor the generic ones include an attack.`);

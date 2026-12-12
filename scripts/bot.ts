@@ -100,8 +100,11 @@ export function makeBot(defs: Defs, rules: Rules) {
     return out;
   }
 
-  /** Arrange from scratch for the fight about to start: grow outwards from the source many times, keep the best against round 1. */
-  function arrange(fresh: Fight, seed: number, fixed: string[] = [], keepOpen = false): Board {
+  /**
+   * Arrange from scratch for the fight about to start: grow outwards from the source many times, keep the best
+   * against round 1. With `careless`, grow once and keep that, whatever it scores (the choice report's careless arranger).
+   */
+  function arrange(fresh: Fight, seed: number, fixed: string[] = [], keepOpen = false, careless = false): Board {
     const rng = makeRng(seed);
     const board = fresh.board;
     // Pieces that cannot be moved stay; the rest are lifted and placed afresh.
@@ -112,7 +115,7 @@ export function makeBot(defs: Defs, rules: Rules) {
     };
     let best = board;
     let bestScore = score(board, fresh) + (keepOpen ? room(board) : 0);
-    for (let attempt = 0; attempt < 60; attempt++) {
+    for (let attempt = 0; attempt < (careless ? 1 : 60); attempt++) {
       let b = start;
       let waiting = Object.keys(board.pieces).filter((uid) => !fixed.includes(uid));
       for (let guard = 0; guard < 60 && waiting.length > 0; guard++) {
@@ -137,7 +140,7 @@ export function makeBot(defs: Defs, rules: Rules) {
       }
       // When pieces cannot be moved later, an arrangement with open tabs to build on is worth more.
       const s = score(b, fresh) + (keepOpen ? room(b) : 0);
-      if (s > bestScore) {
+      if (s > bestScore || careless) {
         bestScore = s;
         best = b;
       }
@@ -146,8 +149,8 @@ export function makeBot(defs: Defs, rules: Rules) {
   }
 
   /** Every single adjustment open to the party, with the fight it leads to and its score. */
-  function options(f: Fight, keepOpen: boolean): { fight: Fight; score: number }[] {
-    const out: { fight: Fight; score: number }[] = [];
+  function options(f: Fight, keepOpen: boolean): { op: Adjustment; fight: Fight; score: number }[] {
+    const out: { op: Adjustment; fight: Fight; score: number }[] = [];
     for (const piece of Object.values(f.board.pieces)) {
       if (f.movesLeft[piece.owner] <= 0) continue;
       // Look for openings with this piece lifted, so it can also be turned or re-seated where it is.
@@ -157,7 +160,7 @@ export function makeBot(defs: Defs, rules: Rules) {
       if (here) ops.push({ kind: 'bench', uid: piece.uid });
       for (const op of ops) {
         const r = adjust(f, defs, op);
-        if (r.ok) out.push({ fight: r.value, score: score(r.value.board, r.value) + (keepOpen ? room(r.value.board) : 0) });
+        if (r.ok) out.push({ op, fight: r.value, score: score(r.value.board, r.value) + (keepOpen ? room(r.value.board) : 0) });
       }
     }
     return out.sort((x, y) => y.score - x.score);
@@ -168,25 +171,32 @@ export function makeBot(defs: Defs, rules: Rules) {
    * first changes, take the best line found, and repeat while it helps.
    */
   function react(fight: Fight, keepOpen = false): Fight {
+    return reactSteps(fight, keepOpen).fight;
+  }
+
+  /** As `react`, with the adjustments it made, in order, so they can be played as actions. */
+  function reactSteps(fight: Fight, keepOpen = false): { fight: Fight; ops: Adjustment[] } {
     let f = fight;
+    const ops: Adjustment[] = [];
     for (;;) {
-      let best: Fight | null = null;
+      let best: { fight: Fight; ops: Adjustment[] } | null = null;
       let bestScore = score(f.board, f) + (keepOpen ? room(f.board) : 0) + 0.01;
       for (const first of options(f, keepOpen).slice(0, 8)) {
         if (first.score > bestScore) {
           bestScore = first.score;
-          best = first.fight;
+          best = { fight: first.fight, ops: [first.op] };
         }
         const second = options(first.fight, keepOpen)[0];
         if (second && second.score > bestScore) {
           bestScore = second.score;
-          best = second.fight;
+          best = { fight: second.fight, ops: [first.op, second.op] };
         }
       }
-      if (!best) return f;
-      f = best;
+      if (!best) return { fight: f, ops };
+      f = best.fight;
+      ops.push(...best.ops);
     }
   }
 
-  return { score, arrange, react };
+  return { score, arrange, react, reactSteps };
 }

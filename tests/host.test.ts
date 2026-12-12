@@ -3,7 +3,7 @@ import { HostCore } from '../src/net/host';
 import { tidyCode } from '../src/net/protocol';
 import { leave, makeBoard } from '../src/rules';
 import type { Action, Content, Run } from '../src/rules';
-import { testDefs, testEnemy, testRules, noFatigue } from './helpers';
+import { runPieces, testDefs, testEnemy, testRules, noFatigue } from './helpers';
 
 const tier = { healthPercent: 100, healthPercentPerStop: 0, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerStop: 0, strengthPercentPerFloor: 0, coinsPerPlayer: 10, rarePercent: 0 };
 const content: Content = {
@@ -26,7 +26,7 @@ const content: Content = {
     fatigue: noFatigue,
   },
   classes: [{ id: 'a', name: 'A', blurb: '', pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', pool: ['heal'] }],
-  pieces: Object.values(testDefs).filter((p) => !p.enemy),
+  pieces: runPieces,
   defs: testDefs,
   enemies: [testEnemy(1000, 1, 'dummy', 'normal'), testEnemy(1000, 1, 'dummy', 'elite'), testEnemy(1000, 1, 'dummy', 'boss')],
   events: [

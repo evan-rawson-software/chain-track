@@ -27,6 +27,7 @@ import {
   bossPrize,
   reroll,
   rerollCost,
+  RUN_VERSION,
   runDefs,
   sellPrice,
   sizeWeights,
@@ -37,7 +38,7 @@ import {
   travel,
 } from '../src/rules';
 import type { ClassDef, Content, EnemyDef, EventDef, EventEffect, MapRules, Mode, NodeKind, OpResult, PieceDef, Run, RunMap, RunRules } from '../src/rules';
-import { board, testDefs, testRules, noFatigue } from './helpers';
+import { board, runPieces, testDefs, testRules, noFatigue } from './helpers';
 
 const mapRules: MapRules = {
   stops: 8,
@@ -112,7 +113,7 @@ function contentWith(events: EventDef[], enemies?: EnemyDef[]): Content {
     run: runRules,
     classes,
     // The pieces that are dealt, sold and found. The enemies' own are not among them.
-    pieces: Object.values(testDefs).filter((p) => !p.enemy),
+    pieces: runPieces,
     defs: { ...testDefs, ...Object.fromEntries(all.flatMap((e) => e.unique).map((p) => [p.id, p])) },
     enemies: all,
     events: [event('rest', [{ op: 'healPercent', amount: 30 }]), ...events],
@@ -233,7 +234,7 @@ describe('a run', () => {
   it('starts in the starting shop with full health, each player\'s starting coins and no pieces', () => {
     const run = createRun(content, 3, 1, 'free');
     expect([run.phase, run.shop!.start, run.path]).toEqual(['shop', true, []]);
-    expect([run.health, run.maxHealth, run.purses, run.version]).toEqual([90, 90, [20, 20, 20], 10]);
+    expect([run.health, run.maxHealth, run.purses, run.version]).toEqual([90, 90, [20, 20, 20], RUN_VERSION]);
     expect(createRun(content, 1, 1, 'free').purses).toEqual([20]);
     expect(Object.keys(run.board.pieces)).toEqual([]);
     expect(run.board.benches).toEqual([[], [], []]);
@@ -1201,6 +1202,17 @@ describe('the starting shop', () => {
     expect(stillToBuy(broke, content)).toEqual([]);
     expect(leave(broke, content).ok).toBe(true);
   });
+
+  it('asks each player with their own coins: with two players owning nothing, only the one who can afford a piece must buy', () => {
+    const run = start(2);
+    const cheapest = (player: number) => Math.min(...run.shop!.stock.filter((item) => item !== null && item.player === player).map((item) => item!.price));
+    // Only Player 2 can afford something on their shelf.
+    const second = holding(run, [cheapest(0) - 1, cheapest(1)]);
+    expect(stillToBuy(second, content)).toEqual([1]);
+    expect(leave(second, content)).toEqual({ ok: false, reason: 'Player 2 has not bought a piece.' });
+    // And the other way round.
+    expect(stillToBuy(holding(run, [cheapest(0), cheapest(1) - 1]), content)).toEqual([0]);
+  });
 });
 
 describe('the shop', () => {
@@ -1394,11 +1406,11 @@ describe('fewer repeats', () => {
       expect(now).toHaveLength(4);
       for (const id of now) expect(owned).not.toContain(id);
       // Owning nothing: what the reroll replaced does not come back, unless it was every piece that meets
-      // a need (fork and tabs are the only pieces with two tabs).
+      // a need (fork and split are the only pieces with two tabs).
       const bare = holding(createRun(rep, 1, seed, 'free'), 100);
       const again = shelf(must(reroll(bare, rep, 0)), 0);
-      const forced = ['fork', 'tabs'].every((id) => shelf(bare, 0).includes(id));
-      for (const id of again) if (!forced || !['fork', 'tabs'].includes(id)) expect(shelf(bare, 0)).not.toContain(id);
+      const forced = ['fork', 'split'].every((id) => shelf(bare, 0).includes(id));
+      for (const id of again) if (!forced || !['fork', 'split'].includes(id)) expect(shelf(bare, 0)).not.toContain(id);
       // It still has what every shelf needs.
       const defs = after.shop!.stock.map((item) => after.generated[item!.def]);
       expect(defs.some((p) => mainEffect(p) === 'damage' || mainEffect(p) === 'bash')).toBe(true);

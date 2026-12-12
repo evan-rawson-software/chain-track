@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { actionKey, applyAction, createRun, makeBoard, needsEveryone, seatOf } from '../src/rules';
 import type { Action, Content, Run } from '../src/rules';
-import { testDefs, testEnemy, testRules, noFatigue } from './helpers';
+import { runPieces, testDefs, testEnemy, testRules, noFatigue } from './helpers';
 
 const content: Content = {
   rules: testRules,
@@ -27,7 +27,7 @@ const content: Content = {
     fatigue: noFatigue,
   },
   classes: [{ id: 'a', name: 'A', blurb: '', pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', pool: ['heal'] }],
-  pieces: Object.values(testDefs).filter((p) => !p.enemy),
+  pieces: runPieces,
   defs: testDefs,
   enemies: [testEnemy(15, 1, 'dummy', 'normal'), testEnemy(15, 1, 'dummy', 'elite'), testEnemy(15, 1, 'dummy', 'boss')],
   events: [

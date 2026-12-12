@@ -221,8 +221,14 @@ export interface Shop {
   rerolls: number[];
 }
 
+/**
+ * The version of a run's shape, saved with it and sent between players: a saved or sent run of another version is
+ * dropped. Bump it whenever the shape of `Run` (or of anything it holds) changes. Read it here, nowhere else.
+ */
+export const RUN_VERSION = 10;
+
 export interface Run {
-  version: 10;
+  version: typeof RUN_VERSION;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
@@ -667,7 +673,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
   const run: Run = {
-    version: 10,
+    version: RUN_VERSION,
     seed,
     draws: 0,
     mode,

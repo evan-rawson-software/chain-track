@@ -135,8 +135,17 @@ export function lookalikeProblems(pieces: PieceDef[]): string[] {
   return out;
 }
 
+/**
+ * How thoroughly the content check lays out and changes every enemy's board: `full` tries 10 seeds on the
+ * smallest board and 5 at each other height, `quick` 2 and 1. The game and the full test set use `full`; only
+ * the fast test set uses `quick`, which the test reviewer found catches 21 of 25 planted breakages of an
+ * enemy's set (2026-12-12).
+ */
+export type SweepDepth = 'quick' | 'full';
+const SWEEP_SEEDS: Record<SweepDepth, { base: number; other: number }> = { quick: { base: 2, other: 1 }, full: { base: 10, other: 5 } };
+
 /** Every problem found in the content. Empty when it is sound. */
-export function contentProblems(): string[] {
+export function contentProblems(depth: SweepDepth = 'full'): string[] {
   const out: string[] = [];
   const ids = new Set<string>();
   for (const p of pieceList) {
@@ -154,15 +163,19 @@ export function contentProblems(): string[] {
     ids.add(p.id);
     out.push(...pieceProblems(p));
   }
-  // The owner's rule: players heal at rests, not with pieces. No piece a player can be given may heal.
-  // A boss may still heal itself: a boss's own piece that heals is never offered after beating it (`fightOffers`).
-  const bosses = new Set(enemyList.filter((e) => e.tier === 'boss').map((e) => e.id));
-  for (const p of [...pieceList, ...uniqueList]) {
-    if (p.enemy !== undefined && bosses.has(p.enemy)) continue;
-    if (heals(p)) out.push(`${p.id}: a piece that players can be given must not heal.`);
-  }
-  out.push(...runProblems(content));
+  out.push(...healingProblems([...pieceList, ...uniqueList], enemyList));
+  out.push(...runProblems(content, depth));
   return out;
+}
+
+/**
+ * The owner's rule: players heal at rests, not with pieces. No piece a player can be given may heal: a written
+ * piece (generic or a class's) or an enemy's own. A boss may still heal itself: a boss's own piece that heals is
+ * never offered after beating it (`fightOffers`).
+ */
+export function healingProblems(pieces: PieceDef[], enemies: EnemyDef[]): string[] {
+  const bosses = new Set(enemies.filter((e) => e.tier === 'boss').map((e) => e.id));
+  return pieces.filter((p) => !(p.enemy !== undefined && bosses.has(p.enemy)) && heals(p)).map((p) => `${p.id}: a piece that players can be given must not heal.`);
 }
 
 const KINDS: NodeKind[] = ['fight', 'elite', 'event', 'shop', 'rest', 'boss'];
@@ -304,17 +317,27 @@ function earlyProblems(c: Content, e: EnemyDef, heights: number[]): string[] {
   return [];
 }
 
-/** What `boardProblems` found for an enemy, with the content it was found for: the same enemy in the same content gives the same answer. */
-const boardChecked = new WeakMap<EnemyDef, { defs: Defs; rules: Rules; run: RunRules; out: string[] }>();
+/**
+ * The early-fight check for one enemy, wherever it can be met in the run's first few fights (`earlyProblems`), on
+ * its own: empty for an enemy that cannot be met that early. `boardProblems` runs it after its sweep.
+ */
+export function earlyBoardProblems(c: Content, e: EnemyDef): string[] {
+  const early = floorsMeeting(c, e).filter((floor) => winsBefore(c, floor) < (c.run.earlyFights?.fights ?? 0));
+  return early.length > 0 ? earlyProblems(c, e, [...new Set(early.map((floor) => rowsGainedOn(c, floor)))]) : [];
+}
+
+/** What `boardProblems` found for an enemy, with the content and depth it was found for: the same enemy in the same content gives the same answer. */
+const boardChecked = new WeakMap<EnemyDef, { defs: Defs; rules: Rules; run: RunRules; depth: SweepDepth; out: string[] }>();
 
 /**
  * Can this enemy lay out and keep changing its board wherever it can be met, and from its simple pieces where it can
  * be met early? It reads only the enemy, the pieces, the rules and the run's rules, so the answer is kept for as long
  * as those are the same objects: the tests check many changes to the classes and pieces of one content.
  */
-function boardProblems(c: Content, e: EnemyDef): string[] {
+function boardProblems(c: Content, e: EnemyDef, depth: SweepDepth): string[] {
   const kept = boardChecked.get(e);
-  if (kept && kept.defs === c.defs && kept.rules === c.rules && kept.run === c.run) return kept.out;
+  if (kept && kept.defs === c.defs && kept.rules === c.rules && kept.run === c.run && kept.depth === depth) return kept.out;
+  const seeds = SWEEP_SEEDS[depth];
   const out: string[] = [];
   // Every enemy must be able to lay out a full board with one of its own pieces on it, for any party and
   // for every height a board can reach in a run (`rowsGainedOn`), on the floors where it can be met.
@@ -324,7 +347,7 @@ function boardProblems(c: Content, e: EnemyDef): string[] {
       const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
       const where = `${players} player${players > 1 ? 's' : ''}${gained > 0 ? ` and ${gained} row${gained > 1 ? 's' : ''} gained` : ''}`;
       // The smallest board, where pieces are tightest, is tried with the most seeds.
-      for (let seed = 1; seed <= (gained === 0 ? 10 : 5); seed++) {
+      for (let seed = 1; seed <= (gained === 0 ? seeds.base : seeds.other); seed++) {
         const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained);
         const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id);
         if (foe.placed.length < want || !own || findProblem(foe, c.defs)) out.push(`${e.id}: could not lay out its board for ${where} (seed ${seed * 7919}).`);
@@ -338,14 +361,13 @@ function boardProblems(c: Content, e: EnemyDef): string[] {
       }
     }
   }
-  const early = floorsMeeting(c, e).filter((floor) => winsBefore(c, floor) < (c.run.earlyFights?.fights ?? 0));
-  if (early.length > 0) out.push(...earlyProblems(c, e, [...new Set(early.map((floor) => rowsGainedOn(c, floor)))]));
-  boardChecked.set(e, { defs: c.defs, rules: c.rules, run: c.run, out });
+  out.push(...earlyBoardProblems(c, e));
+  boardChecked.set(e, { defs: c.defs, rules: c.rules, run: c.run, depth, out });
   return out;
 }
 
-/** Every problem with the content a run reads. Empty when it is sound. */
-export function runProblems(c: Content): string[] {
+/** Every problem with the content a run reads. Empty when it is sound. `depth` is how thoroughly enemies' boards are tried (`SweepDepth`). */
+export function runProblems(c: Content, depth: SweepDepth = 'full'): string[] {
   const out: string[] = [];
   const run = c.run;
   const sizes = new Set(c.pieces.filter((p) => !p.rare).map((p) => p.cells.length));
@@ -405,7 +427,7 @@ export function runProblems(c: Content): string[] {
     if (new Set(e.pool).size !== e.pool.length) out.push(`${e.id}: a piece is in its set twice.`);
     if (e.pool.length < c.run.rewards.offers) out.push(`${e.id}: its set is too small to choose a reward from.`);
     if (!whole(e.pieces)) out.push(`${e.id}: it needs at least one piece on its board.`);
-    out.push(...boardProblems(c, e));
+    out.push(...boardProblems(c, e, depth));
   }
 
   out.push(...floorProblems(c));
