@@ -5,6 +5,7 @@ import {
   beginFight,
   buy,
   buyHeal,
+  cannotPay,
   shopHeals,
   stillToBuy,
   chooseEvent,
@@ -27,6 +28,7 @@ import {
   reroll,
   rerollCost,
   runDefs,
+  sellPrice,
   sizeWeights,
   makeBoard,
   mainEffect,
@@ -122,6 +124,9 @@ const must = <T>(r: OpResult<T>): T => {
   if (!r.ok) throw new Error(r.reason);
   return r.value;
 };
+
+/** The run with each player holding these coins, or the coins given by seat. */
+const holding = (run: Run, coins: number | number[]): Run => ({ ...run, purses: run.purses.map((_, p) => (typeof coins === 'number' ? coins : coins[p])) });
 
 /** A map with one place at each stop, of these kinds, then the boss. */
 function line(...kinds: NodeKind[]): RunMap {
@@ -225,10 +230,11 @@ describe('the map', () => {
 });
 
 describe('a run', () => {
-  it('starts in the starting shop with full health, the starting coins and no pieces', () => {
+  it('starts in the starting shop with full health, each player\'s starting coins and no pieces', () => {
     const run = createRun(content, 3, 1, 'free');
     expect([run.phase, run.shop!.start, run.path]).toEqual(['shop', true, []]);
-    expect([run.health, run.maxHealth, run.coins]).toEqual([90, 90, 60]);
+    expect([run.health, run.maxHealth, run.purses, run.version]).toEqual([90, 90, [20, 20, 20], 9]);
+    expect(createRun(content, 1, 1, 'free').purses).toEqual([20]);
     expect(Object.keys(run.board.pieces)).toEqual([]);
     expect(run.board.benches).toEqual([[], [], []]);
     expect(run.board.placed).toEqual([]);
@@ -365,11 +371,11 @@ describe('fights in a run', () => {
     expect(locate(run.board, uid)).toMatchObject({ x: 0, y: 1 });
   });
 
-  it('pays coins for a win and offers each player a choice of different pieces', () => {
-    let run = must(travel(runOn(['fight'], content, 2), content, 0));
+  it('pays coins for a win, the same to each player, and offers each player a choice of different pieces', () => {
+    let run = holding(must(travel(runOn(['fight'], content, 2), content, 0)), [20, 3]);
     run = winFight(run);
     expect(run.phase).toBe('reward');
-    expect(run.coins).toBe(40 + 20);
+    expect(run.purses).toEqual([20 + 10, 3 + 10]);
     expect(run.offers!.length).toBe(2);
     for (const list of run.offers!) expect(new Set(list).size).toBe(3);
   });
@@ -433,24 +439,24 @@ describe('fights in a run', () => {
     expect([run.phase, run.offers]).toEqual(['map', null]);
   });
 
-  it('pays the skip coins into the purse each time a player skips, and nothing for a piece taken', () => {
+  it('pays the skip coins to the player who skips, each time, and nothing for a piece taken', () => {
     const c: Content = { ...content, run: { ...runRules, rewards: { ...runRules.rewards, skipCoins: 7 } } };
     let run = winFight(must(travel(runOn(['fight'], c, 2), c, 0)), c);
-    const coins = run.coins;
+    const [a, b] = run.purses;
     // Taking a piece pays nothing.
-    expect(must(pickReward(run, c, 0, 0)).coins).toBe(coins);
-    // Each player who skips pays into the one purse, so two skips pay twice.
-    run = must(pickReward(run, c, 0, null));
-    expect(run.coins).toBe(coins + 7);
+    expect(must(pickReward(run, c, 0, 0)).purses).toEqual([a, b]);
+    // A skip pays the player who skipped, and nobody else.
     run = must(pickReward(run, c, 1, null));
-    expect([run.coins, run.phase]).toEqual([coins + 14, 'map']);
+    expect(run.purses).toEqual([a, b + 7]);
+    run = must(pickReward(run, c, 0, null));
+    expect([run.purses, run.phase]).toEqual([[a + 7, b + 7], 'map']);
   });
 
   it('pays nothing for a skip when the skip coins are 0', () => {
     let run = winFight(must(travel(runOn(['fight'], content, 2), content, 0)));
-    const coins = run.coins;
+    const coins = run.purses;
     run = must(pickReward(must(pickReward(run, content, 0, null)), content, 1, null));
-    expect(run.coins).toBe(coins);
+    expect(run.purses).toEqual(coins);
   });
 
   it('offers a rare piece after a hard fight, and forgets it if nobody takes it', () => {
@@ -695,7 +701,7 @@ describe('three floors', () => {
       expect(r.offers!.every((o) => o !== null && o.length === 3)).toBe(true);
       expect([r.floor, r.path, r.health, r.rowsGained, r.board.height]).toEqual([floor, [], r.maxHealth, floor - 1, before.board.height + 1]);
       expect(r.climb).toEqual({ healed: before.maxHealth - before.health, rows: 1 });
-      expect(r.coins).toBe(before.coins + runRules.tiers.boss.coinsPerPlayer * 2);
+      expect(r.purses).toEqual(before.purses.map((coins) => coins + runRules.tiers.boss.coinsPerPlayer));
       r = must(pickReward(must(pickReward(r, c3, 0, null)), c3, 1, null));
       expect(r.phase).toBe('map');
       expect(reachable(r.map, r.path).length).toBeGreaterThan(0);
@@ -870,15 +876,24 @@ describe('fixed mode: pieces on the board cannot be moved', () => {
     const [ee, blk] = run.board.benches[0];
     run = must(arrange(run, content, { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 }));
     run = must(travel(must(pickReward(winFight(run), content, 0, null)), content, 0));
-    run = { ...run, coins: 100 };
+    run = holding(run, 100);
     expect(sell(run, content, ee).ok).toBe(false);
     expect(freeCost(run, content)).toBe(15);
     run = must(freePiece(run, content, ee));
-    expect([run.coins, run.locked, locate(run.board, ee), run.board.benches[0].includes(ee)]).toEqual([85, [blk], null, true]);
+    expect([run.purses, run.locked, locate(run.board, ee), run.board.benches[0].includes(ee)]).toEqual([[85], [blk], null, true]);
     expect(freePiece(run, content, ee).ok).toBe(false);
     expect(freeCost(run, content)).toBe(25);
-    expect(freePiece({ ...run, coins: 24 }, content, blk).ok).toBe(false);
+    expect(freePiece(holding(run, 24), content, blk)).toEqual({ ok: false, reason: 'That costs 25 coins and you have 24.' });
     expect(sell(run, content, ee).ok).toBe(true);
+  });
+
+  it('frees a fixed piece with its owner\'s coins, whoever else could pay', () => {
+    let run = must(travel(runOn(['fight', 'shop'], content, 2, 'fixed'), content, 0));
+    run = must(travel(must(pickReward(must(pickReward(winFight(run), content, 0, null)), content, 1, null)), content, 0));
+    const ee = Object.values(run.board.pieces).find((p) => p.def === 'ee')!;
+    expect([ee.owner, run.locked]).toEqual([0, [ee.uid]]);
+    expect(freePiece(holding(run, [14, 500]), content, ee.uid)).toEqual({ ok: false, reason: 'That costs 15 coins and Player 1 has 14.' });
+    expect(must(freePiece(holding(run, [15, 7]), content, ee.uid)).purses).toEqual([0, 7]);
   });
 });
 
@@ -892,9 +907,10 @@ describe('events', () => {
     return must(chooseEvent(run, c, index));
   };
 
-  it('changes coins and health by the amount for each player', () => {
-    expect(choose(event('e', [{ op: 'gainCoins', amount: 5 }]), 2).coins).toBe(50);
-    expect(choose(event('e', [{ op: 'loseCoins', amount: 5 }]), 2).coins).toBe(30);
+  it('changes coins and health by the amount for each player, coins in each player\'s own', () => {
+    expect(choose(event('e', [{ op: 'gainCoins', amount: 5 }]), 2, { purses: [20, 3] }).purses).toEqual([25, 8]);
+    expect(choose(event('e', [{ op: 'loseCoins', amount: 5 }]), 2, { purses: [20, 7] }).purses).toEqual([15, 2]);
+    expect(choose(event('e', [{ op: 'gainCoins', amount: 5 }]), 1).purses).toEqual([25]);
     expect(choose(event('e', [{ op: 'heal', amount: 4 }]), 2, { health: 10 }).health).toBe(18);
     expect(choose(event('e', [{ op: 'heal', amount: 40 }]), 2, { health: 10 }).health).toBe(60);
     expect(choose(event('e', [{ op: 'healPercent', amount: 30 }]), 2, { health: 10 }).health).toBe(28);
@@ -907,11 +923,16 @@ describe('events', () => {
     expect(choose(event('e', [{ op: 'loseHealth', amount: 50 }]), 1, { health: 6 }).health).toBe(1);
   });
 
-  it('refuses a choice the party cannot pay for', () => {
-    const { run, c } = at(event('e', [{ op: 'loseCoins', amount: 15 }], []), 2, { coins: 29 });
-    expect(chooseEvent(run, c, 0).ok).toBe(false);
-    expect(chooseEvent({ ...run, coins: 30 }, c, 0).ok).toBe(true);
+  it('refuses a choice that any player cannot pay their share of, and says who', () => {
+    // Player 2 is short, however much Player 1 has.
+    const { run, c } = at(event('e', [{ op: 'loseCoins', amount: 15 }], []), 3, { purses: [100, 14, 15] });
+    expect(cannotPay(run, c.events[1].choices[0])).toEqual([1]);
+    expect(chooseEvent(run, c, 0)).toEqual({ ok: false, reason: 'Player 2 does not have 15 coins.' });
+    expect(chooseEvent(holding(run, [14, 14, 15]), c, 0)).toEqual({ ok: false, reason: 'Player 1 and Player 2 do not have 15 coins.' });
+    expect(must(chooseEvent(holding(run, [100, 15, 15]), c, 0)).purses).toEqual([85, 0, 0]);
     expect(chooseEvent(run, c, 1).ok).toBe(true);
+    const alone = at(event('e', [{ op: 'loseCoins', amount: 15 }], []), 1, { purses: [14] });
+    expect(chooseEvent(alone.run, alone.c, 0)).toEqual({ ok: false, reason: 'You do not have 15 coins.' });
   });
 
   it('allows one choice, then the party moves on to the map', () => {
@@ -991,11 +1012,11 @@ describe('events', () => {
     const { run, c } = at(event('e', [{ op: 'pick', sizes: [2, 3] }]), 2);
     const paid: Content = { ...c, run: { ...c.run, rewards: { ...c.run.rewards, skipCoins: 5 } } };
     let r = must(leave(must(chooseEvent(run, paid, 0)), paid));
-    const coins = r.coins;
+    const [a, b] = r.purses;
     r = must(pickReward(r, paid, 0, 0));
-    expect(r.coins).toBe(coins);
+    expect(r.purses).toEqual([a, b]);
     r = must(pickReward(r, paid, 1, null));
-    expect([r.coins, r.phase]).toEqual([coins + 5, 'map']);
+    expect([r.purses, r.phase]).toEqual([[a, b + 5], 'map']);
   });
 
   it('can lead to a fight, which pays as that tier does', () => {
@@ -1003,7 +1024,7 @@ describe('events', () => {
     let r = must(leave(must(chooseEvent(run, c, 0)), c));
     expect([r.phase, r.encounter]).toMatchObject(['arrange', { enemyId: 'tough', tier: 'elite' }]);
     r = winFight(r, c);
-    expect([r.phase, r.coins]).toEqual(['reward', 40]);
+    expect([r.phase, r.purses]).toEqual(['reward', [40]]);
     expect(must(pickReward(r, c, 0, null)).phase).toBe('map');
   });
 
@@ -1077,7 +1098,8 @@ describe('the starting shop', () => {
     const refused = buy(run, content, theirs, 0);
     expect(refused).toEqual({ ok: false, reason: 'That is on another player\'s shelf.' });
     const after = must(buy(run, content, theirs, 1));
-    expect(after.coins).toBe(40 - run.shop!.stock[theirs]!.price);
+    // Paid from that player's own coins.
+    expect(after.purses).toEqual([20, 20 - run.shop!.stock[theirs]!.price]);
     expect(after.board.benches[1].map((uid) => after.board.pieces[uid].def)).toEqual([run.shop!.stock[theirs]!.def]);
   });
 
@@ -1088,11 +1110,11 @@ describe('the starting shop', () => {
     expect(placed.ok).toBe(true);
   });
 
-  it('rerolls a player\'s unsold pieces for coins, 5 then 10 then 15, and leaves the sold places and the other shelves alone', () => {
-    const run = must(buy({ ...start(), coins: 200 }, content, 0, 0));
+  it('rerolls a player\'s unsold pieces for their own coins, 5 then 10 then 15, and leaves the sold places and the other shelves alone', () => {
+    const run = must(buy(holding(start(), 200), content, 0, 0));
     expect(rerollCost(run, content, 0)).toBe(5);
     const once = must(reroll(run, content, 0));
-    expect(once.coins).toBe(run.coins - 5);
+    expect(once.purses).toEqual([run.purses[0] - 5, 200]);
     expect(once.shop!.stock[0]).toBeNull();
     // Player 2's shelf is as it was.
     expect(shelf(once, 1)).toEqual(shelf(run, 1));
@@ -1102,14 +1124,14 @@ describe('the starting shop', () => {
     expect(rerollCost(once, content, 0)).toBe(10);
     expect(rerollCost(once, content, 1)).toBe(5);
     const twice = must(reroll(once, content, 0));
-    expect([twice.coins, rerollCost(twice, content, 0)]).toEqual([once.coins - 10, 15]);
+    expect([twice.purses[0], rerollCost(twice, content, 0)]).toEqual([once.purses[0] - 10, 15]);
     // The same seed and the same steps give the same shelf.
     expect(must(reroll(run, content, 0))).toEqual(once);
   });
 
   it('keeps an attack, a block piece and a piece with two tabs on a full shelf after a reroll', () => {
     for (let seed = 1; seed <= 30; seed++) {
-      const after = must(reroll({ ...start(1, seed), coins: 100 }, content, 0));
+      const after = must(reroll(holding(start(1, seed), 100), content, 0));
       const run = after.shop!.stock.map((item) => after.generated[item!.def]);
       expect(run.some((p) => mainEffect(p) === 'damage' || mainEffect(p) === 'bash')).toBe(true);
       expect(run.some((p) => mainEffect(p) === 'block')).toBe(true);
@@ -1117,10 +1139,10 @@ describe('the starting shop', () => {
     }
   });
 
-  it('refuses a reroll the party cannot pay for, or of an empty shelf', () => {
-    const r = reroll({ ...start(), coins: 4 }, content, 0);
-    expect(r).toEqual({ ok: false, reason: 'A reroll costs 5 coins and the party has 4.' });
-    const empty = { ...start(1), coins: 500 };
+  it('refuses a reroll the player cannot pay for, even when another could, or of an empty shelf', () => {
+    expect(reroll(holding(start(1), 4), content, 0)).toEqual({ ok: false, reason: 'A reroll costs 5 coins and you have 4.' });
+    expect(reroll(holding(start(), [500, 4]), content, 1)).toEqual({ ok: false, reason: 'A reroll costs 5 coins and Player 2 has 4.' });
+    const empty = holding(start(1), 500);
     const bare = [0, 1, 2, 3].reduce((run, i) => must(buy(run, content, i, 0)), empty);
     expect(reroll(bare, content, 0).ok).toBe(false);
     expect(reroll(start(), content, 5).ok).toBe(false);
@@ -1129,7 +1151,7 @@ describe('the starting shop', () => {
   it('is left for the map, with floor 1 ahead and the coins not spent', () => {
     const run = must(buy(start(1), content, 0, 0));
     const on = must(leave(run, content));
-    expect([on.phase, on.shop, on.path, on.coins]).toEqual(['map', null, [], run.coins]);
+    expect([on.phase, on.shop, on.path, on.purses]).toEqual(['map', null, [], run.purses]);
     expect(on.board.benches[0].length).toBe(1);
     expect(reachable(on.map, on.path).length).toBeGreaterThan(0);
   });
@@ -1147,7 +1169,7 @@ describe('the starting shop', () => {
   });
 
   it('with several players, is not left while any of them has no piece, and says who', () => {
-    const run = { ...start(3), coins: 500 };
+    const run = holding(start(3), 500);
     const on = (r: Run, player: number) => r.shop!.stock.findIndex((item) => item !== null && item.player === player);
     expect(leave(run, content)).toEqual({ ok: false, reason: 'Player 1, Player 2 and Player 3 have not bought a piece.' });
     const one = must(buy(run, content, on(run, 1), 1));
@@ -1157,20 +1179,22 @@ describe('the starting shop', () => {
     expect(leave(must(buy(two, content, on(two, 2), 2)), content).ok).toBe(true);
   });
 
-  it('lets off a player who cannot afford any piece left on their shelf, since the coins are shared', () => {
+  it('lets off a player who cannot afford any piece left on their shelf with their own coins', () => {
     const run = start(2);
     const theirs = run.shop!.stock.findIndex((item) => item !== null && item.player === 1);
     const bought = must(buy(run, content, theirs, 1));
     const cheapest = Math.min(...bought.shop!.stock.filter((item) => item !== null && item.player === 0).map((item) => item!.price));
-    expect(leave({ ...bought, coins: cheapest }, content)).toEqual({ ok: false, reason: 'Player 1 has not bought a piece.' });
-    const broke = { ...bought, coins: cheapest - 1 };
+    expect(leave(holding(bought, [cheapest, 0]), content)).toEqual({ ok: false, reason: 'Player 1 has not bought a piece.' });
+    // Another player's coins do not count: Player 1 alone is short.
+    const broke = holding(bought, [cheapest - 1, 500]);
     expect(stillToBuy(broke, content)).toEqual([]);
     expect(leave(broke, content).ok).toBe(true);
   });
 });
 
 describe('the shop', () => {
-  const shop = (players = 1, coins = 100, c: Content = content): Run => ({ ...must(travel(runOn(['shop', 'fight'], c, players), c, 0)), coins });
+  /** A shop, with each player holding `coins`. */
+  const shop = (players = 1, coins = 100, c: Content = content): Run => holding(must(travel(runOn(['shop', 'fight'], c, players), c, 0)), coins);
 
   it('stocks different ordinary pieces at the price for their size, and a rare one', () => {
     const run = shop();
@@ -1182,23 +1206,24 @@ describe('the shop', () => {
     expect([runDefs(run, content)[stock[3].def].rare, stock[3].price]).toEqual([true, 80]);
   });
 
-  it('sells a piece to the player named, once, for coins the party has', () => {
+  it('sells a piece to the player named, once, for that player\'s own coins', () => {
     const run = shop(2);
     // A generic piece, which either player may take.
     const at = run.shop!.stock.findIndex((item) => !classes.some((c) => c.pool.includes(baseOf(item!.def))) && !runDefs(run, content)[item!.def].rare);
     const item = run.shop!.stock[at]!;
     const after = must(buy(run, content, at, 1));
-    expect(after.coins).toBe(100 - item.price);
+    expect(after.purses).toEqual([100, 100 - item.price]);
     // The player gets the very copy that was on the shelf.
     expect(after.board.benches[1].map((uid) => after.board.pieces[uid].def)).toContain(item.def);
     expect(after.shop!.stock[at]).toBeNull();
     expect(buy(after, content, at, 1).ok).toBe(false);
-    expect(buy({ ...run, coins: item.price - 1 }, content, at, 1).ok).toBe(false);
+    // Refused when the buyer is short, though the other player could pay.
+    expect(buy(holding(run, [500, item.price - 1]), content, at, 1)).toEqual({ ok: false, reason: `That costs ${item.price} coins and Player 2 has ${item.price - 1}.` });
     expect(buy(run, content, at, 5).ok).toBe(false);
   });
 
   it('stocks generic pieces and pieces of the classes in the party, and sells a class\'s piece only to that class', () => {
-    const stockOf = (players: number, seed: number, picked?: string[]) => must(travel({ ...begin(content, players, seed, 'free', picked), map: line('shop', 'fight'), coins: 500 }, content, 0));
+    const stockOf = (players: number, seed: number, picked?: string[]) => must(travel(holding({ ...begin(content, players, seed, 'free', picked), map: line('shop', 'fight') }, 500), content, 0));
     // Alone as class "a", no shop has a piece of class "b".
     const alone = Array.from({ length: 40 }, (_, seed) => stockOf(1, seed + 1)).flatMap((run) => run.shop!.stock.map((item) => baseOf(item!.def)));
     expect(alone.some((def) => classes[0].pool.includes(def))).toBe(true);
@@ -1228,35 +1253,43 @@ describe('the shop', () => {
     const run = shop();
     const bar = run.board.benches[0][2];
     const after = must(sell(run, content, bar));
-    expect(after.coins).toBe(110);
+    expect(after.purses).toEqual([110]);
     expect(after.board.pieces[bar]).toBeUndefined();
     expect(after.board.benches[0]).not.toContain(bar);
     expect(sell(after, content, bar).ok).toBe(false);
   });
 
-  it('heals a quarter of full health once a visit, for a price for each player', () => {
+  it('pays for a piece sold into its owner\'s coins', () => {
+    const run = shop(2);
+    const theirs = run.board.benches[1][0];
+    const price = sellPrice(runDefs(run, content)[run.board.pieces[theirs].def], content);
+    expect(must(sell(run, content, theirs)).purses).toEqual([100, 100 + price]);
+  });
+
+  it('heals a quarter of full health once a visit, for a price for each player, paid by the player who buys it', () => {
     const run = { ...shop(2), health: 20 };
-    const after = must(buyHeal(run, content));
-    expect([after.health, after.coins]).toEqual([35, 80]);
-    expect(buyHeal(after, content).ok).toBe(false);
-    expect(buyHeal({ ...run, coins: 19 }, content).ok).toBe(false);
-    expect(buyHeal({ ...run, health: 60 }, content).ok).toBe(false);
+    const after = must(buyHeal(run, content, 1));
+    expect([after.health, after.purses]).toEqual([35, [100, 80]]);
+    expect(buyHeal(after, content, 0).ok).toBe(false);
+    expect(buyHeal(holding(run, [500, 19]), content, 1)).toEqual({ ok: false, reason: 'That costs 20 coins and Player 2 has 19.' });
+    expect(buyHeal({ ...run, health: 60 }, content, 0).ok).toBe(false);
+    expect(buyHeal(run, content, 2).ok).toBe(false);
   });
 
   it('sells no healing when the rules set what a heal restores to nothing', () => {
     const none: Content = { ...content, run: { ...runRules, shop: { ...runRules.shop, heal: { coinsPerPlayer: 10, percent: 0 } } } };
     expect(shopHeals(content)).toBe(true);
     expect(shopHeals(none)).toBe(false);
-    const r = buyHeal({ ...shop(2), health: 20 }, none);
+    const r = buyHeal({ ...shop(2), health: 20 }, none, 0);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toBe('Shops do not sell healing.');
   });
 
-  it('rerolls its shared stock, a rare piece for a rare one, for a price that rises in that shop', () => {
+  it('rerolls its shared stock, a rare piece for a rare one, for a price that rises in that shop, paid by the player who rerolls', () => {
     const run = must(buy(shop(2), content, 0, 0));
     expect([run.shop!.start, rerollCost(run, content, 0), rerollCost(run, content, 1)]).toEqual([false, 5, 5]);
     const once = must(reroll(run, content, 1));
-    expect(once.coins).toBe(run.coins - 5);
+    expect(once.purses).toEqual([run.purses[0], run.purses[1] - 5]);
     expect(once.shop!.stock[0]).toBeNull();
     const stock = once.shop!.stock.slice(1).map((item) => item!);
     expect(stock.map((item) => item.def)).not.toEqual(run.shop!.stock.slice(1).map((item) => item!.def));
@@ -1266,7 +1299,7 @@ describe('the shop', () => {
     expect(once.generated[run.shop!.stock[3]!.def]).toBeUndefined();
     // One shelf for the party: either player's reroll raises the price for both.
     expect([rerollCost(once, content, 0), rerollCost(once, content, 1)]).toEqual([10, 10]);
-    expect(reroll({ ...once, coins: 9 }, content, 0).ok).toBe(false);
+    expect(reroll(holding(once, [9, 500]), content, 0)).toEqual({ ok: false, reason: 'A reroll costs 10 coins and Player 1 has 9.' });
   });
 
   it('is left for the map', () => {
@@ -1344,14 +1377,14 @@ describe('fewer repeats', () => {
   it('rerolls a starting shelf without what the player owns, and with none of what it replaced while others will do', () => {
     const owned = ['fork', 'ee', 'blk', 'bar'];
     for (const seed of seeds) {
-      const run = owning({ ...createRun(rep, 1, seed, 'free'), coins: 100 }, rep, [owned]);
+      const run = owning(holding(createRun(rep, 1, seed, 'free'), 100), rep, [owned]);
       const after = must(reroll(run, rep, 0));
       const now = shelf(after, 0);
       expect(now).toHaveLength(4);
       for (const id of now) expect(owned).not.toContain(id);
       // Owning nothing: what the reroll replaced does not come back, unless it was every piece that meets
       // a need (fork and tabs are the only pieces with two tabs).
-      const bare = { ...createRun(rep, 1, seed, 'free'), coins: 100 };
+      const bare = holding(createRun(rep, 1, seed, 'free'), 100);
       const again = shelf(must(reroll(bare, rep, 0)), 0);
       const forced = ['fork', 'tabs'].every((id) => shelf(bare, 0).includes(id));
       for (const id of again) if (!forced || !['fork', 'tabs'].includes(id)) expect(shelf(bare, 0)).not.toContain(id);
@@ -1364,7 +1397,7 @@ describe('fewer repeats', () => {
 
   it('stocks a shop with what the party does not own, unless every player who may take a piece owns it', () => {
     const shopFor = (c: Content, seed: number, owned: string[][], picked?: string[]) =>
-      must(travel(owning({ ...begin(c, owned.length, seed, 'free', picked), map: line('shop', 'fight'), coins: 500 }, c, owned), c, 0));
+      must(travel(owning(holding({ ...begin(c, owned.length, seed, 'free', picked), map: line('shop', 'fight') }, 500), c, owned), c, 0));
     // Alone: everything but three pieces owned, so those three are stocked.
     const left = ['tt', 'bar', 'ell'];
     const mine = [...generic, 'fork'].filter((id) => !left.includes(id));
@@ -1384,7 +1417,7 @@ describe('fewer repeats', () => {
 
   it('rerolls a shop without what it replaced while there are others', () => {
     for (const seed of seeds) {
-      const run = { ...must(travel(owning({ ...begin(rep, 1, seed, 'free'), map: line('shop', 'fight') }, rep, [['ee']]), rep, 0)), coins: 100 };
+      const run = holding(must(travel(owning({ ...begin(rep, 1, seed, 'free'), map: line('shop', 'fight') }, rep, [['ee']]), rep, 0)), 100);
       const after = must(reroll(run, rep, 0));
       const now = shelf(after, undefined);
       expect(now).toHaveLength(3);

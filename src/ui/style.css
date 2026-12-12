@@ -1505,6 +1505,61 @@ button.quiet {
   color: var(--red);
 }
 
+/* Each player's coins in one pill, with several players on one device; a player's dot before their amount.
+   With four players the pills may not fit beside where the party is: then they go on a line of their own. */
+.run-strip:has(.strip-coins.all) {
+  flex-wrap: wrap;
+}
+
+.run-strip:has(.strip-coins.all) .strip-where {
+  min-width: 9em;
+}
+
+.run-strip:has(.strip-coins.all) .strip-pills {
+  margin-left: auto;
+}
+
+.strip-coins.all {
+  gap: 7px;
+  padding: 0 9px;
+}
+
+.purse {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.owner-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  flex: none;
+}
+
+/* A player's coins beside their name, or on the "Buying for" buttons. */
+.coins-beside {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 700;
+}
+
+h2 .coins-beside,
+.owned-block > .fine .coins-beside {
+  margin-left: 8px;
+}
+
+h2 .coins-beside {
+  font-size: 15px;
+}
+
+.segmented .coins-beside {
+  margin-left: 4px;
+  font-size: 13px;
+}
+
 /* The coin icon has its own colours. On a button that cannot be pressed it is faded with the rest. */
 .price:disabled .icon {
   opacity: 0.45;

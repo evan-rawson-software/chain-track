@@ -452,7 +452,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
         h('span', { class: 'fine' }, KIND_NAME[run.encounter?.tier === 'boss' ? 'boss' : run.encounter?.tier === 'elite' ? 'elite' : 'fight']),
       ),
       seatStrip(),
-      statusStrip(run, content, false),
+      statusStrip(run, content, false, app.session ? app.session.seat() : null),
       inFight && over && !resultOpen() ? resultView(f, false) : null,
       enemyView(f, foeSteps),
       h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' }, state.playing ? 'The sparks run…' : ''),

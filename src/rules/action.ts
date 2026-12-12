@@ -33,10 +33,11 @@ export type Action =
   | { kind: 'chooseEvent'; index: number }
   | { kind: 'leave' }
   | { kind: 'buy'; index: number; player: number }
-  /** Replace what is left on the player's shelf, for coins. */
+  /** Replace what is left on the player's shelf (a shared shop's shared one), paid from the player's coins. */
   | { kind: 'reroll'; player: number }
   | { kind: 'sell'; uid: string }
-  | { kind: 'buyHeal' }
+  /** Buy the shop's heal, from the player's own coins. */
+  | { kind: 'buyHeal'; player: number }
   | { kind: 'freePiece'; uid: string };
 
 /** The run after an action, and what happened in the round if it played one. */
@@ -70,15 +71,15 @@ export function applyAction(run: Run, content: Content, action: Action): OpResul
     case 'sell':
       return plain(sell(run, content, action.uid));
     case 'buyHeal':
-      return plain(buyHeal(run, content));
+      return plain(buyHeal(run, content, action.player));
     case 'freePiece':
       return plain(freePiece(run, content, action.uid));
   }
 }
 
 /**
- * Whose action this is. A piece is moved, sold or freed by its owner, and a
- * player chooses, buys and rerolls for themselves. Null when anyone in the party may do it.
+ * Whose action this is, and so whose coins pay for it. A piece is moved, sold or
+ * freed by its owner, and a player chooses, buys, rerolls and heals for themselves. Null when anyone in the party may do it.
  */
 export function seatOf(run: Run, action: Action): number | null {
   switch (action.kind) {
@@ -91,6 +92,7 @@ export function seatOf(run: Run, action: Action): number | null {
     case 'pickReward':
     case 'buy':
     case 'reroll':
+    case 'buyHeal':
       return action.player;
     default:
       return null;

@@ -1,7 +1,8 @@
 // A run: three floors, each a map of fights, events, shops and rests that ends
 // in a boss. The party carries its health, coins, pieces and board from place
-// to place. Beating a floor's boss heals the party, adds a row to the board and
-// opens the next floor's map; beating the last floor's boss wins the run.
+// to place; each player has coins of their own. Beating a floor's boss heals the
+// party, adds a row to the board and opens the next floor's map; beating the
+// last floor's boss wins the run.
 //
 // Words: a "floor" is one of the big parts of a run, and only that. A "stop" is
 // one row of a floor's map (map.ts). A board's "rows" are its rows of cells.
@@ -118,7 +119,7 @@ export interface RunRules {
     /** Healing, as a percent of full health. */
     healPercent: number;
   };
-  /** The party's coins at the start, for each player. Most are spent in the starting shop. */
+  /** Each player's coins at the start. Most are spent in the starting shop. */
   startingCoinsPerPlayer: number;
   /**
    * The shop a run begins in. Each player has a shelf of their own of this many
@@ -143,7 +144,7 @@ export interface RunRules {
      * that applies is used. The same numbers decide what sizes an enemy reaches for when it builds its board.
      */
     sizeWeights: { floor: number; stop: number; weights: Record<string, number> }[];
-    /** Coins paid into the party's purse each time a player skips a choice of pieces (proposed). 0 pays nothing. */
+    /** Coins paid to the player who skips a choice of pieces, each time (proposed). 0 pays nothing. */
     skipCoins: number;
   };
   shop: {
@@ -221,7 +222,7 @@ export interface Shop {
 }
 
 export interface Run {
-  version: 8;
+  version: 9;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
@@ -244,8 +245,11 @@ export interface Run {
   climb: { healed: number; rows: number } | null;
   health: number;
   maxHealth: number;
-  /** One purse for the party. */
-  coins: number;
+  /**
+   * Each player's coins, by seat: a player buys, rerolls and frees with their own, and what
+   * a fight or an event pays is shared out evenly (decided 2026-12-11; until then one purse for the party).
+   */
+  purses: number[];
   /** The party's board and every piece it owns. The arrangement is kept between fights. */
   board: Board;
   /**
@@ -282,6 +286,23 @@ export interface Run {
 }
 
 const fail = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
+
+/** The party's coins all together, as the end of a run counts them. */
+export function partyCoins(run: Run): number {
+  return run.purses.reduce((a, b) => a + b, 0);
+}
+
+/** "Player 1, Player 2 and Player 3". */
+function playerList(players: number[]): string {
+  const names = players.map((player) => `Player ${player + 1}`);
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** A refusal for a player short of coins: "That costs 20 coins and you have 6.", or "… and Player 2 has 6." with several. */
+function short(run: Run, what: string, cost: number, player: number): { ok: false; reason: string } {
+  const has = run.purses[player];
+  return fail(`${what} costs ${cost} coins and ${run.players === 1 ? 'you have' : `Player ${player + 1} has`} ${has}.`);
+}
 const draft = (run: Run): Run => JSON.parse(JSON.stringify(run)) as Run;
 
 /** A generator for the run's next random choice. Each call moves the run on, so no two choices share one. */
@@ -646,7 +667,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
   const run: Run = {
-    version: 8,
+    version: 9,
     seed,
     draws: 0,
     mode,
@@ -659,7 +680,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
     climb: null,
     health: maxHealth,
     maxHealth,
-    coins: content.run.startingCoinsPerPlayer * players,
+    purses: Array.from({ length: players }, () => content.run.startingCoinsPerPlayer),
     board: makeBoard(content.rules, Array.from({ length: players }, () => [])),
     generated: {},
     pieceCount: 0,
@@ -872,7 +893,8 @@ export function finishFight(run: Run, content: Content): OpResult<Run> {
   }
   d.fightsWon += 1;
   d.lastEnemy = d.encounter!.enemyId;
-  d.coins += content.run.tiers[tier].coinsPerPlayer * d.players;
+  // What the fight pays is shared out evenly: the same amount to each player.
+  d.purses = d.purses.map((coins) => coins + content.run.tiers[tier].coinsPerPlayer);
   if (tier === 'boss' && onLastFloor(d, content)) {
     d.phase = 'won';
     return { ok: true, value: d };
@@ -888,7 +910,7 @@ export function finishFight(run: Run, content: Content): OpResult<Run> {
 
 /**
  * A player takes one of their offered pieces, or skips with `choice` null. A skip pays
- * `rewards.skipCoins` into the party's purse, after a fight and after an event's offer alike.
+ * `rewards.skipCoins` to the player who skipped, after a fight and after an event's offer alike.
  */
 export function pickReward(run: Run, content: Content, player: number, choice: number | null): OpResult<Run> {
   const list = run.phase === 'reward' ? run.offers?.[player] : null;
@@ -896,7 +918,7 @@ export function pickReward(run: Run, content: Content, player: number, choice: n
   if (choice !== null && !list[choice]) return fail('There is no such piece on offer.');
   const d = draft(run);
   if (choice !== null) addPiece(d, player, list[choice]);
-  else d.coins += content.run.rewards.skipCoins;
+  else d.purses[player] += content.run.rewards.skipCoins;
   d.offers![player] = null;
   if (d.offers!.every((o) => o === null)) advance(d, content);
   return { ok: true, value: d };
@@ -961,9 +983,15 @@ export function travel(run: Run, content: Content, index: number): OpResult<Run>
 
 // ---- events ---------------------------------------------------------------
 
-/** The coins a choice costs the party. */
-export function choiceCost(run: Run, choice: EventChoice): number {
-  return choice.effects.reduce((n, e) => n + (e.op === 'loseCoins' ? e.amount * run.players : 0), 0);
+/** The coins a choice costs each player. */
+export function choiceCost(choice: EventChoice): number {
+  return choice.effects.reduce((n, e) => n + (e.op === 'loseCoins' ? e.amount : 0), 0);
+}
+
+/** The players who cannot pay their share of what a choice costs. The choice can be made only when there are none. */
+export function cannotPay(run: Run, choice: EventChoice): number[] {
+  const cost = choiceCost(choice);
+  return run.purses.map((coins, player) => (coins < cost ? player : -1)).filter((player) => player >= 0);
 }
 
 export function chooseEvent(run: Run, content: Content, index: number): OpResult<Run> {
@@ -971,17 +999,22 @@ export function chooseEvent(run: Run, content: Content, index: number): OpResult
   if (!event || run.event!.chosen !== null) return fail('There is nothing to choose.');
   const choice = event.choices[index];
   if (!choice) return fail('There is no such choice.');
-  if (choiceCost(run, choice) > run.coins) return fail('The party does not have the coins for that.');
+  const broke = cannotPay(run, choice);
+  if (broke.length > 0) {
+    const cost = choiceCost(choice);
+    if (run.players === 1) return fail(`You do not have ${cost} coins.`);
+    return fail(`${playerList(broke)} ${broke.length === 1 ? 'does' : 'do'} not have ${cost} coins.`);
+  }
   const d = draft(run);
   const n = d.players;
   const changes: PieceChange[] = [];
   for (const effect of choice.effects) {
     switch (effect.op) {
       case 'gainCoins':
-        d.coins += effect.amount * n;
+        d.purses = d.purses.map((coins) => coins + effect.amount);
         break;
       case 'loseCoins':
-        d.coins = Math.max(0, d.coins - effect.amount * n);
+        d.purses = d.purses.map((coins) => Math.max(0, coins - effect.amount));
         break;
       case 'heal':
         d.health = Math.min(d.maxHealth, d.health + effect.amount * n);
@@ -1084,9 +1117,9 @@ export function buy(run: Run, content: Content, index: number, player: number): 
     const cls = classOfPiece(content, item.def)!;
     return fail(`That is a ${cls.name} piece. Only a ${cls.name} can take it.`);
   }
-  if (item.price > run.coins) return fail(`That costs ${item.price} coins and the party has ${run.coins}.`);
+  if (item.price > run.purses[player]) return short(run, 'That', item.price, player);
   const d = draft(run);
-  d.coins -= item.price;
+  d.purses[player] -= item.price;
   addPiece(d, player, item.def);
   d.shop!.stock[index] = null;
   return { ok: true, value: d };
@@ -1097,7 +1130,7 @@ export function sell(run: Run, content: Content, uid: string): OpResult<Run> {
   if (run.phase !== 'shop' || !piece) return fail('That cannot be sold here.');
   if (run.locked.includes(uid)) return fail('That piece is fixed to the board. Free it first.');
   const d = draft(run);
-  d.coins += sellPrice(runDefs(run, content)[piece.def], content);
+  d.purses[piece.owner] += sellPrice(runDefs(run, content)[piece.def], content);
   removePiece(d, uid);
   prune(d);
   return { ok: true, value: d };
@@ -1108,15 +1141,17 @@ export function shopHeals(content: Content): boolean {
   return content.run.shop.heal.percent > 0;
 }
 
-export function buyHeal(run: Run, content: Content): OpResult<Run> {
+/** Buy the shop's heal, paid from `player`'s coins. Shops sell none in the prototype's content. */
+export function buyHeal(run: Run, content: Content, player: number): OpResult<Run> {
   if (run.phase !== 'shop' || !run.shop) return fail('There is no shop here.');
+  if (player < 0 || player >= run.players) return fail('There is no such player.');
   if (!shopHeals(content)) return fail('Shops do not sell healing.');
   if (run.shop.healed) return fail('The shop has no more to give.');
   if (run.health >= run.maxHealth) return fail('The party is at full health.');
   const cost = healCost(run, content);
-  if (cost > run.coins) return fail(`That costs ${cost} coins and the party has ${run.coins}.`);
+  if (cost > run.purses[player]) return short(run, 'That', cost, player);
   const d = draft(run);
-  d.coins -= cost;
+  d.purses[player] -= cost;
   d.health = Math.min(d.maxHealth, d.health + Math.floor((d.maxHealth * content.run.shop.heal.percent) / 100));
   d.shop!.healed = true;
   return { ok: true, value: d };
@@ -1132,8 +1167,8 @@ export function rerollCost(run: Run, content: Content, player: number): number {
 }
 
 /**
- * Replace every piece still for sale on this player's shelf with new ones, for
- * coins. In the starting shop that is the player's own shelf, drawn by the same
+ * Replace every piece still for sale on this player's shelf with new ones, paid
+ * from that player's coins, even for a shared shelf. In the starting shop that is the player's own shelf, drawn by the same
  * rules as at first; in any other shop it is the shared stock, drawn as that
  * shop draws it, a rare piece for a rare piece. Places already sold stay empty.
  */
@@ -1144,10 +1179,10 @@ export function reroll(run: Run, content: Content, player: number): OpResult<Run
   const places = run.shop.stock.map((item, i) => (item && (!run.shop!.start || item.player === player) ? i : -1)).filter((i) => i >= 0);
   if (places.length === 0) return fail('There is nothing left to reroll.');
   const cost = rerollCost(run, content, player);
-  if (cost > run.coins) return fail(`A reroll costs ${cost} coins and the party has ${run.coins}.`);
+  if (cost > run.purses[player]) return short(run, 'A reroll', cost, player);
   const d = draft(run);
   const shop = d.shop!;
-  d.coins -= cost;
+  d.purses[player] -= cost;
   shop.rerolls[shelf] = (shop.rerolls[shelf] ?? 0) + 1;
   const defs = runDefs(d, content);
   if (shop.start) {
@@ -1178,15 +1213,19 @@ export function reroll(run: Run, content: Content, player: number): OpResult<Run
   return { ok: true, value: d };
 }
 
-/** Fixed mode: pay to take a fixed piece off the board. It goes to its owner's spare pieces and can be placed again. */
+/**
+ * Fixed mode: pay to take a fixed piece off the board, from its owner's coins. It goes
+ * to its owner's spare pieces and can be placed again.
+ */
 export function freePiece(run: Run, content: Content, uid: string): OpResult<Run> {
   if (run.phase !== 'shop' || !run.locked.includes(uid)) return fail('That piece is not fixed to the board.');
   const cost = freeCost(run, content);
-  if (cost > run.coins) return fail(`That costs ${cost} coins and the party has ${run.coins}.`);
+  const owner = run.board.pieces[uid].owner;
+  if (cost > run.purses[owner]) return short(run, 'That', cost, owner);
   const lifted = benchPiece(run.board, runDefs(run, content), uid);
   if (!lifted.ok) return lifted;
   const d = draft({ ...run, board: lifted.value });
-  d.coins -= cost;
+  d.purses[owner] -= cost;
   d.freed += 1;
   d.locked = d.locked.filter((u) => u !== uid);
   return { ok: true, value: d };
@@ -1195,14 +1234,14 @@ export function freePiece(run: Run, content: Content, uid: string): OpResult<Run
 /** Leave a shop, or move on from an event once a choice has been made. */
 /**
  * The players who must still buy a piece before the party leaves the starting shop: those who own
- * none. A player who cannot afford any piece left on their own shelf is let off, since the party's
- * coins are shared and another player may have spent them. Empty everywhere but the starting shop.
+ * none. A player who cannot afford any piece left on their own shelf with their own coins is let off,
+ * since rerolls may have spent them, so a party is never stuck. Empty everywhere but the starting shop.
  */
 export function stillToBuy(run: Run, content: Content): number[] {
   if (run.phase !== 'shop' || !run.shop?.start) return [];
   const owns = (player: number) => Object.values(run.board.pieces).some((p) => p.owner === player);
   const canBuy = (player: number) =>
-    run.shop!.stock.some((item) => item !== null && item.player === player && item.price <= run.coins && mayTake(run, content, item.def, player));
+    run.shop!.stock.some((item) => item !== null && item.player === player && item.price <= run.purses[player] && mayTake(run, content, item.def, player));
   return Array.from({ length: run.players }, (_, player) => player).filter((player) => !owns(player) && canBuy(player));
 }
 
@@ -1212,9 +1251,7 @@ export function leave(run: Run, content: Content): OpResult<Run> {
   const owing = stillToBuy(run, content);
   if (owing.length > 0) {
     if (run.players === 1) return fail('Buy a piece first.');
-    const names = owing.map((player) => `Player ${player + 1}`);
-    const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-    return fail(`${who} ${names.length === 1 ? 'has' : 'have'} not bought a piece.`);
+    return fail(`${playerList(owing)} ${owing.length === 1 ? 'has' : 'have'} not bought a piece.`);
   }
   const d = draft(run);
   advance(d, content);

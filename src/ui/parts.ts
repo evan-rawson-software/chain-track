@@ -17,6 +17,37 @@ export const pieceName = (def: PieceDef): string => (def.rare ? `★ ${def.name}
 /** "1 cell", "3 cells": for events that give or take a piece of a size. A piece's own facts do not say its size, which shows. */
 const cells = (n: number): string => `${n} cell${n === 1 ? '' : 's'}`;
 
+/**
+ * The coin counter for the top of a screen: one player's coins, or, with
+ * `player` null and several players, each player's coins in one pill, after a
+ * dot of their colour. A dot marks whose coins they are whenever several play.
+ */
+export function coinCounter(run: Run, player: number | null): HTMLElement {
+  const known = player !== null && player >= 0 && player < run.players;
+  if (run.players === 1 || known) {
+    const who = known ? player : 0;
+    return h(
+      'span',
+      { class: 'pill strip-coins', title: run.players > 1 ? `Player ${who + 1}'s coins` : 'Coins' },
+      run.players > 1 ? ownerDot(who) : null,
+      icon('coin'),
+      String(run.purses[who]),
+    );
+  }
+  return h(
+    'span',
+    { class: 'pill strip-coins all', title: 'Coins', 'aria-label': run.purses.map((coins, p) => `Player ${p + 1}: ${coins} coins`).join(', ') },
+    icon('coin'),
+    run.purses.map((coins, p) => h('span', { class: 'purse' }, ownerDot(p), String(coins))),
+  );
+}
+
+/** A small dot of a player's colour. */
+const ownerDot = (player: number): HTMLElement => h('span', { class: 'owner-dot', style: `background:${OWNER_COLOR[player]}` });
+
+/** A player's coins beside their name, where a screen lists the players: the coin icon and the amount. */
+export const coinsBeside = (coins: number): HTMLElement => h('span', { class: 'coins-beside', title: 'Coins' }, icon('coin'), String(coins));
+
 /** What the screen has to say just now, such as why the rules refused something. Null when there is nothing. */
 export const messageLine = (text: string | null): HTMLElement | null => (text ? h('div', { class: 'message', role: 'status' }, text) : null);
 
@@ -91,10 +122,11 @@ function effectLine(e: EventEffect, run: Run): string {
   const each = n > 1 ? 'Each player' : 'You';
   const s = n > 1 ? 's' : '';
   switch (e.op) {
+    // Each player has coins of their own, so a choice gives or costs each their share.
     case 'gainCoins':
-      return `Gain ${e.amount * n} coins.`;
+      return n > 1 ? `Each player gains ${e.amount} coins.` : `Gain ${e.amount} coins.`;
     case 'loseCoins':
-      return `Pay ${e.amount * n} coins.`;
+      return n > 1 ? `Each player pays ${e.amount} coins.` : `Pay ${e.amount} coins.`;
     case 'heal':
       return `Heal ${e.amount * n}.`;
     case 'healPercent':

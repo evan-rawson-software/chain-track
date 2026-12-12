@@ -71,9 +71,11 @@ describe('actions', () => {
     expect(run.phase).toBe('map');
     run = go(run, { kind: 'travel', index: 0 });
     expect(run.phase).toBe('shop');
-    const coins = run.coins;
+    const coins = run.purses;
     run = go(run, { kind: 'buy', index: 0, player: 1 });
-    expect(run.coins).toBeLessThan(coins);
+    // The buyer pays; the other player's coins are untouched.
+    expect(run.purses[0]).toBe(coins[0]);
+    expect(run.purses[1]).toBeLessThan(coins[1]);
     expect(go(run, { kind: 'leave' }).phase).toBe('map');
   });
 
@@ -83,7 +85,7 @@ describe('actions', () => {
     const mine = run.shop!.stock.findIndex((item) => item!.player === 1);
     const price = run.shop!.stock[mine]!.price;
     run = go(run, { kind: 'buy', index: mine, player: 1 }, { kind: 'reroll', player: 0 });
-    expect(run.coins).toBe(40 - price - 5);
+    expect(run.purses).toEqual([20 - 5, 20 - price]);
     expect(run.board.benches.map((bench) => bench.length)).toEqual([0, 1]);
     const first = run.shop!.stock.findIndex((item) => item !== null && item.player === 0);
     expect(go(run, { kind: 'buy', index: first, player: 0 }, { kind: 'leave' }).phase).toBe('map');
@@ -108,10 +110,11 @@ describe('actions', () => {
     expect(seatOf(start, { kind: 'pickReward', player: 1, choice: 0 })).toBe(1);
     expect(seatOf(start, { kind: 'buy', index: 0, player: 1 })).toBe(1);
     expect(seatOf(start, { kind: 'reroll', player: 1 })).toBe(1);
+    expect(seatOf(start, { kind: 'buyHeal', player: 1 })).toBe(1);
   });
 
   it('belong to anyone when they are not about one player\'s pieces', () => {
-    for (const action of [{ kind: 'travel', index: 0 }, { kind: 'beginFight' }, { kind: 'round' }, { kind: 'finishFight' }, { kind: 'leave' }, { kind: 'buyHeal' }, { kind: 'chooseEvent', index: 0 }] as Action[]) {
+    for (const action of [{ kind: 'travel', index: 0 }, { kind: 'beginFight' }, { kind: 'round' }, { kind: 'finishFight' }, { kind: 'leave' }, { kind: 'chooseEvent', index: 0 }] as Action[]) {
       expect(seatOf(start, action)).toBeNull();
     }
   });
@@ -119,7 +122,7 @@ describe('actions', () => {
   it('wait for everyone when they move the whole party on', () => {
     const shared = (['travel', 'beginFight', 'round', 'finishFight', 'chooseEvent', 'leave'] as const).map((kind) => needsEveryone({ kind, index: 0 } as Action));
     expect(shared).toEqual([true, true, true, true, true, true]);
-    expect([needsEveryone(place), needsEveryone({ kind: 'buyHeal' }), needsEveryone({ kind: 'sell', uid: ee })]).toEqual([false, false, false]);
+    expect([needsEveryone(place), needsEveryone({ kind: 'buyHeal', player: 0 }), needsEveryone({ kind: 'sell', uid: ee })]).toEqual([false, false, false]);
   });
 
   it('have the same key when two players ask for the same thing', () => {

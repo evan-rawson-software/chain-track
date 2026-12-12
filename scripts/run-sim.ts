@@ -16,7 +16,7 @@ import {
   buy,
   buyHeal,
   chooseEvent,
-  choiceCost,
+  cannotPay,
   createRun,
   currentNode,
   fightRound,
@@ -30,6 +30,7 @@ import {
   onBoard,
   pathOf,
   STEP,
+  partyCoins,
   pickReward,
   reachable,
   reroll,
@@ -82,7 +83,7 @@ interface StartNote {
 }
 
 /**
- * The starting shop. Each player in turn spends their share of the purse: the
+ * The starting shop. Each player in turn spends their own coins: the
  * strongest piece on their shelf that the party's pieces can link to, an
  * attack and a block piece first and then a piece with two tabs if the party
  * has none, keeping enough for four pieces in all, and nothing without a tab
@@ -113,7 +114,7 @@ function startShop(start: Run): { run: Run; note: StartNote } {
         want(run, d) + (!mine.some(attack) && attack(d) ? 1000 : 0) + (!mine.some(block) && block(d) ? 1000 : 0) + (!party.some(twoTabs) && twoTabs(d) ? 500 : 0);
       const shelf = run.shop!.stock
         .map((item, i) => ({ item, i }))
-        .filter(({ item }) => item && item.player === player && item.price <= Math.min(budget, run.coins) && budget - item.price >= reserve && links(defs[item.def]));
+        .filter(({ item }) => item && item.player === player && item.price <= Math.min(budget, run.purses[player]) && budget - item.price >= reserve && links(defs[item.def]));
       if (shelf.length > 0) {
         shelf.sort((a, b) => worth(defs[b.item!.def]) - worth(defs[a.item!.def]));
         budget -= shelf[0].item!.price;
@@ -122,7 +123,7 @@ function startShop(start: Run): { run: Run; note: StartNote } {
         continue;
       }
       const cost = rerollCost(run, content, player);
-      if (rerolls < 2 && cost + cheapest <= Math.min(budget, run.coins)) {
+      if (rerolls < 2 && cost + cheapest <= Math.min(budget, run.purses[player])) {
         const again = reroll(run, content, player);
         if (!again.ok) break;
         run = again.value;
@@ -136,7 +137,7 @@ function startShop(start: Run): { run: Run; note: StartNote } {
     if (bought === 0) {
       const cheap = run.shop!.stock
         .map((item, i) => ({ item, i }))
-        .filter(({ item }) => item && item.player === player && item.price <= run.coins && mayTake(run, content, item.def, player))
+        .filter(({ item }) => item && item.player === player && item.price <= run.purses[player] && mayTake(run, content, item.def, player))
         .sort((a, b) => a.item!.price - b.item!.price)[0];
       if (cheap) {
         run = must(buy(run, content, cheap.i, player));
@@ -146,7 +147,7 @@ function startShop(start: Run): { run: Run; note: StartNote } {
     note.bought.push(bought);
     note.rerolls += rerolls;
   }
-  note.coinsLeft = run.coins;
+  note.coinsLeft = partyCoins(run);
   return { run: must(leave(run, content)), note };
 }
 
@@ -222,7 +223,7 @@ function playRun(seed: number) {
     } else if (run.phase === 'event') {
       const event = content.events.find((e) => e.id === run.event!.id)!;
       if (run.event!.chosen === null) {
-        const open = event.choices.map((c, i) => ({ c, i })).filter(({ c }) => choiceCost(run, c) <= run.coins);
+        const open = event.choices.map((c, i) => ({ c, i })).filter(({ c }) => cannotPay(run, c).length === 0);
         // A hurt party does not pick a fight or pay in blood.
         const hurt = run.health * 2 < run.maxHealth;
         const safe = open.filter(({ c }) => !hurt || !c.effects.some((x) => x.op === 'fight' || x.op === 'loseHealth'));
@@ -230,17 +231,23 @@ function playRun(seed: number) {
         run = must(chooseEvent(run, content, from[rng.int(from.length)].i));
       } else run = must(leave(run, content));
     } else if (run.phase === 'shop') {
-      if (run.health * 10 < run.maxHealth * 7 && healCost(run, content) <= run.coins) {
-        const healed = buyHeal(run, content);
+      // The richest player pays for a heal.
+      const richest = run.purses.indexOf(Math.max(...run.purses));
+      if (run.health * 10 < run.maxHealth * 7 && healCost(run, content) <= run.purses[richest]) {
+        const healed = buyHeal(run, content, richest);
         if (healed.ok) run = healed.value;
       }
       for (;;) {
-        const stock = run.shop!.stock.map((item, i) => ({ item, i })).filter(({ item }) => item && item.price <= run.coins);
+        // Who may take a piece and can pay for it with their own coins: a class's piece goes only to that class.
+        const buyersOf = (def: string, price: number) => {
+          const cls = classOfPiece(content, def);
+          return run.board.benches.map((_, owner) => owner).filter((owner) => (!cls || run.classes[owner] === cls.id) && price <= run.purses[owner]);
+        };
+        const stock = run.shop!.stock.map((item, i) => ({ item, i })).filter(({ item }) => item && buyersOf(item.def, item.price).length > 0);
         if (stock.length === 0) break;
         stock.sort((a, b) => want(run, defs[b.item!.def]) - want(run, defs[a.item!.def]));
-        // The piece goes to the player with the fewest who may take it: a class's piece goes only to that class.
-        const cls = classOfPiece(content, stock[0].item!.def);
-        const buyers = run.board.benches.map((_, owner) => owner).filter((owner) => !cls || run.classes[owner] === cls.id);
+        // The piece goes to the player with the fewest of those who may take it and can pay.
+        const buyers = buyersOf(stock[0].item!.def, stock[0].item!.price);
         const count = (owner: number) => Object.values(run.board.pieces).filter((p) => p.owner === owner).length;
         buyers.sort((a, b) => count(a) - count(b));
         run = must(buy(run, content, stock[0].i, buyers[0]));
@@ -262,7 +269,7 @@ function playRun(seed: number) {
     pieces: owned.length,
     cells: owned.reduce((n, p) => n + defs[p.def].cells.length, 0),
     boardCells: run.board.width * run.board.height,
-    coins: run.coins,
+    coins: partyCoins(run),
     health: run.health,
     maxHealth: run.maxHealth,
   };

@@ -191,6 +191,23 @@ describe('who may do what', () => {
     expect(core.act(0, { kind: 'buy', index: 0, player: 1 })).toMatchObject({ kind: 'refused' });
   });
 
+  it('lets a player spend only their own coins, never another player\'s', () => {
+    const core = game();
+    const run = core.start(5);
+    const theirs = run.shop!.stock.findIndex((item) => item!.player === 1);
+    const price = run.shop!.stock[theirs]!.price;
+    // The guest buys with their own coins; the host's are untouched.
+    expect(core.act(1, { kind: 'buy', index: theirs, player: 1 }).kind).toBe('done');
+    expect(core.run!.purses).toEqual([20, 20 - price]);
+    // Nothing the guest asks for is paid from the host's coins.
+    expect(core.act(1, { kind: 'reroll', player: 0 })).toEqual({ kind: 'refused', reason: 'That belongs to another player.' });
+    expect(core.act(1, { kind: 'buyHeal', player: 0 })).toEqual({ kind: 'refused', reason: 'That belongs to another player.' });
+    // A guest short of coins is refused, however many the host has.
+    core.run = { ...core.run!, purses: [500, 4] };
+    expect(core.act(1, { kind: 'reroll', player: 1 })).toEqual({ kind: 'refused', reason: 'A reroll costs 5 coins and Player 2 has 4.' });
+    expect(core.run.purses).toEqual([500, 4]);
+  });
+
   it('passes on the rules\' own refusal', () => {
     const core = game();
     begin(core);

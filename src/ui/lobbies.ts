@@ -2,6 +2,7 @@
 // lobbies with their choice of class and run settings, Settings, and the
 // goodbye after Exit.
 
+import { partyCoins } from '../rules';
 import type { Mode } from '../rules';
 import { forgetHost, savedHost, saveName } from '../net/session';
 import { CODE_LENGTH, tidyCode } from '../net/protocol';
@@ -137,7 +138,7 @@ export function makeLobbies(app: App) {
             h(
               'p',
               { class: 'fine' },
-              `${app.saved.players > 1 ? `${app.saved.players} players, ` : ''}${app.saved.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move'}. ${app.saved.shop?.start ? 'Not yet set out' : `F${whereShort(app.saved).slice(1)}`}, ${app.saved.health} of ${app.saved.maxHealth} health, ${app.saved.coins} coins.`,
+              `${app.saved.players > 1 ? `${app.saved.players} players, ` : ''}${app.saved.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move'}. ${app.saved.shop?.start ? 'Not yet set out' : `F${whereShort(app.saved).slice(1)}`}, ${app.saved.health} of ${app.saved.maxHealth} health, ${partyCoins(app.saved)} coins.`,
             ),
             h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary', onclick: resumeRun }, 'Carry on')),
           )

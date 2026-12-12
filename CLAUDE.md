@@ -124,7 +124,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   the bottom.
 - The board can be arranged on the map and in the starting shop as well as before a fight
   (`canArrange` in `run.ts`). The party cannot set out from the starting shop while a player
-  owns no piece, unless that player can afford nothing on their shelf (the owner's rule; the
+  owns no piece, unless that player can afford nothing on their shelf with their own coins (the owner's rule; the
   exception is a proposal): `stillToBuy` in `run.ts`, which `leave` checks and "Set out" asks.
 - **The pieces for sale in a shop are cards of one height on wide screens** (the owner's request): the
   `.shelf` grid in `style.css`, as tall as its tallest card, in every shop from 900px; on a phone each
@@ -291,7 +291,7 @@ decides it into `Run.encounter.early`, the fight keeps the rule in `Fight.foeSim
 take it as their last argument. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
 beaten enemy's pool, always one of the pieces only it has (a new copy, not the one on its board); one from the pool of the player's
 class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal). Taking none
-(`pickReward` with `choice: null`) is "Skip" and pays `rewards.skipCoins` coins into the purse, for an event's
+(`pickReward` with `choice: null`) is "Skip" and pays `rewards.skipCoins` coins to the player who skipped, for an event's
 offer of pieces too (the owner's word and "about 10"; the rest a proposal). After a
 boss, the enemy's own place never offers a piece that heals (`heals` in `strength.ts`); with none
 left it is a generic piece. So the content check lets only a boss's own pieces heal.
@@ -318,6 +318,12 @@ returns a run in the starting shop on floor 1; leaving it goes to the map. `appl
 later, sent between players. Every function takes a `Content` bundle (rules, run rules, pieces,
 enemies, events); the app passes the real one from `content.ts` and the tests pass a small fixed
 one. Randomness comes from the run's seed and its `draws` counter (`rngOf`), never from elsewhere.
+Each player has coins of their own, `Run.purses` by seat (the owner's decision, 2026-12-11): what a
+fight or an event pays goes to each player, and an action is paid by the player it belongs to
+(`seatOf` in `action.ts`: the buyer, the player rerolling, the owner of a piece sold or freed), never
+by another. An event's cost needs every player to afford their share (`cannotPay`). The screens show
+the coins of the player on the device or acting (`coinCounter` in `parts.ts`); `partyCoins` is the total.
+A change to a run's shape bumps `Run.version` (9), which `appstate.ts` and `session.ts` check.
 
 **Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;
 `content/run.json` `floors`, one entry a floor with its boss). A **stop** is one row of a floor's
