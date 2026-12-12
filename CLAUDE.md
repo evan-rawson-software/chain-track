@@ -289,7 +289,10 @@ lays the board out itself, reads them off the party's board), and `changeFoe` ke
 the board has. `contentProblems()` checks that every enemy can lay out a board and keep changing it
 for every party size and every height it can meet on the floors where it appears (`rowsGainedOn`),
 so a change to a pool can fail the content test. The enemy's pieces are a percent as strong as
-written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
+written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. Every
+amount (health 200 a player, damage, block and the rest) was multiplied by 5 on 2026-12-12 (the owner's
+decision) so that this percent, not the least a hit can do (1), decides how hard an enemy hits; the
+strength rules' weights in `strength.ts` were multiplied with them. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
 the screens, so what an enemy's piece says it does is what it does. In a run's first few fights (the owner's rule) an
 enemy builds and changes its board only from its simple pieces and none of its own: `earlyFights` in
 `content/run.json` holds how many fights and what counts as simple (`isSimple` in `strength.ts`); `startEncounter`
@@ -329,7 +332,7 @@ fight or an event pays goes to each player, and an action is paid by the player 
 (`seatOf` in `action.ts`: the buyer, the player rerolling, the owner of a piece sold or freed), never
 by another. An event's cost needs every player to afford their share (`cannotPay`). The screens show
 the coins of the player on the device or acting (`coinCounter` in `parts.ts`); `partyCoins` is the total.
-A change to a run's shape bumps `Run.version` (9), which `appstate.ts` and `session.ts` check.
+A change to a run's shape bumps `Run.version` (10), which `appstate.ts` and `session.ts` check.
 
 **Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;
 `content/run.json` `floors`, one entry a floor with its boss). A **stop** is one row of a floor's

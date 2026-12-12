@@ -74,7 +74,7 @@
       "healthPercent": 35,
       "healthPercentPerStop": 7,
       "healthPercentPerFloor": 100,
-      "strengthPercent": 6,
+      "strengthPercent": 10,
       "strengthPercentPerStop": 1,
       "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 10,
@@ -86,7 +86,7 @@
       "healthPercentPerFloor": 110,
       "strengthPercent": 9,
       "strengthPercentPerStop": 1,
-      "strengthPercentPerFloor": 3,
+      "strengthPercentPerFloor": 2,
       "coinsPerPlayer": 20,
       "rarePercent": 100
     },
@@ -94,9 +94,9 @@
       "healthPercent": 90,
       "healthPercentPerStop": 7,
       "healthPercentPerFloor": 150,
-      "strengthPercent": 8,
+      "strengthPercent": 10,
       "strengthPercentPerStop": 1,
-      "strengthPercentPerFloor": 3,
+      "strengthPercentPerFloor": 2,
       "coinsPerPlayer": 20,
       "rarePercent": 0
     }

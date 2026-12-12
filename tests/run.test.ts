@@ -233,7 +233,7 @@ describe('a run', () => {
   it('starts in the starting shop with full health, each player\'s starting coins and no pieces', () => {
     const run = createRun(content, 3, 1, 'free');
     expect([run.phase, run.shop!.start, run.path]).toEqual(['shop', true, []]);
-    expect([run.health, run.maxHealth, run.purses, run.version]).toEqual([90, 90, [20, 20, 20], 9]);
+    expect([run.health, run.maxHealth, run.purses, run.version]).toEqual([90, 90, [20, 20, 20], 10]);
     expect(createRun(content, 1, 1, 'free').purses).toEqual([20]);
     expect(Object.keys(run.board.pieces)).toEqual([]);
     expect(run.board.benches).toEqual([[], [], []]);

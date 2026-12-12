@@ -38,10 +38,10 @@ export function makeBot(defs: Defs, rules: Rules) {
   function score(board: Board, fight: Fight): number {
     const c = clash({ ...fight, board }, defs, rules);
     const damage = fight.enemy.health - c.enemyHealth;
-    if (c.result === 'won') return 10000 + damage;
+    if (c.result === 'won') return 50000 + damage;
     const taken = fight.party.health - c.partyHealth;
     const reached = new Set(pathOf(board, defs).map((v) => v.uid)).size;
-    return damage - 1.5 * taken - (c.result === 'lost' ? 500 : 0) + 0.1 * reached;
+    return damage - 1.5 * taken - (c.result === 'lost' ? 2500 : 0) + 0.5 * reached;
   }
 
   /** Empty cells where a new piece's socket could link on: in front of an open tab, or at a source. */
@@ -81,7 +81,7 @@ export function makeBot(defs: Defs, rules: Rules) {
       }
       total += seen.size;
     }
-    return Math.min(36, total * 2);
+    return Math.min(180, total * 10);
   }
 
   /** Every way to put this piece so one of its connectors meets an opening. */

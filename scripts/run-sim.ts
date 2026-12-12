@@ -71,7 +71,7 @@ function want(run: Run, def: PieceDef): number {
   }
   const fits = run.board.placed.length === 0 || def.ports.some((port) => port.kind === 'socket' && open.has(port.type));
   const tabs = def.ports.filter((port) => port.kind === 'tab').length;
-  return strength + (fits ? 100 : 0) + (tabs > 0 ? 20 : 0);
+  return strength + (fits ? 500 : 0) + (tabs > 0 ? 100 : 0);
 }
 
 /** What the automated party did in the starting shop. */
@@ -111,7 +111,7 @@ function startShop(start: Run): { run: Run; note: StartNote } {
         (tabs.size > 0 || d.ports.some((port) => port.kind === 'tab'));
       const reserve = cheapest * Math.max(0, 4 - bought - 1);
       const worth = (d: PieceDef) =>
-        want(run, d) + (!mine.some(attack) && attack(d) ? 1000 : 0) + (!mine.some(block) && block(d) ? 1000 : 0) + (!party.some(twoTabs) && twoTabs(d) ? 500 : 0);
+        want(run, d) + (!mine.some(attack) && attack(d) ? 5000 : 0) + (!mine.some(block) && block(d) ? 5000 : 0) + (!party.some(twoTabs) && twoTabs(d) ? 2500 : 0);
       const shelf = run.shop!.stock
         .map((item, i) => ({ item, i }))
         .filter(({ item }) => item && item.player === player && item.price <= Math.min(budget, run.purses[player]) && budget - item.price >= reserve && links(defs[item.def]));

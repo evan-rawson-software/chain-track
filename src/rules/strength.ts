@@ -5,11 +5,13 @@ import type { Effect, PieceDef, SimpleRule } from './types';
 
 /**
  * A rough measure of how hard a piece hits, for checking that strength follows
- * the connectors: damage counts every hit, block, heal and weaken count as
- * written, and a point of extra Charge counts as 4.
+ * the connectors: damage counts every hit, block and heal count as written, and
+ * a point of extra Charge counts as 20. Effects that are not amounts (a percent,
+ * a count of hits stopped, a stagger) are weighed in the same units as a hit,
+ * so their weights were multiplied by 5 with every amount (2026-12-12).
  */
 export function pieceStrength(p: PieceDef): number {
-  return p.effects.reduce((n, e) => n + effectStrength(e), 0) + (p.anchor ? 2 : 0);
+  return p.effects.reduce((n, e) => n + effectStrength(e), 0) + (p.anchor ? 10 : 0);
 }
 
 /** What one effect adds to a piece's strength. */
@@ -26,10 +28,10 @@ export function effectStrength(e: Effect): number {
     case 'block':
       return Math.floor((e.amount * (e.wounded ? 3 : 2)) / 2) + extra(e);
     case 'charge':
-      return e.amount * 4;
-    // Weaken is a percent: three points of it count as one.
+      return e.amount * 20;
+    // Weaken is a percent: three points of it count as five.
     case 'weaken':
-      return Math.floor(e.amount / 3);
+      return Math.floor(e.amount / 3) * 5;
     case 'thorns':
       return e.amount * 4;
     // Burn lands once for each piece the other side has yet to fire: counted as four.
@@ -37,31 +39,31 @@ export function effectStrength(e: Effect): number {
       return e.amount * 4;
     // A ward stops one hit, whatever its size.
     case 'ward':
-      return e.amount * 5;
+      return e.amount * 25;
     // Expose is a percent, like weaken.
     case 'expose':
-      return Math.floor(e.amount / 3);
+      return Math.floor(e.amount / 3) * 5;
     // Stolen block is only there to take when the other side has raised some.
     case 'steal':
       return Math.floor((e.amount * 2) / 3);
     // What an echo is worth depends on the piece after it.
     case 'echo':
-      return 10;
+      return 50;
     case 'jam':
     case 'cut':
-      return 6;
+      return 30;
     case 'strip':
       return Math.floor(e.amount / 2);
     case 'stagger':
-      return 8;
+      return 40;
     case 'clear':
-      return 4;
+      return 20;
     // What a piece costs its own side counts against it.
     case 'backlash':
       return -Math.floor(e.amount / 2);
-    // A percent of the side's block: ten points of it count as one.
+    // A percent of the side's block: ten points of it count as five.
     case 'bash':
-      return Math.floor(e.amount / 10);
+      return Math.floor(e.amount / 10) * 5;
     case 'heal':
       return e.amount;
   }

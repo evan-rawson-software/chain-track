@@ -3,10 +3,10 @@
     "id": "brute",
     "name": "Bramble Brute",
     "tier": "normal",
-    "healthPerPlayer": 330,
+    "healthPerPlayer": 1650,
     "pieces": 2,
     "unique": [
-      {"id": "rootsnare", "name": "Root Snare", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 5}]}
+      {"id": "rootsnare", "name": "Root Snare", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 25}]}
     ],
     "pool": ["spark", "bellows", "fork", "sparkler", "cinderfall", "hammerfall", "inferno", "zigzag", "breakwater", "cinder", "stillwater", "lance", "kindling", "bloodletter", "shatter", "forkedlance", "embertrail", "brand", "pyre", "flareup", "firebrand", "harpoon"]
   },
@@ -14,10 +14,10 @@
     "id": "toad",
     "name": "Mire Toad",
     "tier": "normal",
-    "healthPerPlayer": 320,
+    "healthPerPlayer": 1600,
     "pieces": 2,
     "unique": [
-      {"id": "mudslick", "name": "Mud Slick", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "block", "amount": 5}]}
+      {"id": "mudslick", "name": "Mud Slick", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "block", "amount": 25}]}
     ],
     "pool": ["ripple", "spray", "delta", "breakwater", "undertow", "seawall", "stillwater", "whirlpool", "hammerfall", "spark", "cinderfall", "cobble", "barnacle", "ram", "trip", "siphon", "aegis", "gatehouse", "laststand", "tidalwall", "bulwark", "lance", "needle"]
   },
@@ -25,10 +25,10 @@
     "id": "thornling",
     "name": "Thornling",
     "tier": "normal",
-    "healthPerPlayer": 300,
+    "healthPerPlayer": 1500,
     "pieces": 2,
     "unique": [
-      {"id": "bristle", "name": "Bristle", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 1}, {"kind": "damage", "amount": 2}]}
+      {"id": "bristle", "name": "Bristle", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 5}, {"kind": "damage", "amount": 10}]}
     ],
     "pool": ["gust", "sparkler", "galeblade", "mend", "spark", "tempest", "lull", "thunderhead", "ripple", "stillwater", "cinder", "firebrand", "cinderfall", "needle", "leechvine", "caltrop", "harpoon", "glint", "stiletto", "hamstring", "trident", "splinter"]
   },
@@ -36,10 +36,10 @@
     "id": "shearwing",
     "name": "Shearwing",
     "tier": "normal",
-    "healthPerPlayer": 310,
+    "healthPerPlayer": 1550,
     "pieces": 2,
     "unique": [
-      {"id": "wingshear", "name": "Wing Shear", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "cut", "line": "columns"}, {"kind": "damage", "amount": 2, "hits": 2}]}
+      {"id": "wingshear", "name": "Wing Shear", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "cut", "line": "columns"}, {"kind": "damage", "amount": 10, "hits": 2}]}
     ],
     "pool": ["gust", "galeblade", "spark", "tempest", "sparkler", "cinder", "firebrand", "cinderfall", "thunderhead", "ripple", "stillwater", "needle", "sweep", "harpoon", "bola", "splinter", "glint", "brand", "killingblow", "trident", "lance"]
   },
@@ -47,11 +47,11 @@
     "id": "lockjaw",
     "name": "Lockjaw",
     "tier": "elite",
-    "healthPerPlayer": 360,
+    "healthPerPlayer": 1800,
     "pieces": 3,
     "unique": [
-      {"id": "clamp", "name": "Clamp", "cells": [[0, 0], [1, 0], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 1, "side": "S", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "block", "amount": 10}]},
-      {"id": "split", "name": "Split", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "cut", "line": "rows"}, {"kind": "damage", "amount": 6}]}
+      {"id": "clamp", "name": "Clamp", "cells": [[0, 0], [1, 0], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 1, "side": "S", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "block", "amount": 50}]},
+      {"id": "split", "name": "Split", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "cut", "line": "rows"}, {"kind": "damage", "amount": 30}]}
     ],
     "pool": ["spark", "ripple", "cinder", "breakwater", "undertow", "keystone", "seawall", "hammerfall", "delta", "fork", "bellows", "smoulder", "ram", "trip", "lance", "batteringram", "aegis", "pyre", "killingblow", "firebrand", "harpoon", "needle"]
   },
@@ -59,11 +59,11 @@
     "id": "colossus",
     "name": "Rust Colossus",
     "tier": "boss",
-    "healthPerPlayer": 380,
+    "healthPerPlayer": 1900,
     "pieces": 3,
     "unique": [
-      {"id": "plating", "name": "Plating", "cells": [[0, 0], [1, 0], [0, 1], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "block", "amount": 18}, {"kind": "thorns", "amount": 2}]},
-      {"id": "quake", "name": "Quake", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 8}]}
+      {"id": "plating", "name": "Plating", "cells": [[0, 0], [1, 0], [0, 1], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "block", "amount": 90}, {"kind": "thorns", "amount": 10}]},
+      {"id": "quake", "name": "Quake", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 40}]}
     ],
     "pool": ["tidalwall", "bulwark", "seawall", "breakwater", "hammerfall", "inferno", "spark", "ripple", "mend", "gust", "confluence", "mooring", "stockade", "batteringram", "barnacle", "citadel", "laststand", "gatehouse", "furnace", "stillwater", "maul", "lance"]
   },
@@ -71,11 +71,11 @@
     "id": "warden",
     "name": "Mirror Warden",
     "tier": "boss",
-    "healthPerPlayer": 350,
+    "healthPerPlayer": 1750,
     "pieces": 4,
     "unique": [
-      {"id": "thornmantle", "name": "Thorn Mantle", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 2}, {"kind": "block", "amount": 8}]},
-      {"id": "reflectingpool", "name": "Reflecting Pool", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "heal", "amount": 6}, {"kind": "damage", "amount": 6}]}
+      {"id": "thornmantle", "name": "Thorn Mantle", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 10}, {"kind": "block", "amount": 40}]},
+      {"id": "reflectingpool", "name": "Reflecting Pool", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "heal", "amount": 30}, {"kind": "damage", "amount": 30}]}
     ],
     "pool": ["galeblade", "ripple", "mend", "undertow", "tidalwall", "tempest", "hammerfall", "cinderfall", "thunderhead", "gust", "spark", "cinder", "firebrand", "leechvine", "reaver", "bola", "caltrop", "tidebreak", "tidewraith", "aegis", "echo", "chorus", "stillwater", "sparkler", "needle", "harpoon", "seawall"]
   },
@@ -83,11 +83,11 @@
     "id": "unraveller",
     "name": "The Unraveller",
     "tier": "boss",
-    "healthPerPlayer": 360,
+    "healthPerPlayer": 1800,
     "pieces": 4,
     "unique": [
       {"id": "pullthread", "name": "Pull Thread", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "cut", "line": "columns"}, {"kind": "charge", "amount": 1}]},
-      {"id": "snarl", "name": "Snarl", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 6}]},
+      {"id": "snarl", "name": "Snarl", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 30}]},
       {"id": "fray", "name": "Fray", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "cut", "line": "rows"}, {"kind": "weaken", "amount": 12}]}
     ],
     "pool": ["cinder", "spark", "ripple", "firebrand", "galeblade", "breakwater", "keystone", "thunderhead", "bulwark", "sparkler", "hammerfall", "rivet", "scour", "wildfire", "sweep", "meltdown", "riffle", "glint", "brand", "echo", "hamstring", "gust", "stillwater", "lull", "lance", "splinter", "harpoon"]
@@ -96,11 +96,11 @@
     "id": "hookbill",
     "name": "Hookbill",
     "tier": "normal",
-    "healthPerPlayer": 300,
+    "healthPerPlayer": 1500,
     "pieces": 2,
     "floors": [2],
     "unique": [
-      {"id": "jab", "name": "Jab", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "damage", "amount": 2, "hits": 2}, {"kind": "stagger"}]}
+      {"id": "jab", "name": "Jab", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "damage", "amount": 10, "hits": 2}, {"kind": "stagger"}]}
     ],
     "pool": ["spark", "gust", "sparkler", "needle", "stiletto", "glint", "aegis", "trip", "firebrand", "galeblade", "breakwater", "riposte", "bola", "feint", "tempest", "thunderhead", "pinwheel", "crossroads", "cyclone", "zigzag"]
   },
@@ -108,11 +108,11 @@
     "id": "weevil",
     "name": "Bore Weevil",
     "tier": "normal",
-    "healthPerPlayer": 330,
+    "healthPerPlayer": 1650,
     "pieces": 1,
     "floors": [2],
     "unique": [
-      {"id": "gnaw", "name": "Gnaw", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "damage", "amount": 2, "hits": 2, "pierce": true}, {"kind": "strip", "amount": 4}]}
+      {"id": "gnaw", "name": "Gnaw", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "damage", "amount": 10, "hits": 2, "pierce": true}, {"kind": "strip", "amount": 20}]}
     ],
     "pool": ["needle", "splinter", "shatter", "riffle", "spark", "gust", "stillwater", "lance", "forkedlance", "harpoon", "scour", "galeblade", "seawall", "hammerfall", "tempest", "thunderhead", "tidalwall", "zigzag", "boulder", "maul"]
   },
@@ -120,12 +120,12 @@
     "id": "twinscale",
     "name": "Twinscale",
     "tier": "elite",
-    "healthPerPlayer": 350,
-    "pieces": 3,
+    "healthPerPlayer": 1750,
+    "pieces": 2,
     "floors": [2],
     "unique": [
-      {"id": "twinfang", "name": "Twin Fang", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "damage", "amount": 3, "hits": 3}, {"kind": "echo"}]},
-      {"id": "shedskin", "name": "Shed Skin", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 0, "side": "N", "type": "gale", "kind": "tab"}, {"x": 2, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "ward", "amount": 2}, {"kind": "thorns", "amount": 1}]}
+      {"id": "twinfang", "name": "Twin Fang", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "damage", "amount": 15, "hits": 3}, {"kind": "echo"}]},
+      {"id": "shedskin", "name": "Shed Skin", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 0, "side": "N", "type": "gale", "kind": "tab"}, {"x": 2, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "ward", "amount": 2}, {"kind": "thorns", "amount": 5}]}
     ],
     "pool": ["spark", "sparkler", "spray", "fork", "trident", "delta", "firebrand", "hammerfall", "galeblade", "breakwater", "tempest", "thunderhead", "inferno", "tidalwall", "crossroads", "zigzag", "boulder", "keystone", "hamstring", "killingblow"]
   },
@@ -133,11 +133,11 @@
     "id": "moth",
     "name": "Ash Moth",
     "tier": "normal",
-    "healthPerPlayer": 300,
-    "pieces": 2,
+    "healthPerPlayer": 1500,
+    "pieces": 3,
     "floors": [3],
     "unique": [
-      {"id": "smother", "name": "Smother", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "burn", "amount": 2}, {"kind": "weaken", "amount": 12}]}
+      {"id": "smother", "name": "Smother", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "burn", "amount": 10}, {"kind": "weaken", "amount": 12}]}
     ],
     "pool": ["spark", "cinderfall", "stillwater", "lull", "caltrop", "firebrand", "hammerfall", "seawall", "breakwater", "undertow", "wildfire", "inferno", "tidalwall", "bulwark", "kiln", "meltdown", "boulder", "rampart", "bastion", "monsoon"]
   },
@@ -145,11 +145,11 @@
     "id": "gorehorn",
     "name": "Gorehorn",
     "tier": "normal",
-    "healthPerPlayer": 340,
+    "healthPerPlayer": 1700,
     "pieces": 2,
     "floors": [3],
     "unique": [
-      {"id": "gore", "name": "Gore", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "damage", "amount": 2, "hits": 3, "wounded": true}], "anchor": true}
+      {"id": "gore", "name": "Gore", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "damage", "amount": 10, "hits": 3, "wounded": true}], "anchor": true}
     ],
     "pool": ["flareup", "laststand", "bloodletter", "stiletto", "killingblow", "kindling", "smoulder", "embertrail", "spark", "cinderfall", "firebrand", "hammerfall", "breakwater", "seawall", "inferno", "tidalwall", "zigzag", "boulder", "meteor"]
   },
@@ -157,12 +157,12 @@
     "id": "mantis",
     "name": "Hollow Mantis",
     "tier": "elite",
-    "healthPerPlayer": 370,
-    "pieces": 3,
+    "healthPerPlayer": 1850,
+    "pieces": 2,
     "floors": [3],
     "unique": [
-      {"id": "scythe", "name": "Scythe", "cells": [[0, 0], [1, 0], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "gale", "kind": "tab"}, {"x": 1, "y": 1, "side": "S", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "cut", "line": "columns"}, {"kind": "damage", "amount": 3, "hits": 2}]},
-      {"id": "molt", "name": "Molt", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "clear"}, {"kind": "damage", "amount": 2, "hits": 3}]}
+      {"id": "scythe", "name": "Scythe", "cells": [[0, 0], [1, 0], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "gale", "kind": "tab"}, {"x": 1, "y": 1, "side": "S", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "cut", "line": "columns"}, {"kind": "damage", "amount": 15, "hits": 2}]},
+      {"id": "molt", "name": "Molt", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "clear"}, {"kind": "damage", "amount": 10, "hits": 3}]}
     ],
     "pool": ["sweep", "tidebreak", "rivet", "mooring", "keystone", "stockade", "cinder", "bellows", "spark", "gust", "firebrand", "galeblade", "tempest", "thunderhead", "crossroads", "cyclone", "nexus", "bastion"]
   }

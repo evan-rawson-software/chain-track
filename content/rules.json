@@ -17,7 +17,7 @@
       "percent": 3
     }
   ],
-  "partyHealthPerPlayer": 40,
+  "partyHealthPerPlayer": 200,
   "enemyHealthPerExtraPlayerPercent": 15,
   "deal": {
     "1": 3,
@@ -36,7 +36,7 @@
   "exposeCap": 100,
   "rare": {
     "percent": 50,
-    "perCell": 6,
+    "perCell": 30,
     "cornerPercent": 8,
     "socketPercent": 40,
     "tabBonusPercent": {
@@ -45,7 +45,7 @@
       "2": -30,
       "3": -50
     },
-    "cap": 120
+    "cap": 600
   },
   "connectors": {
     "generic": { "ember": 1, "tide": 1, "gale": 1 },

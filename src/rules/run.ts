@@ -222,7 +222,7 @@ export interface Shop {
 }
 
 export interface Run {
-  version: 9;
+  version: 10;
   seed: number;
   /** How many times the run has drawn on its seed. */
   draws: number;
@@ -667,7 +667,7 @@ export function createRun(content: Content, players: number, seed: number, mode:
   }
   const maxHealth = content.rules.partyHealthPerPlayer * players;
   const run: Run = {
-    version: 9,
+    version: 10,
     seed,
     draws: 0,
     mode,

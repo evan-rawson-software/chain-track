@@ -99,7 +99,7 @@ describe('the main effect of a piece', () => {
     expect(mainEffect(made([{ kind: 'damage', amount: 9 }, { kind: 'block', amount: 5 }]))).toBe('damage');
     expect(mainEffect(made([{ kind: 'damage', amount: 5 }, { kind: 'block', amount: 9 }]))).toBe('block');
     expect(mainEffect(made([{ kind: 'block', amount: 16 }, { kind: 'damage', amount: 16 }]))).toBe('block');
-    // A ward counts for 5 and stopping columns firing for 6, so each outweighs the small amount beside it.
+    // A ward counts for 25 and stopping columns firing for 30, so each outweighs the small amount beside it.
     expect(mainEffect(made([{ kind: 'ward', amount: 1 }, { kind: 'block', amount: 3 }]))).toBe('ward');
     expect(mainEffect(made([{ kind: 'jam', line: 'columns' }, { kind: 'damage', amount: 5 }]))).toBe('jam');
     // What a piece costs its own side never counts as what it mainly does.
@@ -414,8 +414,8 @@ describe('rare pieces', () => {
     expect(rareStrength(6, 6, 1, 0, rules)).toBeGreaterThan(rareStrength(6, 6, 1, 1, rules));
     expect(rareStrength(6, 6, 1, 1, rules)).toBeGreaterThan(rareStrength(6, 6, 1, 2, rules));
     expect(rareStrength(8, 6, 1, 1, rules)).toBeGreaterThan(rareStrength(5, 6, 1, 1, rules));
-    // 6 cells at 6 each is 36. Four corners beyond a plain block add 32%, one extra socket 40%, no tab 75%: 247% in all.
-    expect(rareStrength(6, 8, 2, 0, rules)).toBe(Math.floor((36 * 247) / 100));
+    // 6 cells at 30 each is 180. Four corners beyond a plain block add 32%, one extra socket 40%, no tab 75%: 247% in all.
+    expect(rareStrength(6, 8, 2, 0, rules)).toBe(Math.floor((180 * 247) / 100));
   });
 
   it('never makes a rare piece stronger than the cap', () => {
@@ -429,7 +429,7 @@ describe('rare pieces', () => {
       const earned = rareStrength(p.cells.length, shapeComplexity(p), p.ports.length - tabs, tabs, rules);
       // Splitting the strength between two effects or several hits can round a little away.
       expect(earned - pieceStrength(p)).toBeGreaterThanOrEqual(0);
-      expect(earned - pieceStrength(p)).toBeLessThan(6);
+      expect(earned - pieceStrength(p)).toBeLessThan(30);
     }
   });
 

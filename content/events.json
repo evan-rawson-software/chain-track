@@ -19,7 +19,7 @@
         "effects": [
           {
             "op": "gainMaxHealth",
-            "amount": 4
+            "amount": 20
           }
         ],
         "outcome": "You spar until the fire burns low. Everyone is a little tougher for it."
@@ -46,7 +46,7 @@
         "effects": [
           {
             "op": "loseHealth",
-            "amount": 7
+            "amount": 35
           }
         ],
         "outcome": "The current knocks you about, but you reach the far bank."
@@ -116,7 +116,7 @@
         "effects": [
           {
             "op": "heal",
-            "amount": 8
+            "amount": 40
           }
         ],
         "outcome": "The water is cold and clean."
@@ -130,7 +130,7 @@
           },
           {
             "op": "gainMaxHealth",
-            "amount": 3
+            "amount": 15
           }
         ],
         "outcome": "The splash takes a long time to come. You feel steadier."
@@ -140,7 +140,7 @@
         "effects": [
           {
             "op": "loseHealth",
-            "amount": 5
+            "amount": 25
           },
           {
             "op": "gainCoins",
@@ -170,7 +170,7 @@
           },
           {
             "op": "loseHealth",
-            "amount": 8
+            "amount": 40
           }
         ],
         "outcome": "It swats in its sleep, hard, but the purse is yours."
@@ -197,7 +197,7 @@
         "effects": [
           {
             "op": "loseHealth",
-            "amount": 9
+            "amount": 45
           },
           {
             "op": "gainRare"
@@ -227,7 +227,7 @@
         "effects": [
           {
             "op": "heal",
-            "amount": 4
+            "amount": 20
           }
         ],
         "outcome": "The hum follows you a little way down the road."
@@ -292,7 +292,7 @@
         "effects": [
           {
             "op": "loseHealth",
-            "amount": 6
+            "amount": 30
           },
           {
             "op": "gainCoins",
@@ -310,7 +310,7 @@
           },
           {
             "op": "heal",
-            "amount": 12
+            "amount": 60
           }
         ],
         "outcome": "It tastes of iron. It works."
