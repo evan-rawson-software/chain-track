@@ -536,7 +536,8 @@ describe('an enemy piece\'s effects at its strength', () => {
   it('gives the amounts a piece really has at Charge 0, in round 1, with no neighbours, for every kind of effect', () => {
     let checked = 0;
     // Every piece the spark can enter from the west, on its own at the source.
-    for (const def of Object.values(defs).filter((d) => d.ports.some((p) => p.x === 0 && p.y === 0 && p.side === 'W' && p.kind === 'socket'))) {
+    // A countdown piece waits in round 1, so it is left out (tests/threats.test.ts has it).
+    for (const def of Object.values(defs).filter((d) => !d.fuse && d.ports.some((p) => p.x === 0 && p.y === 0 && p.side === 'W' && p.kind === 'socket'))) {
       for (const percent of [100, 75, 50, 33, 12, 1]) {
         const steps = resolveChain(board(1, [`${def.id}@0,1`]), defs, rules, calm, percent, 1);
         const effects = effectsAt(def.effects, percent);

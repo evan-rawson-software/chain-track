@@ -4,7 +4,7 @@
 // with its own replay.
 
 import { expect } from 'vitest';
-import { applyAction, createRun, findProblem, handleOf, mayTake, placePiece, runDefs } from '../src/rules';
+import { applyAction, createRun, defOf, findProblem, handleOf, isThreat, mayTake, onBoard, placePiece, runDefs } from '../src/rules';
 import type { Action, Board, Content, Defs, Run } from '../src/rules';
 import { playRun } from '../scripts/play';
 import type { PlayOptions, PlayResult } from '../scripts/play';
@@ -72,6 +72,26 @@ export function runProblem(content: Content, run: Run): string | null {
   }
   for (const piece of Object.values(run.board.pieces)) {
     if (!mayTake(run, content, piece.def, piece.owner)) return `Player ${piece.owner + 1} (${run.classes[piece.owner]}) owns ${piece.def}, another class's piece`;
+  }
+  // Threats (2026-12-12): none on an enemy's board in a run's first fights, where the big plain hit is instead; later,
+  // no more of its own threats than its tier keeps; and every countdown between 0 and its whole length.
+  if (run.encounter) {
+    const keeps = run.encounter.early ? 0 : content.rules.foe.threats?.[run.encounter.tier] ?? 0;
+    const big = content.run.earlyFights.bigHit?.id;
+    for (const [board, name] of boards.filter(([, name]) => name.startsWith("the enemy's"))) {
+      const own = onBoard(board, defs).filter((p) => isThreat(p.def) && p.def.enemy !== undefined);
+      if (run.encounter.early && onBoard(board, defs).some((p) => isThreat(p.def))) return `${name} has a threat in one of the run's first fights`;
+      if (keeps > 0 && own.length > keeps) return `${name} has ${own.length} threats of its own, more than the ${keeps} its tier keeps`;
+      if (run.encounter.early && big && board.placed.length > 0 && !onBoard(board, defs).some((p) => p.def.heavy)) return `${name} has no big plain hit in one of the run's first fights`;
+    }
+  }
+  for (const side of ['party', 'foe'] as const) {
+    const fight = run.fight;
+    const board = side === 'party' ? fight?.board : fight?.foe;
+    for (const [uid, left] of Object.entries(fight?.carry?.fuses[side] ?? {})) {
+      const def = board?.pieces[uid] ? defOf(board, defs, uid) : null;
+      if (!def || !def.fuse || !Number.isInteger(left) || left < 0 || left > def.fuse) return `the ${side}'s countdown for ${uid} is ${left}`;
+    }
   }
   const offered = [...(run.shop?.stock ?? []).flatMap((item) => (item ? [item.def] : [])), ...(run.offers ?? []).flatMap((list) => list ?? []), ...(run.encounter?.rare ? [run.encounter.rare] : [])];
   for (const id of offered) if (!defs[id]) return `${id} is offered, and runDefs does not know it`;

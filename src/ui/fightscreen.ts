@@ -3,17 +3,18 @@
 // was tapped. It holds no rules: a tap or a drop goes to the rules through
 // `change` and `dispatch`.
 
-import { applyAction, bossPrize, chargeBonus, defOf, effectsAt, fatigueOn, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
+import { applyAction, bossPrize, chargeBonus, defOf, effectsAt, fatigueOn, fuseLeft, fusesOf, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain, threatsOf } from '../rules';
 import type { Board, ChainStep, Fight, Rot } from '../rules';
 import { content, rules } from '../rules/content';
 import type { App } from './appstate';
 import { h, isWide } from './dom';
 import type { Dragging } from './drag';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
+import type { BoardView } from './draw';
 import { connChips, icon, keywordChip, menuButton, pieceName } from './parts';
 import { makeStage } from './stage/stage';
 import { climbList, KIND_NAME, statusStrip } from './runscreens';
-import { chargeLine, effectText, KEYWORDS, keywordsOf } from './text';
+import { chargeLine, countdownText, effectText, KEYWORDS, keywordsOf } from './text';
 import type { Keyword } from './text';
 
 export type FightScreen = ReturnType<typeof makeFightScreen>;
@@ -81,10 +82,27 @@ export function makeFightScreen(app: App, drag: Dragging) {
       .filter((step) => step.uid === uid && step.fired && step.charge > 0)
       .map((step) => chargeLine(step.charge, chargeBonus(step.charge, rules), step.results))
       .flatMap((line) => (line ? [h('li', {}, line)] : []));
+    // A countdown piece says when it fires; its smashes and a heavy piece are at the threat percent.
+    const when = def.fuse ? [h('li', {}, countdownText(fuseLeft(foe.fuses, uid, def)))] : [];
     return {
       name: pieceName(def),
       keywords: keywordsOf(def),
-      body: h('ul', { class: 'effects' }, effectsAt(def.effects, foe.percent).map((e) => h('li', {}, effectText(e) + '.')), charged),
+      body: h('ul', { class: 'effects' }, effectsAt(def.effects, foe.percent, foe.threat ?? foe.percent, def.heavy).map((e) => h('li', {}, effectText(e) + '.')), when, charged),
+    };
+  }
+
+  /** Threats (2026-12-12): what the boards are told about the enemy's threats and the countdowns. The rules work it out (`threatsOf`); nothing adds up the round. */
+  function threatViews(f: Fight): { foe: Pick<BoardView, 'threats' | 'pips'>; party: Pick<BoardView, 'aims' | 'pips'> } {
+    if (f.result !== 'ongoing') return { foe: {}, party: {} };
+    const threats = threatsOf(f, app.defs);
+    const pipsOf = (b: Board, fuses: Record<string, number>): BoardView['pips'] =>
+      Object.fromEntries(b.placed.flatMap((p) => {
+        const def = defOf(b, app.defs, p.uid);
+        return def.fuse ? [[p.uid, { left: fuseLeft(fuses, p.uid, def), of: def.fuse }]] : [];
+      }));
+    return {
+      foe: { threats: [...new Map(threats.map((t) => [t.uid, { uid: t.uid, waiting: (t.fuse ?? 0) > 0 }])).values()], pips: pipsOf(f.foe, fusesOf(f, 'foe')) },
+      party: { aims: threats.map((t) => ({ kind: t.kind, line: t.line, at: t.at, waiting: (t.fuse ?? 0) > 0 })), pips: pipsOf(f.board, fusesOf(f, 'party')) },
     };
   }
 
@@ -145,7 +163,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     // While a round is being shown the player draws the board and its jams; the screen leaves it alone.
     const wrap = stage.busy
       ? stage.sparkLayer('foe').parentElement!
-      : stage.showBoard('foe', { board: foe, defs: app.defs, view: { steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged } }, NO_MARKS);
+      : stage.showBoard('foe', { board: foe, defs: app.defs, view: { steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged, ...threatViews(f).foe } }, NO_MARKS);
     if (!stage.busy) {
       stage.setBar('foe', f.enemy.health, f.enemy.maxHealth);
       stage.setBlock('foe', 0);
@@ -258,7 +276,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
   function stageBoardView(b: Board, steps: ChainStep[], f: Fight, head: boolean): HTMLElement {
     const wrap = stage.busy
       ? stage.sparkLayer('party').parentElement!
-      : stage.showBoard('party', { board: b, defs: app.defs, view: { steps, links: linksOf(b, app.defs), selected: state.selected, locked: lockedNow() } }, NO_MARKS);
+      : stage.showBoard('party', { board: b, defs: app.defs, view: { steps, links: linksOf(b, app.defs), selected: state.selected, locked: lockedNow(), ...threatViews(f).party } }, NO_MARKS);
     if (!stage.busy) {
       stage.setBar('party', f.party.health, f.party.maxHealth);
       stage.setBlock('party', 0);
@@ -397,6 +415,8 @@ export function makeFightScreen(app: App, drag: Dragging) {
         if (line) notes.push(h('li', {}, line));
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
+      // A countdown piece of the party's says when it fires, in a fight.
+      if (def.fuse && state.screen === 'fight') notes.push(h('li', {}, countdownText(fuseLeft(app.shown.fuses, uid, def))));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected.'));
     return notes;
   }
@@ -554,10 +574,11 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const over = f.result !== 'ongoing';
     // Nothing is jammed or cut until a piece does it in the round, so the board is drawn clear.
     // Some pieces grow as a fight goes on, so the numbers on both boards are for this round.
-    const steps = resolveChain(b, app.defs, rules, NO_MARKS, 100, f.round);
-    const foeSteps = resolveChain(f.foe, app.defs, rules, NO_MARKS, f.foePercent, f.round);
+    const steps = resolveChain(b, app.defs, rules, NO_MARKS, 100, f.round, 100, fusesOf(f, 'party'));
+    const foeSteps = resolveChain(f.foe, app.defs, rules, NO_MARKS, f.foePercent, f.round, f.threatPercent ?? f.foePercent, fusesOf(f, 'foe'));
     app.shown.steps = steps;
-    app.shown.foe = { board: f.foe, steps: foeSteps, percent: f.foePercent };
+    app.shown.fuses = fusesOf(f, 'party');
+    app.shown.foe = { board: f.foe, steps: foeSteps, percent: f.foePercent, threat: f.threatPercent, fuses: fusesOf(f, 'foe') };
 
     // The sheets of the one-screen phone fight close when a round starts and when another fight begins.
     const sheetKey = `${run.seed}:${run.floor}:${run.path.length}:${run.encounter?.enemyId ?? ''}`;

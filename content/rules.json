@@ -30,7 +30,9 @@
     "strengthPerExtraPlayerPercent": 15,
     "changesPerRound": 1,
     "movePercent": 65,
-    "copies": 1
+    "copies": 1,
+    "threats": { "normal": 1, "elite": 1, "boss": 2 },
+    "aim": true
   },
   "weakenCap": 75,
   "exposeCap": 100,

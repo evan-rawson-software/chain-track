@@ -49,6 +49,11 @@ export type Cue =
   | { kind: 'light'; at: number; end: number; side: SideName; uid: string }
   /** A piece the spark reaches that does not fire. It gets no fill. */
   | { kind: 'fizzle'; at: number; side: SideName; uid: string; why: 'jam' | 'stagger' }
+  /**
+   * A threat lands on a board (2026-12-12): a smash that hits or that a guard stops, or a sever. The lines it aims at
+   * flash on the board it lands on (`side`), which is `width` by `height` cells. Its amount shows where it hits, on the bar.
+   */
+  | { kind: 'threat'; at: number; side: SideName; line: 'columns' | 'rows'; lines: number[]; outcome: 'hit' | 'stopped' | 'sever'; width: number; height: number }
   /** The jams and cuts on a board change: draw them. */
   | { kind: 'marks'; at: number; side: SideName; marks: Marks }
   /** A health bar moves. */
@@ -163,7 +168,16 @@ export function direct(input: DirectorInput): Cue[] {
     // Each piece fills as its spark crosses it. One that does not fire gets no fill.
     for (const ev of moment) {
       if (ev.step.fired) cues.push({ kind: 'light', at: t, end: ms(ev.time + ev.takes), side: ev.side, uid: ev.step.uid });
-      else cues.push({ kind: 'fizzle', at: t, side: ev.side, uid: ev.step.uid, why: ev.step.skipped === 'stagger' ? 'stagger' : 'jam' });
+      // A countdown piece that waits is crossed, and neither fills nor fizzles.
+      else if (ev.step.skipped !== 'fuse') cues.push({ kind: 'fizzle', at: t, side: ev.side, uid: ev.step.uid, why: ev.step.skipped === 'stagger' ? 'stagger' : 'jam' });
+      // Its smash or sever lands on the other board, in the lines it aims at.
+      const target: SideName = ev.side === 'party' ? 'foe' : 'party';
+      const onto = target === 'party' ? fight.board : fight.foe;
+      for (const r of ev.step.results) {
+        if ((r.kind !== 'smash' && r.kind !== 'sever') || !r.line) continue;
+        const outcome = r.kind === 'sever' ? 'sever' : r.guard ? 'stopped' : 'hit';
+        cues.push({ kind: 'threat', at: t, side: target, line: r.line, lines: r.at ?? [], outcome, width: onto.width, height: onto.height });
+      }
     }
     const last = moment[moment.length - 1];
     // A jam or a cut shows on the board it lands on from the moment its piece fires.
@@ -294,7 +308,7 @@ function sparksFor(board: Board, defs: Defs, events: PieceEvent[], side: SideNam
     const end = ms(at + until);
     // The trail comes first, so that the spark is drawn with it.
     if (trail > 0) cues.push({ kind: 'trail', at: ms(start), end, side, spark: sparkId, length: trail });
-    cues.push({ kind: 'spark', at: ms(start), end, side, id: sparkId, uid: piece.uid, track: tidy(track), dim: !ev.step.fired, glow: entry.glow });
+    cues.push({ kind: 'spark', at: ms(start), end, side, id: sparkId, uid: piece.uid, track: tidy(track), dim: !ev.step.fired && ev.step.skipped !== 'fuse', glow: entry.glow });
   });
   return cues;
 }

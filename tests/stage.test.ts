@@ -144,3 +144,21 @@ describe('the director', () => {
     expect(cuesOf({ ...r, events: [odd, ...r.events] })).toEqual(cuesOf(r));
   });
 });
+
+describe('the director and threats', () => {
+  it('flashes the lines a smash lands on, on the board it lands on, as it fires: a hit, or stopped by a guard', () => {
+    const hit = of(cuesOf(round(['ee@0,1'], ['blk@0,1', 'smashc@1,1'])), 'threat');
+    expect(hit).toEqual([{ kind: 'threat', at: B, side: 'party', line: 'columns', lines: [1], outcome: 'hit', width: 8, height: 4 }]);
+    const stopped = of(cuesOf(round(['blk@0,1'], ['blk@0,1', 'smashr@1,1'])), 'threat');
+    expect(stopped.map((c) => [c.outcome, c.line, c.lines])).toEqual([['stopped', 'rows', [1]]]);
+    // The flash only moves: Skip leaves none behind.
+    expect(of(cuesOf(round(['ee@0,1'], ['blk@0,1', 'smashc@1,1']), { skip: true }), 'threat')).toEqual([]);
+  });
+
+  it('crosses a countdown piece that waits with a spark that is not dimmed, and neither lights nor fizzles it', () => {
+    const cues = cuesOf(round([], ['fuse2@0,1', 'ee@1,1']));
+    expect(of(cues, 'fizzle')).toEqual([]);
+    expect(of(cues, 'light').map((c) => c.uid)).toEqual(['ee']);
+    expect(of(cues, 'spark').find((c) => c.uid === 'fuse2')!.dim).toBe(false);
+  });
+});

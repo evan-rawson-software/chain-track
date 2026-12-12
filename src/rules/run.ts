@@ -81,6 +81,13 @@ export interface TierRules {
   coinsPerPlayer: number;
   /** The chance that the enemy has a rare piece, made for the fight, which the players can then win. */
   rarePercent: number;
+  /**
+   * Threats (proposed, 2026-12-12): the enemy's smashes and its heavy piece are this percent as strong as written for
+   * each player in the party, plus `threatPercentPerFloor` for each floor climbed, since the party's health is so much a
+   * player. Unset: at the enemy's strength percent.
+   */
+  threatPercent?: number;
+  threatPercentPerFloor?: number;
 }
 
 /**
@@ -169,7 +176,16 @@ export interface RunRules {
    * enemy's board holds only pieces that are `simple` (no jams and the like),
    * and none of the enemy's own.
    */
-  earlyFights: { fights: number; simple: SimpleRule };
+  earlyFights: {
+    fights: number;
+    simple: SimpleRule;
+    /**
+     * The owner's answer (2026-12-12): in those fights the enemy has one big plain hit a round, which block answers,
+     * and no aimed threat. This heavy piece goes on every enemy's board in those fights (unset: none). It is in the
+     * content's pieces but never dealt, sold, given or offered.
+     */
+    bigHit?: PieceDef;
+  };
   /**
    * Fatigue (proposed numbers): the round of a fight it starts in, by the
    * enemy's tier (0: none in fights of that tier), and the share of full health
@@ -225,7 +241,7 @@ export interface Shop {
  * The version of a run's shape, saved with it and sent between players: a saved or sent run of another version is
  * dropped. Bump it whenever the shape of `Run` (or of anything it holds) changes. Read it here, nowhere else.
  */
-export const RUN_VERSION = 10;
+export const RUN_VERSION = 11;
 
 export interface Run {
   version: typeof RUN_VERSION;
@@ -744,10 +760,29 @@ function startEncounter(d: Run, content: Content, tier: Tier): void {
   // In the run's first few fights the enemy uses only simple pieces (the owner's rule), for the whole fight.
   const early = isEarly(d, content);
   const simple = early ? content.run.earlyFights.simple : undefined;
-  const foe = makeFoe(enemy, runDefs(d, content), content.rules, d.players, seed, rare ? [rare] : [], sizeWeights(content, d), d.rowsGained, simple);
+  // The opening board is built against the party's board as it stands when the party meets the enemy (proposed): it is shown before the fight.
+  const foe = makeFoe(enemy, runDefs(d, content), content.rules, d.players, seed, extraFor(content, rare, early), sizeWeights(content, d), d.rowsGained, simple, {
+    threats: early ? 0 : content.rules.foe.threats?.[tier] ?? 0,
+    aimAt: content.rules.foe.aim ? d.board : undefined,
+  });
   d.encounter = { enemyId: enemy.id, tier, foe, seed, rare, early };
   d.fight = null;
   d.phase = 'arrange';
+}
+
+/** What an enemy has beside its own set for a fight: a rare piece made for it, and early in a run the big plain hit. */
+function extraFor(content: Content, rare: string | null, early: boolean | undefined): string[] {
+  const big = early ? content.run.earlyFights.bigHit?.id : undefined;
+  return [...(rare ? [rare] : []), ...(big ? [big] : [])];
+}
+
+/** The percent an enemy's smashes and heavy piece are at in the fight the party is at (`TierRules.threatPercent`). */
+export function threatStrength(run: Run, content: Content): number {
+  if (!run.encounter) return 100;
+  const t = content.run.tiers[run.encounter.tier];
+  if (t.threatPercent === undefined) return encounterStrength(run, content);
+  const here = t.threatPercent + (t.threatPercentPerFloor ?? 0) * Math.max(0, run.floor - 1);
+  return Math.max(1, Math.floor((here * content.run.modes[run.mode].strengthPercent * run.players) / 100));
 }
 
 /** Is the party still in the run's first few fights, when an enemy uses only simple pieces? */
@@ -811,10 +846,13 @@ export function beginFight(run: Run, content: Content): OpResult<Run> {
     seed: run.encounter!.seed,
     foe: run.encounter!.foe,
     foePercent: encounterStrength(run, content),
-    extraPool: run.encounter!.rare ? [run.encounter!.rare] : [],
+    extraPool: extraFor(content, run.encounter!.rare, run.encounter!.early),
     sizes: sizeWeights(content, run),
     simple: run.encounter!.early ? content.run.earlyFights.simple : undefined,
     fatigue: fatigueFor(content, run.encounter!.tier),
+    threatPercent: threatStrength(run, content),
+    // By the tier it is met at: a boss let in as a hard fight keeps a hard enemy's number.
+    threats: content.rules.foe.threats?.[run.encounter!.tier] ?? 0,
   });
   return { ok: true, value: { ...run, fight, phase: 'fight' } };
 }

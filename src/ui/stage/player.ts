@@ -22,6 +22,11 @@ const GLOW: Record<Connector | 'gold', string> = { ember: '#ff6a52', tide: '#4cc
 /** How long a number stays on a health bar, in milliseconds. */
 const FLOAT_MS = 900;
 
+/** How long the lines of a threat that lands flash, in milliseconds at normal speed. */
+const THREAT_MS = 700;
+/** The flash of a threat's lines: red where a smash hits, white where a guard stops it, purple for a sever. */
+const THREAT_FLASH: Record<'hit' | 'stopped' | 'sever', string> = { hit: 'rgba(255, 59, 59, 0.62)', stopped: 'rgba(255, 255, 255, 0.55)', sever: 'rgba(207, 166, 255, 0.6)' };
+
 type SparkCue = Extract<Cue, { kind: 'spark' }>;
 type TrailCue = Extract<Cue, { kind: 'trail' }>;
 type LightCue = Extract<Cue, { kind: 'light' }>;
@@ -33,10 +38,15 @@ export function makePlayer(app: App, stage: Stage) {
 
   /** The words for an event, in the Combat log's style. */
   function line(ev: FightEvent, f: Fight): string {
-    return roundLine(ev, (p) => {
-      const ours = p.side === 'party';
-      return `${ours ? '' : `${enemy().name}'s `}${defOf(ours ? f.board : f.foe, app.defs, p.step.uid).name}`;
-    });
+    return roundLine(
+      ev,
+      (p) => {
+        const ours = p.side === 'party';
+        return `${ours ? '' : `${enemy().name}'s `}${defOf(ours ? f.board : f.foe, app.defs, p.step.uid).name}`;
+      },
+      // The guard that stopped a smash, by name.
+      (side, uid) => defOf(side === 'party' ? f.board : f.foe, app.defs, uid).name,
+    );
   }
 
   const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -146,8 +156,29 @@ export function makePlayer(app: App, stage: Stage) {
         fills.delete(el);
       }
 
+      /** Flash the lines a threat lands on, on its board's spark layer, and take the flash away when it has faded. */
+      function flash(cue: Extract<Cue, { kind: 'threat' }>, now: number): void {
+        if (!places.has(cue.side)) places.set(cue.side, stage.inLayer(cue.side));
+        const place = places.get(cue.side);
+        if (!place || cue.lines.length === 0) return;
+        const [from, to] = [Math.min(...cue.lines), Math.max(...cue.lines) + 1];
+        const a = cue.line === 'columns' ? place.at(from, 0) : place.at(0, from);
+        const b = cue.line === 'columns' ? place.at(to, cue.height) : place.at(cue.width, to);
+        const el = h('div', {
+          class: `threat-flash ${cue.outcome}`,
+          style: `position:absolute;left:${a.x.toFixed(1)}px;top:${a.y.toFixed(1)}px;width:${(b.x - a.x).toFixed(1)}px;height:${(b.y - a.y).toFixed(1)}px;background:${THREAT_FLASH[cue.outcome]};border-radius:6px;pointer-events:none`,
+        });
+        stage.sparkLayer(cue.side).append(el);
+        const ms = Math.round(THREAT_MS / state.speed);
+        if (!reduced) el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+        floats.push({ el, until: now + ms });
+      }
+
       function startCue(cue: Cue, t: number, now: number): void {
         switch (cue.kind) {
+          case 'threat':
+            flash(cue, now);
+            break;
           case 'trail':
             trails.set(cue.spark, cue);
             break;

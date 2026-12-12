@@ -52,6 +52,12 @@ export function effectStrength(e: Effect): number {
     case 'jam':
     case 'cut':
       return 30;
+    // A smash ignores block but a guard stops it all, and Charge does not raise it: counted at its amount (proposed).
+    case 'smash':
+      return e.amount;
+    // A sever stops a branch of the opponent's: weighed as a jam.
+    case 'sever':
+      return 30;
     case 'strip':
       return Math.floor(e.amount / 2);
     case 'stagger':
@@ -88,6 +94,7 @@ export function heals(p: PieceDef): boolean {
 const KIND_LIST: Record<Effect['kind'], true> = {
   damage: true, block: true, heal: true, weaken: true, charge: true, thorns: true, strip: true, stagger: true, clear: true,
   backlash: true, bash: true, ward: true, expose: true, burn: true, steal: true, echo: true, jam: true, cut: true,
+  smash: true, sever: true,
 };
 export const EFFECT_KINDS = Object.keys(KIND_LIST) as Effect['kind'][];
 
@@ -107,4 +114,12 @@ export function isSimple(p: PieceDef, rule: SimpleRule): boolean {
   if (p.effects.length === 0) return false;
   if (!rule.flagged && p.anchor) return false;
   return p.effects.every((e) => rule.kinds.includes(e.kind) && (rule.flagged || !flagged(e)));
+}
+
+/** The effects that are aimed: they land in the columns or rows where their piece stands. */
+export const AIMED: Effect['kind'][] = ['smash', 'sever', 'jam', 'cut'];
+
+/** Is this piece a threat: does it have an aimed effect? On an enemy's board its lines are marked on the party's board. */
+export function isThreat(p: PieceDef): boolean {
+  return p.effects.some((e) => AIMED.includes(e.kind));
 }

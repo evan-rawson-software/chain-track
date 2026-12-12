@@ -8,10 +8,10 @@ import piecesJson from '../../content/pieces.json';
 import rulesJson from '../../content/rules.json';
 import runJson from '../../content/run.json';
 import { defOf, findProblem, STEP } from './board';
-import { canStart, COPY_MARK, firstStartable, portCounts } from './copies';
+import { baseOf, canStart, COPY_MARK, firstStartable, portCounts } from './copies';
 import { changeFoe, foePool, makeFoe, simplePool } from './foe';
 import { cornersOf } from './generate';
-import { EFFECT_KINDS, effectStrength, heals, isSimple, mainEffect, pieceStrength } from './strength';
+import { EFFECT_KINDS, effectStrength, heals, isSimple, isThreat, mainEffect, pieceStrength } from './strength';
 import { limitsOn } from './map';
 import type { NodeKind } from './map';
 import { enemiesFor, rowsGainedOn, SHELF_NEEDS } from './run';
@@ -31,7 +31,7 @@ export const rules: Rules = rulesJson as Rules;
  */
 export const pieceList: PieceDef[] = piecesJson as PieceDef[];
 export const enemyList: EnemyDef[] = enemiesJson as EnemyDef[];
-export const runRules: RunRules = runJson as RunRules;
+export const runRules: RunRules = runJson as unknown as RunRules;
 export const eventList: EventDef[] = eventsJson as EventDef[];
 export const classList: ClassDef[] = classesJson as ClassDef[];
 
@@ -39,8 +39,11 @@ export const classList: ClassDef[] = classesJson as ClassDef[];
 export const uniqueList: PieceDef[] = enemyList.flatMap((e) => e.unique.map((p) => ({ ...p, enemy: e.id })));
 for (const e of enemyList) e.unique = uniqueList.filter((p) => p.enemy === e.id);
 
-/** Every written piece: the ordinary ones and the enemies' own. */
-export const defs: Defs = Object.fromEntries([...pieceList, ...uniqueList].map((p) => [p.id, p]));
+/** The big plain hit every enemy has in a run's first fights (the owner's answer of 2026-12-12), if the run's rules name one. */
+const bigHits: PieceDef[] = runRules.earlyFights.bigHit ? [runRules.earlyFights.bigHit] : [];
+
+/** Every written piece: the ordinary ones, the enemies' own and the early fights' big plain hit. */
+export const defs: Defs = Object.fromEntries([...pieceList, ...uniqueList, ...bigHits].map((p) => [p.id, p]));
 export const enemies: Record<string, EnemyDef> = Object.fromEntries(enemyList.map((e) => [e.id, e]));
 
 /** Everything a run reads. */
@@ -86,14 +89,18 @@ export function pieceProblems(p: PieceDef): string[] {
   if (p.effects.length === 0) out.push(`${p.id}: no effect.`);
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
   for (const e of p.effects) {
-    if (e.kind === 'jam' || e.kind === 'cut') {
-      if (e.line !== 'columns' && e.line !== 'rows') out.push(`${p.id}: a jam or a cut must say columns or rows.`);
+    if (e.kind === 'jam' || e.kind === 'cut' || e.kind === 'sever') {
+      if (e.line !== 'columns' && e.line !== 'rows') out.push(`${p.id}: a jam, a cut or a sever must say columns or rows.`);
+    } else if (e.kind === 'smash') {
+      if (e.line !== 'columns' && e.line !== 'rows') out.push(`${p.id}: a smash must say columns or rows.`);
+      if (!whole(e.amount)) out.push(`${p.id}: effect amount must be a whole number above 0.`);
     } else if (e.kind === 'stagger' || e.kind === 'clear' || e.kind === 'echo') continue;
     else if (!whole(e.amount)) out.push(`${p.id}: effect amount must be a whole number above 0.`);
     else if ((e.kind === 'damage' || e.kind === 'block') && ((e.grow !== undefined && !whole(e.grow)) || (e.near !== undefined && !whole(e.near)))) {
       out.push(`${p.id}: what a piece gains each round or from each neighbour must be a whole number above 0.`);
     }
   }
+  if (p.fuse !== undefined && !whole(p.fuse)) out.push(`${p.id}: a countdown must be a whole number of rounds above 0.`);
   if (!p.ports.some((port) => port.kind === 'socket')) out.push(`${p.id}: it needs a socket.`);
   else if (new Set(p.ports.map((port) => `${port.x},${port.y},${port.side}`)).size !== p.ports.length) out.push(`${p.id}: two connectors on one edge.`);
   // Every copy must be able to start a board, so there must be a way to place its sockets and tabs that can.
@@ -163,7 +170,12 @@ export function contentProblems(depth: SweepDepth = 'full'): string[] {
     ids.add(p.id);
     out.push(...pieceProblems(p));
   }
-  out.push(...healingProblems([...pieceList, ...uniqueList], enemyList));
+  for (const p of bigHits) {
+    if (ids.has(p.id)) out.push(`Piece id ${p.id} is used twice.`);
+    ids.add(p.id);
+    out.push(...pieceProblems(p));
+  }
+  out.push(...healingProblems([...pieceList, ...uniqueList, ...bigHits], enemyList));
   out.push(...runProblems(content, depth));
   return out;
 }
@@ -287,17 +299,20 @@ export function floorProblems(c: Content): string[] {
 function earlyProblems(c: Content, e: EnemyDef, heights: number[]): string[] {
   const early = c.run.earlyFights;
   if (!early || early.fights <= 0 || !Array.isArray(early.simple?.kinds)) return [];
-  const pool = simplePool(foePool(e), c.defs, early.simple);
+  // Every enemy puts the big plain hit down in those fights, if the run's rules name one.
+  const extra = early.bigHit && c.defs[early.bigHit.id] ? [early.bigHit.id] : [];
+  const pool = simplePool(foePool(e, extra), c.defs, early.simple);
   const first = `the run's first ${early.fights} fight${early.fights > 1 ? 's' : ''}`;
-  if (pool.length === 0) return [`${e.id}: its set has no simple pieces for ${first}.`];
+  if (simplePool(foePool(e), c.defs, early.simple).length === 0) return [`${e.id}: its set has no simple pieces for ${first}.`];
   for (const gained of [Math.min(...heights)]) {
     for (let players = 1; players <= c.run.maxPlayers; players++) {
       const want = e.pieces + c.rules.foe.piecesPerExtraPlayer * (players - 1);
       const where = `${players} player${players > 1 ? 's' : ''}${gained > 0 ? ` and ${gained} row${gained > 1 ? 's' : ''} gained` : ''}`;
       for (let seed = 1; seed <= 3; seed++) {
-        const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained, early.simple);
+        const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, extra, undefined, gained, early.simple);
         const plain = foe.placed.every((p) => isSimple(defOf(foe, c.defs, p.uid), early.simple) && !defOf(foe, c.defs, p.uid).enemy);
-        if (foe.placed.length < want || !plain || findProblem(foe, c.defs)) {
+        const big = extra.every((id) => foe.placed.some((p) => baseOf(foe.pieces[p.uid].def) === id));
+        if (foe.placed.length < want || !plain || !big || findProblem(foe, c.defs)) {
           return [`${e.id}: has too few simple pieces to lay out its board in ${first}, for ${where} (seed ${seed * 7919}).`];
         }
         let board = foe;
@@ -309,6 +324,9 @@ function earlyProblems(c: Content, e: EnemyDef, heights: number[]): string[] {
           board = next.board;
           if (!board.placed.every((p) => isSimple(defOf(board, c.defs, p.uid), early.simple) && !defOf(board, c.defs, p.uid).enemy)) {
             return [`${e.id}: put a piece that is not simple on its board in round ${round} of an early fight, for ${where} (seed ${seed * 7919}).`];
+          }
+          if (!extra.every((id) => board.placed.some((p) => baseOf(board.pieces[p.uid].def) === id))) {
+            return [`${e.id}: lost its big plain hit in round ${round} of an early fight, for ${where} (seed ${seed * 7919}).`];
           }
         }
       }
@@ -348,13 +366,15 @@ function boardProblems(c: Content, e: EnemyDef, depth: SweepDepth): string[] {
       const where = `${players} player${players > 1 ? 's' : ''}${gained > 0 ? ` and ${gained} row${gained > 1 ? 's' : ''} gained` : ''}`;
       // The smallest board, where pieces are tightest, is tried with the most seeds.
       for (let seed = 1; seed <= (gained === 0 ? seeds.base : seeds.other); seed++) {
-        const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained);
-        const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id);
+        // With threats, as a run has them: that many of its own threat pieces go down first (not aimed: there is no party board here).
+        const aim = { threats: c.rules.foe.threats?.[e.tier ?? 'normal'] ?? 0 };
+        const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained, undefined, aim);
+        const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id) && (aim.threats === 0 || foe.placed.some((p) => isThreat(defOf(foe, c.defs, p.uid))));
         if (foe.placed.length < want || !own || findProblem(foe, c.defs)) out.push(`${e.id}: could not lay out its board for ${where} (seed ${seed * 7919}).`);
         // And it must find something to change before each of the next few rounds.
         let board = foe;
         for (let round = 1; round <= 6; round++) {
-          const next = changeFoe(board, c.defs, foePool(e), c.rules, players, seed * 7919, round);
+          const next = changeFoe(board, c.defs, foePool(e), c.rules, players, seed * 7919, round, undefined, undefined, aim);
           if (next.changed.length === 0) out.push(`${e.id}: its board stopped changing in round ${round} for ${where} (seed ${seed * 7919}).`);
           board = next.board;
         }
@@ -419,6 +439,10 @@ export function runProblems(c: Content, depth: SweepDepth = 'full'): string[] {
   for (const e of c.enemies) {
     if (e.tier !== undefined && !TIERS.includes(e.tier)) out.push(`${e.id}: unknown tier.`);
     if (e.unique.length === 0) out.push(`${e.id}: an enemy needs at least one piece of its own.`);
+    // Threats (2026-12-12): with threats on, every enemy has one among its own pieces, and a boss has a countdown one.
+    const keeps = c.rules.foe.threats?.[e.tier ?? 'normal'] ?? 0;
+    if (keeps > 0 && !e.unique.some(isThreat)) out.push(`${e.id}: it keeps threats, so one of its own pieces must have an aimed effect (a smash, a sever, a jam or a cut).`);
+    if (keeps > 0 && e.tier === 'boss' && !e.unique.some((p) => isThreat(p) && (p.fuse ?? 0) > 0)) out.push(`${e.id}: a boss needs a threat of its own with a countdown.`);
     for (const p of e.unique) if (c.defs[p.id]?.enemy !== e.id) out.push(`${e.id}: its piece ${p.id} is not marked as its own.`);
     for (const id of e.pool) {
       if (!c.defs[id]) out.push(`${e.id}: its set names an unknown piece, ${id}.`);
@@ -455,6 +479,18 @@ export function runProblems(c: Content, depth: SweepDepth = 'full'): string[] {
   if (!early || !Number.isInteger(early.fights) || early.fights < 0) out.push('The early fights need a number of fights, 0 or more.');
   else if (!Array.isArray(early.simple?.kinds) || early.simple.kinds.length === 0 || early.simple.kinds.some((k) => !EFFECT_KINDS.includes(k)) || typeof early.simple.flagged !== 'boolean') {
     out.push('The early fights need the kinds of effect a simple piece may have, all known kinds, and whether flagged effects count.');
+  }
+  // The early fights' big plain hit: simple by the early rule (no tricks), heavy, never a threat, never healing.
+  const big = early?.bigHit;
+  if (big) {
+    if (!big.heavy) out.push(`${big.id}: the early fights' big hit must be heavy, so it is at the threat percent.`);
+    if (isThreat(big) || (early.simple && !isSimple(big, early.simple))) out.push(`${big.id}: the early fights' big hit must be a plain piece, simple by the early rule.`);
+    if (c.defs[big.id] !== undefined && c.defs[big.id] !== big && JSON.stringify(c.defs[big.id]) !== JSON.stringify(big)) out.push(`${big.id}: the early fights' big hit has the id of another piece.`);
+    if (!c.defs[big.id]) out.push(`${big.id}: the early fights' big hit is not among the pieces.`);
+  }
+  for (const tier of TIERS) {
+    const t = run.tiers[tier];
+    if (t && t.threatPercent !== undefined && !whole(t.threatPercent)) out.push(`The ${tier} tier's threat percent must be a whole number above 0.`);
   }
   if (!ids.has(run.restEvent)) out.push(`The rest event, ${run.restEvent}, is not in the events.`);
   if (c.events.length < 2) out.push('There must be at least one event besides the rest.');

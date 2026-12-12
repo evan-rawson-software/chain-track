@@ -15,6 +15,9 @@ const BODY: Record<Effect['kind'] | 'pierce' | 'leech' | 'finish' | 'wounded' | 
   jam: '<path d="M5 7V5a3 3 0 016 0v2h1v7H4V7zm1.5 0h3V5a1.5 1.5 0 00-3 0z"/>',
   cut: '<path d="M3 2l5 5.2L13 2l1 1-5 5 5 5-1 1-5-5.2L3 14l-1-1 5-5-5-5z"/>',
   thorns: '<path d="M8 1l1.6 4.2L14 4l-2.6 3.6L15 10l-4.4.2L11 15l-3-3.4L5 15l.4-4.8L1 10l3.6-2.4L2 4l4.4 1.2z"/>',
+  // A smash: a mallet. A sever: a link pulled apart. Both are followed by the way they run, as a jam is.
+  smash: '<path d="M1.5 2h9v5h-9z"/><path d="M10.5 3h4v3h-4z"/><path d="M4.6 7h2.8v7.5H4.6z"/>',
+  sever: '<path d="M1 8a3.5 3.5 0 013.5-3.5H7v2H4.5a1.5 1.5 0 000 3H7v2H4.5A3.5 3.5 0 011 8z"/><path d="M15 8a3.5 3.5 0 01-3.5 3.5H9v-2h2.5a1.5 1.5 0 000-3H9v-2h2.5A3.5 3.5 0 0115 8z"/>',
   // Which way a jam or a cut runs: across the board (rows) or down it (columns).
   across: '<path d="M1 8l3.6-3.6v2.4h6.8V4.4L15 8l-3.6 3.6V9.2H4.6v2.4z"/>',
   down: '<path d="M8 1l3.6 3.6H9.2v6.8h2.4L8 15l-3.6-3.6h2.4V4.6H4.4z"/>',

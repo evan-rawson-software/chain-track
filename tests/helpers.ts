@@ -103,17 +103,29 @@ export const testDefs: Defs = Object.fromEntries(
     piece('wnd', ONE, straight(E, E), [{ kind: 'damage', amount: 10, wounded: true }]),
     piece('wblk', ONE, straight(E, E), [{ kind: 'block', amount: 10, wounded: true }]),
     piece('fin', ONE, straight(E, E), [{ kind: 'damage', amount: 10, finish: true }]),
+    // Threats (2026-12-12): a smash down the columns or across the rows, a sever each way, a countdown piece and a heavy piece.
+    piece('smashc', ONE, straight(E, E), [{ kind: 'smash', amount: 50, line: 'columns' }]),
+    piece('smashr', ONE, straight(E, E), [{ kind: 'smash', amount: 50, line: 'rows' }]),
+    piece('sevc', ONE, straight(E, E), [{ kind: 'sever', line: 'columns' }]),
+    piece('sevr', ONE, straight(E, E), [{ kind: 'sever', line: 'rows' }]),
+    { ...piece('fuse2', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }]), fuse: 2 },
+    { ...piece('big', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }]), heavy: true },
     // A piece only the test enemy has.
     { ...piece('own', ONE, straight(E, E), [{ kind: 'jam', line: 'columns' }, { kind: 'block', amount: 5 }]), enemy: 'dummy' },
+    // A threat only the threat enemy has: a smash across the rows that ends its branch, so it can always be moved.
+    { ...piece('ownsmash', ONE, [port(0, 0, 'W', E, 'socket')], [{ kind: 'smash', amount: 50, line: 'rows' }]), enemy: 'threat' },
   ].map((p) => [p.id, p]),
 );
+
+/** The test pieces for threats, left out of test runs so the older run tests deal and sell what they always did. */
+const THREAT_PIECES = ['smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big'];
 
 /**
  * The pieces a test run deals, sells and finds: every test piece but an enemy's own, and but "tabs", which no spark
  * can reach. So a starting shelf's piece with two tabs can link up ("split", or a class's "fork"), and a shelf seldom
  * needs its connectors rolled again.
  */
-export const runPieces: PieceDef[] = Object.values(testDefs).filter((p) => !p.enemy && p.id !== 'tabs');
+export const runPieces: PieceDef[] = Object.values(testDefs).filter((p) => !p.enemy && p.id !== 'tabs' && !THREAT_PIECES.includes(p.id));
 
 /** An enemy whose own piece is "own" and which builds from a few plain ember pieces. */
 export function testEnemy(healthPerPlayer = 1000, pieces = 3, id = 'dummy', tier?: EnemyDef['tier']): EnemyDef {

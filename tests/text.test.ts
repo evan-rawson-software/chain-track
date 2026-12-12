@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { chargeBonus, resolveChain } from '../src/rules';
+import { chargeBonus, playRound, resolveChain, startFight } from '../src/rules';
 import type { Marks, Run } from '../src/rules';
 import { loadLog, storeLog } from '../src/ui/appstate';
-import { chargeLine } from '../src/ui/text';
-import { board, testDefs as defs, testRules as rules } from './helpers';
+import { chargeLine, countdownText, effectText, keywordsOf, roundLine } from '../src/ui/text';
+import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
 const calm: Marks = { jamColumns: [], jamRows: [], cutColumns: [], cutRows: [] };
 
@@ -51,5 +51,26 @@ describe('the Combat log kept on this device', () => {
     expect(loadLog(at([0, 1, 2], 7))).toEqual([]);
     expect(loadLog(at([0, 1], 8))).toEqual([]);
     expect(loadLog(at([0, 1], null))).toEqual([]);
+  });
+});
+
+describe('the words for threats', () => {
+  it('describe a smash and a sever in the house style, with the Piercing and Countdown chips beside them', () => {
+    expect(effectText({ kind: 'smash', amount: 60, line: 'columns' })).toBe('Deal 60 damage, unless the opponent has fired a block piece in the same columns');
+    expect(effectText({ kind: 'sever', line: 'rows' })).toBe("This round, the opponent's spark stops at its first piece in the same rows");
+    expect(keywordsOf({ ...defs.smashc, fuse: 2 }).map((k) => k.name)).toEqual(['Piercing', 'Countdown']);
+  });
+
+  it('say when a countdown piece fires', () => {
+    expect([0, 1, 2].map(countdownText)).toEqual(['Fires this round.', 'Fires next round.', 'Fires in 2 rounds.']);
+  });
+
+  it('say in the log whether a smash landed or was stopped, and by what', () => {
+    const f = startFight(board(1, ['blk@0,1']), testEnemy(1000), rules, defs, { foe: board(1, ['blk@0,1', 'smashr@1,1', 'smashc@2,1']), party: { health: 1000, maxHealth: 1000 } });
+    const { events } = playRound(f, defs, rules);
+    const lines = events.map((ev) => roundLine(ev, (p) => (p.side === 'foe' ? `dummy's ${p.step.uid}` : p.step.uid), (_side, uid) => uid));
+    expect(lines).toContain("dummy's smashr is stopped by blk.");
+    // Charge does not raise a smash, so the log does not name it.
+    expect(lines).toContain("dummy's smashc: 50 damage, ignoring block.");
   });
 });

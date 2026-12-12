@@ -6,8 +6,10 @@
 import { benchPiece, locate, occupancy, onBoard, pathOf, placePiece, rowsGainedBy, STEP } from './board';
 import type { OnBoard, Visit } from './board';
 import { changeFoe, foePool, makeFoe } from './foe';
+import { isThreat } from './strength';
 import type {
   Board,
+  Carry,
   ChainStep,
   Defs,
   Effect,
@@ -18,10 +20,12 @@ import type {
   FightEvent,
   Marks,
   OpResult,
+  PieceDef,
   Rot,
   Rules,
   SideName,
   SimpleRule,
+  Threat,
 } from './types';
 
 /** A board nobody has jammed or cut. */
@@ -51,7 +55,8 @@ export function scaled(amount: number, charge: number, rules: Rules): number {
  * this refuses. (Wards, jams, cuts and the like are not raised either, but their Charge lines list them, as before.)
  */
 export function raisedByCharge(kind: Effect['kind']): boolean {
-  return kind !== 'bash';
+  // A smash is a threat whose size is meant to be read off the piece: Charge does not raise it either (proposed, 2026-12-12).
+  return kind !== 'bash' && kind !== 'smash';
 }
 
 /** An amount on a piece that is `percent` as strong as written (an enemy's), rounded down but never below 1. */
@@ -68,10 +73,16 @@ export function atStrength(amount: number, percent: number): number {
  * come to 0); `fire` scales the total, so later in a fight the sum can be
  * a point or so more than these parts add up to.
  */
-export function effectsAt(effects: Effect[], percent: number): Effect[] {
+export function effectsAt(effects: Effect[], percent: number, threat = percent, heavy = false): Effect[] {
+  // A heavy piece's amounts, and every smash, are at the threat percent (`Fight.threatPercent`).
+  if (heavy) percent = threat;
   const extra = (n: number | undefined) => (n ? Math.floor((n * percent) / 100) : n);
   return effects.map((e): Effect => {
     switch (e.kind) {
+      case 'smash':
+        return { ...e, amount: atStrength(e.amount, threat) };
+      case 'sever':
+        return e;
       // Counts, percents and Charge are not scaled with an enemy's other numbers (see `fire`).
       case 'charge':
       case 'ward':
@@ -107,6 +118,10 @@ interface Walk {
   jammed: boolean[];
   /** How strong the pieces are, as a percent of what is written. */
   percent: number;
+  /** How strong its smashes and heavy pieces are, as a percent of what is written. */
+  threat: number;
+  /** Countdown pieces that are waiting this round: crossed, passing their Charge on, and doing nothing else. */
+  waiting: Set<string>;
   /** The round of the fight, for pieces that grow as it goes on. */
   round: number;
   /** How many other pieces touch each piece, for pieces that are stronger in a crowd. */
@@ -132,17 +147,34 @@ export function touchingOf(board: Board, defs: Defs): Map<string, number> {
   return out;
 }
 
-function walkOf(board: Board, defs: Defs, percent: number, round: number): Walk {
+function walkOf(board: Board, defs: Defs, percent: number, round: number, threat = percent, fuses: Record<string, number> = {}): Walk {
+  const pieces = onBoard(board, defs);
   return {
-    pieces: new Map(onBoard(board, defs).map((p) => [p.uid, p])),
+    pieces: new Map(pieces.map((p) => [p.uid, p])),
     path: pathOf(board, defs),
     out: [],
     jammed: [],
     percent,
+    threat,
+    waiting: new Set(pieces.filter((p) => fuseLeft(fuses, p.uid, p.def) > 0).map((p) => p.uid)),
     round,
     touching: touchingOf(board, defs),
   };
 }
+
+/** The rounds a countdown piece has left before it fires (0: it fires this round), from what a side carries. 0 for a piece with no countdown. */
+export function fuseLeft(fuses: Record<string, number> | undefined, uid: string, def: PieceDef): number {
+  if (!def.fuse || def.fuse <= 0) return 0;
+  return fuses?.[uid] ?? def.fuse;
+}
+
+/** The countdowns a side carries in a fight. */
+export function fusesOf(fight: Fight, side: SideName): Record<string, number> {
+  return fight.carry?.fuses[side] ?? {};
+}
+
+/** The columns or rows a piece's aimed effect names, from the cells where it stands on its own board. */
+const linesOf = (cells: { x: number; y: number }[], line: 'columns' | 'rows'): number[] => unique(cells.map((c) => (line === 'columns' ? c.x : c.y)));
 
 const unique = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
 
@@ -165,7 +197,14 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
     walk.out[index] = 0;
     return { uid: visit.uid, fired: false, skipped: isJammed ? 'jam' : 'stagger', charge: 0, broke, results: [] };
   }
-  const strength = (amount: number) => atStrength(scaled(amount, charge, rules), walk.percent);
+  // A countdown piece that is waiting is crossed and passes its Charge on as a piece that fired would, and does nothing else.
+  if (walk.waiting.has(visit.uid)) {
+    walk.out[index] = charge + 1;
+    return { uid: visit.uid, fired: false, skipped: 'fuse', charge, broke, results: [] };
+  }
+  // A heavy piece (an enemy's big plain hit) is at the threat percent, and Charge does not raise it.
+  const percent = p.def.heavy ? walk.threat : walk.percent;
+  const strength = (amount: number) => atStrength(scaled(amount, p.def.heavy ? 0 : charge, rules), percent);
   /** What is written, plus what the piece has gained from the length of the fight and from its neighbours. */
   const grown = (e: { amount: number; grow?: number; near?: number }) =>
     e.amount + (e.grow ?? 0) * (walk.round - 1) + (e.near ?? 0) * (walk.touching.get(visit.uid) ?? 0);
@@ -175,10 +214,12 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
     if (effect.kind === 'charge') {
       extra += effect.amount;
       results.push({ kind: 'charge', value: effect.amount, hits: 1 });
-    } else if (effect.kind === 'jam' || effect.kind === 'cut') {
-      // Both land in the columns or rows where this piece stands on its own board.
-      const at = unique(p.cells.map((c) => (effect.line === 'columns' ? c.x : c.y)));
-      results.push({ kind: effect.kind, value: 0, hits: 1, line: effect.line, at });
+    } else if (effect.kind === 'jam' || effect.kind === 'cut' || effect.kind === 'sever') {
+      // These land in the columns or rows where this piece stands on its own board.
+      results.push({ kind: effect.kind, value: 0, hits: 1, line: effect.line, at: linesOf(p.cells, effect.line) });
+    } else if (effect.kind === 'smash') {
+      // Aimed like a jam; ignores block; not raised by Charge; at the threat percent on an enemy's board.
+      results.push({ kind: 'smash', value: atStrength(effect.amount, walk.threat), hits: 1, line: effect.line, at: linesOf(p.cells, effect.line), pierce: true });
     } else if (effect.kind === 'stagger' || effect.kind === 'clear' || effect.kind === 'echo') {
       results.push({ kind: effect.kind, value: 0, hits: 1 });
     } else if (effect.kind === 'ward') {
@@ -186,7 +227,7 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
       results.push({ kind: 'ward', value: effect.amount, hits: 1 });
     } else if (effect.kind === 'backlash') {
       // What a piece costs its own side does not grow with Charge.
-      results.push({ kind: 'backlash', value: atStrength(effect.amount, walk.percent), hits: 1 });
+      results.push({ kind: 'backlash', value: atStrength(effect.amount, percent), hits: 1 });
     } else if (effect.kind === 'weaken' || effect.kind === 'expose') {
       // These are percents, so they are not scaled down with an enemy's other numbers.
       results.push({ kind: effect.kind, value: scaled(effect.amount, charge, rules), hits: 1 });
@@ -240,8 +281,8 @@ function mark(marks: Marks, r: EffectResult, board: Board): Marks {
  * from the start. A fight runs two boards against each other (`playRound`);
  * this is for showing a board and for the tests.
  */
-export function resolveChain(board: Board, defs: Defs, rules: Rules, marks: Marks = NO_MARKS, percent = 100, round = 1): ChainStep[] {
-  const walk = walkOf(board, defs, percent, round);
+export function resolveChain(board: Board, defs: Defs, rules: Rules, marks: Marks = NO_MARKS, percent = 100, round = 1, threat = percent, fuses: Record<string, number> = {}): ChainStep[] {
+  const walk = walkOf(board, defs, percent, round, threat, fuses);
   return walk.path.map((_, i) => fire(walk, i, marks, rules));
 }
 
@@ -264,6 +305,10 @@ export interface FightOptions {
   simple?: SimpleRule;
   /** When fatigue starts and how much it takes. Unset: no fatigue. */
   fatigue?: Fatigue;
+  /** The enemy's smashes and heavy pieces are this percent as strong as written. Unset: as its other pieces. */
+  threatPercent?: number;
+  /** How many threats the enemy keeps. A run sets it by the tier the enemy is met at. Unset: by the enemy's own tier. */
+  threats?: number;
 }
 
 /**
@@ -310,6 +355,10 @@ export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: De
   if (options.sizes) fight.foeSizes = options.sizes;
   if (options.simple) fight.foeSimple = options.simple;
   if (options.fatigue && options.fatigue.from > 0) fight.fatigue = { ...options.fatigue };
+  // Threats (proposed, 2026-12-12): how many the enemy keeps, by its tier; none in a run's first fights.
+  const threats = options.simple ? 0 : options.threats ?? rules.foe.threats?.[enemy.tier ?? 'normal'] ?? 0;
+  if (threats > 0) fight.foeThreats = threats;
+  if (options.threatPercent !== undefined) fight.threatPercent = options.threatPercent;
   if (options.fixed) fight.locked = board.placed.map((p) => p.uid);
   return fight;
 }
@@ -362,8 +411,8 @@ export interface Clash {
  */
 export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   const walks: Record<SideName, Walk> = {
-    party: walkOf(fight.board, defs, 100, fight.round),
-    foe: walkOf(fight.foe, defs, fight.foePercent, fight.round),
+    party: walkOf(fight.board, defs, 100, fight.round, 100, fusesOf(fight, 'party')),
+    foe: walkOf(fight.foe, defs, fight.foePercent, fight.round, fight.threatPercent ?? fight.foePercent, fusesOf(fight, 'foe')),
   };
   const boards: Record<SideName, Board> = { party: fight.board, foe: fight.foe };
   /** When each stop on each side's path is reached. */
@@ -387,6 +436,14 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   const burn: Record<SideName, number> = { party: 0, foe: 0 };
   /** How many of this side's next pieces to fire will do everything twice. */
   const echo: Record<SideName, number> = { party: 0, foe: 0 };
+  /** This side's pieces with a block or ward effect that have fired so far this round: what stops a smash aimed at their lines. */
+  const guards: Record<SideName, { uid: string; cells: { x: number; y: number }[] }[]> = { party: [], foe: [] };
+  /** Severs waiting on this side's board: the first piece still to be reached in their lines stops the spark. */
+  const severs: Record<SideName, { line: 'columns' | 'rows'; at: number[] }[]> = { party: [], foe: [] };
+  /** Stops on this side's path that a sever has cut off this round: they are not reached. */
+  const cutOff: Record<SideName, Set<number>> = { party: new Set(), foe: new Set() };
+  /** Does a piece stand in any of these columns or rows? */
+  const inLines = (cells: { x: number; y: number }[], line: 'columns' | 'rows', at: number[]) => cells.some((c) => at.includes(line === 'columns' ? c.x : c.y));
   /** Is this side at or below half health? */
   const half = (side: SideName) => health[side] * 2 <= most[side];
   const events: FightEvent[] = [];
@@ -458,6 +515,15 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
         const value = Math.floor((block[side] * r.value) / 100);
         if (value > 0 && health[other] > 0) hit(value, r);
         return { ...r, value };
+      } else if (r.kind === 'smash') {
+        // Stopped entirely by a guard of the other side's in its lines that has already fired; otherwise one hit that ignores block.
+        const at = (r.at ?? []).filter((n) => n < (r.line === 'columns' ? boards[other].width : boards[other].height));
+        const guard = guards[other].find((g) => inLines(g.cells, r.line!, at));
+        if (guard) return { ...r, guard: guard.uid };
+        if (health[other] > 0) hit(r.value, r);
+      } else if (r.kind === 'sever') {
+        const at = (r.at ?? []).filter((n) => n < (r.line === 'columns' ? boards[other].width : boards[other].height));
+        severs[other].push({ line: r.line!, at });
       } else if (r.kind === 'strip') block[other] = Math.max(0, block[other] - r.value);
       else if (r.kind === 'stagger') staggered[other] += 1;
       else if (r.kind === 'clear') marks[side] = NO_MARKS;
@@ -473,6 +539,20 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
     if (twice) for (const r of fired.results) if (!over()) land(r);
     const step: ChainStep = { ...fired, results };
     if (twice) step.twice = true;
+    const here = walks[side].pieces.get(fired.uid)!;
+    // A block or ward piece that has fired guards its lines against a smash for the rest of the round.
+    if (fired.fired && fired.results.some((r) => r.kind === 'block' || r.kind === 'ward')) guards[side].push({ uid: fired.uid, cells: here.cells });
+    // The first piece reached in a sever's lines stops the spark: everything below it on this branch is not reached.
+    const sever = severs[side].findIndex((s) => inLines(here.cells, s.line, s.at));
+    if (sever >= 0) {
+      severs[side].splice(sever, 1);
+      step.severed = true;
+      const path = walks[side].path;
+      const below = new Set([index]);
+      for (let j = index + 1; j < path.length; j++) if (below.has(path[j].parent)) below.add(j);
+      below.delete(index);
+      for (const j of below) cutOff[side].add(j);
+    }
     events.push({
       type: 'piece',
       side,
@@ -498,6 +578,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   order.sort((a, b) => a.time - b.time || (a.side === b.side ? a.index - b.index : a.side === 'party' ? -1 : 1));
   for (const next of order) {
     if (over()) break;
+    if (cutOff[next.side].has(next.index)) continue;
     act(next.side, next.index);
   }
 
@@ -527,10 +608,14 @@ export function playRound(fight: Fight, defs: Defs, rules: Rules): { fight: Figh
   const players = fight.board.benches.length;
   const changed =
     result === 'ongoing'
-      ? changeFoe(fight.foe, defs, fight.foePool, rules, players, fight.seed, fight.round, fight.foeSizes, fight.foeSimple)
+      ? changeFoe(fight.foe, defs, fight.foePool, rules, players, fight.seed, fight.round, fight.foeSizes, fight.foeSimple, {
+          threats: fight.foeThreats,
+          aimAt: rules.foe.aim ? fight.board : undefined,
+        })
       : { board: fight.foe, changed: [] };
   const next: Fight = {
     ...fight,
+    carry: carryOn(fight, events, changed.board, defs),
     foe: changed.board,
     foeChanged: changed.changed,
     round: result === 'ongoing' ? fight.round + 1 : fight.round,
@@ -541,4 +626,47 @@ export function playRound(fight: Fight, defs: Defs, rules: Rules): { fight: Figh
   };
   if (fight.locked) next.locked = fight.board.placed.map((p) => p.uid);
   return { fight: next, events };
+}
+
+/**
+ * The countdowns after a round: each countdown piece that was on a side's board this round has a round less to wait;
+ * one that fired starts again from its full countdown; one that was due and did not fire (jammed, staggered or not
+ * reached) stays due. A piece the enemy moved keeps its count; a new one starts full; one that is gone is forgotten.
+ */
+function carryOn(fight: Fight, events: FightEvent[], foeAfter: Board, defs: Defs): Carry {
+  const fuses: Carry['fuses'] = { party: {}, foe: {} };
+  const boards: Record<SideName, Board> = { party: fight.board, foe: fight.foe };
+  for (const side of ['party', 'foe'] as SideName[]) {
+    const before = fusesOf(fight, side);
+    const blew = new Set(events.flatMap((ev) => (ev.type === 'piece' && ev.side === side && ev.step.fired ? [ev.step.uid] : [])));
+    const kept = side === 'foe' ? foeAfter : fight.board;
+    // What a side carries for pieces that are off the board (a spare piece of the party's) stays as it was.
+    for (const [uid, left] of Object.entries(before)) if (kept.pieces[uid]) fuses[side][uid] = left;
+    for (const p of onBoard(boards[side], defs)) {
+      if (!p.def.fuse || p.def.fuse <= 0 || !kept.pieces[p.uid]) continue;
+      const left = fuseLeft(before, p.uid, p.def);
+      fuses[side][p.uid] = left > 0 ? left - 1 : blew.has(p.uid) ? p.def.fuse : 0;
+    }
+  }
+  return { fuses };
+}
+
+/**
+ * The enemy's threats on its board as it stands: every aimed effect (a smash, a sever, a jam or a cut) of every piece
+ * on it, with the columns or rows of the party's board it aims at (those the party's board has), and for a countdown
+ * piece the rounds it has left. The screens mark the lines on the party's board before the round; they work nothing out.
+ */
+export function threatsOf(fight: Fight, defs: Defs): Threat[] {
+  const out: Threat[] = [];
+  for (const p of onBoard(fight.foe, defs)) {
+    if (!isThreat(p.def)) continue;
+    for (const e of p.def.effects) {
+      if (e.kind !== 'smash' && e.kind !== 'sever' && e.kind !== 'jam' && e.kind !== 'cut') continue;
+      const at = linesOf(p.cells, e.line).filter((n) => n < (e.line === 'columns' ? fight.board.width : fight.board.height));
+      const threat: Threat = { uid: p.uid, kind: e.kind, line: e.line, at };
+      if (p.def.fuse) threat.fuse = fuseLeft(fusesOf(fight, 'foe'), p.uid, p.def);
+      out.push(threat);
+    }
+  }
+  return out;
 }

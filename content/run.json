@@ -78,7 +78,9 @@
       "strengthPercentPerStop": 1,
       "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 10,
-      "rarePercent": 10
+      "rarePercent": 10,
+      "threatPercent": 65,
+      "threatPercentPerFloor": 0
     },
     "elite": {
       "healthPercent": 50,
@@ -88,7 +90,9 @@
       "strengthPercentPerStop": 1,
       "strengthPercentPerFloor": 2,
       "coinsPerPlayer": 20,
-      "rarePercent": 100
+      "rarePercent": 100,
+      "threatPercent": 65,
+      "threatPercentPerFloor": 0
     },
     "boss": {
       "healthPercent": 90,
@@ -98,7 +102,9 @@
       "strengthPercentPerStop": 1,
       "strengthPercentPerFloor": 2,
       "coinsPerPlayer": 20,
-      "rarePercent": 0
+      "rarePercent": 0,
+      "threatPercent": 65,
+      "threatPercentPerFloor": 0
     }
   },
   "rewards": {
@@ -190,6 +196,17 @@
         "block"
       ],
       "flagged": false
+    },
+    "bigHit": {
+      "id": "bighit",
+      "name": "Big Hit",
+      "cells": [[0, 0], [1, 0]],
+      "ports": [
+        { "x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket" },
+        { "x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab" }
+      ],
+      "effects": [{ "kind": "damage", "amount": 12 }],
+      "heavy": true
     }
   },
   "fatigue": {

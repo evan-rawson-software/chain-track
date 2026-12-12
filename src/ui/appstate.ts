@@ -135,7 +135,7 @@ export interface App {
   /** A run left unfinished last time, offered in the single player lobby. */
   readonly saved: Run | null;
   /** The spark's steps for the boards on screen, kept so a tooltip can say what a piece comes to where it stands. `percent` is how strong the enemy's pieces are. */
-  shown: { steps: ChainStep[]; foe: { board: Board; steps: ChainStep[]; percent: number } | null };
+  shown: { steps: ChainStep[]; foe: { board: Board; steps: ChainStep[]; percent: number; threat?: number; fuses?: Record<string, number> } | null; fuses?: Record<string, number> };
 
   render(): void;
   /** Do something to the run. This is the only way a screen changes it. */

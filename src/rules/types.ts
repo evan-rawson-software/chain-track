@@ -63,7 +63,18 @@ export type Effect =
   /** For the rest of the round, pieces on the other side's board in the columns or rows this piece stands in do not fire. */
   | { kind: 'jam'; line: Line }
   /** For the rest of the round, pieces on the other side's board in the columns or rows this piece stands in take the spark with no Charge. */
-  | { kind: 'cut'; line: Line };
+  | { kind: 'cut'; line: Line }
+  /**
+   * One heavy hit on the other side that ignores block, aimed at the columns or rows this piece stands in: it is
+   * stopped entirely by a guard, a piece of the other side's in those lines with a block or ward effect that has
+   * already fired this round. Not raised by Charge. On an enemy's board it is at the enemy's threat percent.
+   */
+  | { kind: 'smash'; amount: number; line: Line }
+  /**
+   * This round, the first piece of the other side's still to be reached that stands in the columns or rows this
+   * piece stands in fires as usual but passes the spark on to nothing: what hangs below it on that branch is not reached.
+   */
+  | { kind: 'sever'; line: Line };
 
 /** A tab sticks out of a piece; a socket is the notch a tab fits into. */
 export type PortKind = 'tab' | 'socket';
@@ -104,6 +115,17 @@ export interface PieceDef {
   rare?: boolean;
   /** The enemy this piece belongs to. It is won from that enemy and found nowhere else. */
   enemy?: string;
+  /**
+   * A countdown: the piece fires only once every `fuse + 1` rounds. In the rounds it waits, the spark crosses it and
+   * it passes on its Charge as a piece that fired would, but it does nothing else. How many rounds it has left is
+   * kept in the fight (`Fight.carry`).
+   */
+  fuse?: number;
+  /**
+   * An enemy's heavy piece (the big plain hit of a run's first fights): on an enemy's board its amounts are at the
+   * enemy's threat percent, not its strength percent, and Charge does not raise them.
+   */
+  heavy?: boolean;
 }
 
 export interface Rules {
@@ -146,6 +168,13 @@ export interface Rules {
      * nothing else fits. It never puts down two of its own or of a rare piece.
      */
     copies: number;
+    /**
+     * How many threats (pieces with an aimed effect: a smash, a sever, a jam or a cut) an enemy keeps on its board,
+     * by tier. Each round its change is one new or moved threat. Unset or 0: no threats, and its board changes as before.
+     */
+    threats?: Partial<Record<Tier, number>>;
+    /** When it places or moves a threat, it aims at the party's board (true), or puts it anywhere it fits (false). */
+    aim?: boolean;
   };
   /** Rare pieces are generated: a random shape, with a strength worked out from what came up. */
   rare: {
@@ -271,6 +300,26 @@ export interface Marks {
   cutRows: number[];
 }
 
+/**
+ * What a fight carries from one round to the next. Each side's countdowns: for each fused piece that has been on
+ * its board, the rounds it has left before it fires (0: it fires this round). A piece not listed starts full.
+ * More kinds of carried state will join it here.
+ */
+export interface Carry {
+  fuses: Record<SideName, Record<string, number>>;
+}
+
+/** One of the enemy's threats as the screens mark it: an aimed effect of a piece on its board, and the lines it aims at on the party's board. */
+export interface Threat {
+  uid: string;
+  kind: 'smash' | 'sever' | 'jam' | 'cut';
+  line: Line;
+  /** The columns or rows it aims at, on the party's board. */
+  at: number[];
+  /** A countdown piece: the rounds it has left before it fires (0: this round). Unset for a piece with no countdown. */
+  fuse?: number;
+}
+
 export type FightResult = 'ongoing' | 'won' | 'lost';
 
 /**
@@ -301,6 +350,12 @@ export interface Fight {
   foeSimple?: SimpleRule;
   /** Set when the fight has fatigue: when it starts and how much it takes. Unset: none (as in a fight saved before it existed). */
   fatigue?: Fatigue;
+  /** How many threats the enemy keeps on its board (`Rules.foe.threats` by its tier). Unset or 0: none, as in a run's first fights. */
+  foeThreats?: number;
+  /** The enemy's smashes and heavy pieces are this percent as strong as written. Unset: its strength percent. */
+  threatPercent?: number;
+  /** What is carried from round to round: countdowns. Unset: nothing yet. */
+  carry?: Carry;
   /** Decides how the enemy changes its board each round. */
   seed: number;
   enemyId: string;
@@ -335,14 +390,18 @@ export interface EffectResult {
   finish?: boolean;
   /** Set in a fight when one of those held, so `value` is twice what the piece would otherwise do. */
   doubled?: boolean;
+  /** A smash that a guard stopped: the guard's uid. `value` is still what it would have done. */
+  guard?: string;
 }
 
 /** One firing: the spark entering one socket of a piece. A piece with two sockets can appear twice. */
 export interface ChainStep {
   uid: string;
   fired: boolean;
-  /** Why it did not fire. */
-  skipped?: 'jam' | 'stagger';
+  /** Why it did not fire. 'fuse': a countdown piece waiting; it passed its Charge on. */
+  skipped?: 'jam' | 'stagger' | 'fuse';
+  /** Set when a sever stopped the spark here: the piece fired, but nothing below it on its branch is reached this round. */
+  severed?: boolean;
   /** Charge the piece fired with. */
   charge: number;
   /** Set when Charge was reset on the way into this piece. */

@@ -37,7 +37,9 @@ describe('content', () => {
     const thin = { ...brute, pool: [...brute.pool.filter((id) => !plain(id)), brute.pool.find(plain)!] };
     // The early check on its own (`earlyBoardProblems`, which `runProblems` runs for every enemy), so the whole sweep is not run again.
     const problems = (run: Partial<typeof content.run>, e: EnemyDef = thin) => earlyBoardProblems({ ...content, enemies: [e], run: { ...content.run, ...run } }, e).join(' ');
-    expect(problems({})).toContain(`brute: has too few simple pieces to keep changing its board in the run's first ${content.run.earlyFights.fights} fights`);
+    // Without the big plain hit (the owner's answer of 2026-12-12), which gives it a second piece to move about.
+    const noBigHit = { earlyFights: { ...content.run.earlyFights, bigHit: undefined } };
+    expect(problems(noBigHit)).toContain(`brute: has too few simple pieces to keep changing its board in the run's first ${content.run.earlyFights.fights} fights`);
     expect(problems({}, brute)).toBe('');
     expect(problems({ earlyFights: { ...content.run.earlyFights, fights: 0 } })).not.toContain('simple pieces');
     const none = { ...brute, pool: brute.pool.filter((id) => !plain(id)) };

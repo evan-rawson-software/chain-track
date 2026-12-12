@@ -76,10 +76,14 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   with an `Action` from `src/rules/action.ts`: plain data, so the same call works on one device
   and across devices.
 - **No forecast.** The owner had the summary of what a round will do removed. Do not add text or
-  marks that work out the round for the players: a jam or a cut is drawn only once its piece fires.
-  *Changed 2026-12-12 (to be built): the rows or columns an enemy's threats aim at are marked on the
-  party's board before the round, with no amounts, and a faint spark trace runs through the board
-  while arranging; still nothing adds up the round. See docs/DESIGN.md, "The review of 2026-12-12".*
+  marks that work out the round for the players. What is marked before a round (the owner's answer
+  of 2026-12-12, built): the lines an enemy's threats aim at, as bands on the party's board (red for
+  a smash, purple for a jam, cut or sever; faint and dashed while a countdown threat waits), and the
+  threat pieces themselves, with a red warning edge on the enemy's board. The screens ask
+  `threatsOf(fight, defs)` and draw (`aims`, `threats` and `pips` in `BoardView`); they work nothing
+  out. Never shown: amounts on the board, beats, "you will take", whether a guard will be in time.
+  A jam or a cut that lands is still drawn as hatching only once its piece fires.
+  *Still to be built: a faint spark trace through the board while arranging.*
 - **No numbers on pieces, not even the firing order.** The owner found amounts too small to read
   and later had the order numbers removed as well: players follow the spark to read the order. A
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
@@ -133,7 +137,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   Charge line reads "Charge 2 (+40%): 9 damage." in the same words as the description above it
   (`resultText` in `text.ts`). The round's log uses the same style but stays in the third person
   ("its side") and says "ignoring block", since it has no chips.
-- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue) is shown
+- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue, Countdown) is shown
   by name only, as a dark chip beside the connector chips; what it means shows when the chip is
   hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
   `parts.ts` draws them, and the style sheet shows `data-about`. Add a new keyword there, not as a
@@ -315,9 +319,11 @@ fires when its spark reaches it (`reachedAt`), every branch of a split runs at o
 fires first when both sides are reached together. How distance is counted is a proposal. Piece
 events carry `time` and `takes`, which the stage's director (`stage/director.ts`) uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
-moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round
-(*changed 2026-12-12, to be built: some effects will carry between rounds, and countdown blows count
-rounds; fights are to be tuned so a good board wins in about 3 rounds, in place of 3 to 5 and 5 to 8*). A piece
+moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams, cuts and severs end with the round.
+What a fight carries from round to round is `Fight.carry` (`Carry` in `types.ts`): so far each side's
+countdowns (`fuses`, rounds left by uid, updated by `carryOn` in `playRound`); put any new carried
+state there, so a saved or sent fight plays the same. (*Still to be built, P05: effects that carry
+between rounds, and fights tuned so a good board wins in about 3 rounds, in place of 3 to 5 and 5 to 8.*) A piece
 means the same on either board: damage goes to the other side. Charge raises a piece's amounts, but
 not a bash (the owner's rule, 2026-12-11): its percent of the block stays as written, and the Charge
 line and the round's log leave it out (`raisedByCharge` in `fight.ts`, `chargeLine` in `text.ts`).
@@ -347,6 +353,27 @@ effect must work on either side's board. A new written piece has to keep the str
 passing: the simplest way is to give it the same strength as existing pieces of its size,
 connectors and shape. About a third of the written pieces must have two tabs or two sockets (a
 test counts them), so a batch of new pieces needs some of each.
+
+**Threats** (the owner's answers of 2026-12-12; how they work is proposed, docs/DESIGN.md "Threats").
+A threat is a piece with an aimed effect (`isThreat`, `AIMED` in `strength.ts`): a `smash` (one heavy
+hit that ignores block, stopped entirely by a guard: a piece of the opponent's in its lines with a
+block or ward effect that has already fired this round; not raised by Charge), a `sever` (the
+opponent's first piece still to be reached in its lines fires but passes the spark on to nothing),
+a jam or a cut. A piece with `fuse: N` is a countdown: it waits N rounds (crossed, passing its
+Charge on, `skipped: 'fuse'`), fires, and starts again; one that is due and does not fire stays due.
+An enemy keeps `rules.foe.threats[tier]` of its own threat pieces on its board (`Fight.foeThreats`,
+set by the tier it is met at; 0 in a run's first fights) and none of its other threats; each round
+its one change is a new or moved threat (`threatChange` in `foe.ts`), and only a bigger party's
+extra changes touch other pieces. With `rules.foe.aim` on, a threat goes where its lines hold the
+most of the party's cells (a smash: the fewest guards first; `aimScore`); the opening board aims at
+the party's board as it stands when the party meets the enemy (`startEncounter`). An enemy's
+smashes and heavy pieces are at `Fight.threatPercent` (`tiers.*.threatPercent` a player in
+`content/run.json`, `threatStrength` in `run.ts`), not its strength percent; `effectsAt` takes it, so
+the tooltip says what it does. In the first fights every enemy puts down the big plain hit,
+`earlyFights.bigHit` in `content/run.json` (a `heavy` plain damage piece, never offered). To add a
+threat: give an enemy's own piece an aimed effect (and `fuse` for a countdown); a boss needs a
+countdown threat of its own, and with threats on every enemy needs one (`runProblems`). Without
+`foe.threats` (as in the tests' rules) an enemy builds and changes its board as it always did.
 
 The owner wants players to heal at rest sites or after a boss, not with pieces. `heal` and
 `leech` are still in the rules, but `contentProblems()` refuses them on any piece a player can be
@@ -415,7 +442,7 @@ fight or an event pays goes to each player, and an action is paid by the player 
 (`seatOf` in `action.ts`: the buyer, the player rerolling, the owner of a piece sold or freed), never
 by another. An event's cost needs every player to afford their share (`cannotPay`). The screens show
 the coins of the player on the device or acting (`coinCounter` in `parts.ts`); `partyCoins` is the total.
-A change to a run's shape bumps `RUN_VERSION` in `run.ts` (10), the one constant that `Run.version`,
+A change to a run's shape bumps `RUN_VERSION` in `run.ts` (11), the one constant that `Run.version`,
 `appstate.ts` and `session.ts` read.
 
 **Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;

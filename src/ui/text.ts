@@ -19,13 +19,16 @@ export const KEYWORDS = {
   fixed: { name: 'Fixed', about: 'It has been through a fight on the board, and stays where it is.' },
   // A rule of the fight, not of a piece: shown beside the round from the round fatigue starts.
   fatigue: { name: 'Fatigue', about: 'Both sides lose health at the end of each round, more each round.' },
+  // A piece that fires only every few rounds (2026-12-12): the dots on it are the rounds it has left.
+  countdown: { name: 'Countdown', about: 'Fires only when its dots run out, then starts again.' },
 } satisfies Record<string, Keyword>;
 
 /** The keywords a piece has by what it is. One it has by where it stands, like Fixed, is added by the screen. */
 export function keywordsOf(def: PieceDef): Keyword[] {
   const out: Keyword[] = [];
   if (def.anchor) out.push(KEYWORDS.anchored);
-  if (def.effects.some((e) => e.kind === 'damage' && e.pierce)) out.push(KEYWORDS.piercing);
+  if (def.effects.some((e) => (e.kind === 'damage' && e.pierce) || e.kind === 'smash')) out.push(KEYWORDS.piercing);
+  if ((def.fuse ?? 0) > 0) out.push(KEYWORDS.countdown);
   return out;
 }
 
@@ -85,7 +88,17 @@ export function effectText(e: Effect): string {
       return `This round, the opponent's pieces in the same ${e.line} do not fire`;
     case 'cut':
       return `This round, the opponent's pieces in the same ${e.line} lose their Charge`;
+    // Ignoring block is said by the Piercing chip.
+    case 'smash':
+      return `Deal ${e.amount} damage, unless the opponent has fired a block piece in the same ${e.line}`;
+    case 'sever':
+      return `This round, the opponent's spark stops at its first piece in the same ${e.line}`;
   }
+}
+
+/** When a countdown piece fires, from the rounds it has left: "Fires this round.", "Fires next round.", "Fires in 2 rounds." */
+export function countdownText(left: number): string {
+  return left <= 0 ? 'Fires this round.' : left === 1 ? 'Fires next round.' : `Fires in ${left} rounds.`;
 }
 
 /** "4", "4 and 5", "4, 5 and 6" */
@@ -146,6 +159,10 @@ export function resultText(r: EffectResult, fired = false): string {
       return `the opponent's pieces in ${lines} do not fire`;
     case 'cut':
       return `the opponent's pieces in ${lines} lose their Charge`;
+    case 'smash':
+      return `${r.value} damage${fired ? ', ignoring block' : ''}`;
+    case 'sever':
+      return `the opponent's spark stops at its first piece in ${lines}`;
   }
 }
 
@@ -179,17 +196,29 @@ export function whereShort(run: Run): string {
  * One line of a round, for the ticker and the Combat log, in the log's third person ("its side"). `pieceName`
  * names the piece of an event (the enemy's with the enemy's name before it).
  */
-export function roundLine(ev: FightEvent, pieceName: (ev: Extract<FightEvent, { type: 'piece' }>) => string): string {
+export function roundLine(
+  ev: FightEvent,
+  pieceName: (ev: Extract<FightEvent, { type: 'piece' }>) => string,
+  /** The name of a piece of a side's, for the guard that stopped a smash. */
+  nameOn: (side: 'party' | 'foe', uid: string) => string = (_side, uid) => uid,
+): string {
   if (ev.type === 'piece') {
     const ours = ev.side === 'party';
     const name = pieceName(ev);
-    if (!ev.step.fired) return `${name} is ${ev.step.skipped === 'stagger' ? 'staggered' : 'jammed'} and does not fire.`;
+    const stops = ev.step.severed ? ' The spark stops here.' : '';
+    if (ev.step.skipped === 'fuse') return `${name} counts down.${stops}`;
+    if (!ev.step.fired) return `${name} is ${ev.step.skipped === 'stagger' ? 'staggered' : 'jammed'} and does not fire.${stops}`;
+    // A smash that a guard stopped says so, and nothing else about the smash.
+    const guarded = ev.step.results.find((r) => r.kind === 'smash' && r.guard);
+    const rest = ev.step.results.filter((r) => r !== guarded);
+    const stopped = guarded ? ` ${name} is stopped by ${nameOn(ours ? 'foe' : 'party', guarded.guard!)}.` : '';
+    if (guarded && rest.length === 0) return `${stopped.trim()}${stops}`;
     // A Charge that raised nothing it did (a bash's) is not named.
     const charge = ev.step.charge > 0 && ev.step.results.some((r) => raisedByCharge(r.kind)) ? ` (Charge ${ev.step.charge})` : '';
     const thorns = ev.thornsTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.thornsTaken} damage from thorns.` : '';
     const burn = ev.burnTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.burnTaken} damage from burn.` : '';
     const wards = ev.warded === 1 ? ' A ward stops one hit.' : ev.warded > 1 ? ` Wards stop ${ev.warded} hits.` : '';
-    return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${ev.step.results.map((r) => resultText(r, true)).join(', ')}.${wards}${thorns}${burn}`;
+    return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${rest.map((r) => resultText(r, true)).join(', ')}.${stopped}${wards}${thorns}${burn}${stops}`;
   }
   // In the log's third person, as thorns and burn are.
   if (ev.type === 'fatigue') return `${ev.side === 'party' ? 'You take' : 'It takes'} ${ev.amount} damage from fatigue.`;

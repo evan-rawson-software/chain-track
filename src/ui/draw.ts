@@ -3,7 +3,7 @@
 // a neck for each tab and a matching cut-out for each socket.
 
 import { onBoard, OPPOSITE, shapeOf, STEP } from '../rules';
-import type { Board, ChainStep, Connector, Defs, Effect, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
+import type { Board, ChainStep, Connector, Defs, Effect, Line, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
 import { mainEffect } from '../rules/content';
 import { iconAt } from './icons';
 
@@ -41,6 +41,9 @@ const EFFECT_COLOR: Record<Effect['kind'], string> = {
   steal: PURPLE,
   jam: PURPLE,
   cut: PURPLE,
+  // A smash is a hit: red. A sever hinders the opponent: purple.
+  smash: RED,
+  sever: PURPLE,
   charge: GREEN,
   echo: GREEN,
   clear: GREEN,
@@ -204,7 +207,7 @@ function glyphs(effects: Effect[]): Glyph[] {
     // A piece that doubles shows what it does and then when: a target for a hurt enemy, a cracked heart for a hurt self.
     if (e.kind === 'damage') return [e.pierce ? 'pierce' : e.leech ? 'leech' : 'damage', ...(e.finish ? (['finish'] as const) : []), ...(e.wounded ? (['wounded'] as const) : [])];
     if (e.kind === 'block' && e.wounded) return ['block', 'wounded'];
-    if (e.kind === 'jam' || e.kind === 'cut') return [e.kind, e.line === 'rows' ? 'across' : 'down'];
+    if (e.kind === 'jam' || e.kind === 'cut' || e.kind === 'smash' || e.kind === 'sever') return [e.kind, e.line === 'rows' ? 'across' : 'down'];
     return [e.kind];
   });
 }
@@ -282,6 +285,35 @@ export interface BoardView {
   fresh?: string[];
   /** Pieces that cannot be moved. Each is drawn with a pin through it. */
   locked?: string[];
+  /**
+   * The party's board before a round: the lines the enemy's threats aim at (`threatsOf`), each a band in the
+   * threat's colour, faint and dashed for a countdown threat that does not fire this round. No amounts.
+   */
+  aims?: { kind: 'smash' | 'sever' | 'jam' | 'cut'; line: Line; at: number[]; waiting?: boolean }[];
+  /** The enemy's board: its threats, each drawn with a warning edge (dashed while a countdown waits). */
+  threats?: { uid: string; waiting: boolean }[];
+  /** Countdown pieces: the rounds each has left and its whole countdown, drawn as dots, one for each round left. */
+  pips?: Record<string, { left: number; of: number }>;
+}
+
+/** The colour of a threat's lines: red for a smash, purple for what hinders. */
+const aimColor = (kind: 'smash' | 'sever' | 'jam' | 'cut'): string => (kind === 'smash' ? RED : PURPLE);
+
+/**
+ * The dots of a countdown piece, in the top right corner of its handle cell: a white dot for each round it has left,
+ * and a small dark one for each it has used, so the whole countdown shows. With none left it fires this round.
+ */
+function pips(handle: { x: number; y: number }, left: number, of: number): string {
+  let out = '';
+  for (let i = 0; i < of; i++) {
+    const cx = (handle.x + 1) * CELL - 10.5 - i * 16.5;
+    const cy = handle.y * CELL + 10.5;
+    out +=
+      i < left
+        ? `<circle class="pip" cx="${cx}" cy="${cy}" r="7.4" fill="#ffffff" stroke="${INK}" stroke-width="2.8"/>`
+        : `<circle class="pip used" cx="${cx}" cy="${cy}" r="4.2" fill="${INK}" stroke="#ffffff" stroke-width="1.4"/>`;
+  }
+  return out;
 }
 
 /** The whole board: cells, jams, cuts, spark sources, pieces and links. */
@@ -299,13 +331,14 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     // Where Charge is lost: thin white stripes leaning the other way, so the two can be told apart and can overlap.
     `<pattern id="drain" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="2.2" height="9" fill="#ffffff" fill-opacity="0.55"/></pattern></defs>`;
 
+  const aimed = (line: Line, n: number) => (view.aims ?? []).some((a) => a.line === line && a.at.includes(n));
   // Column and row numbers.
   for (let x = 0; x < board.width; x++) {
-    const hot = jamColumns.includes(x) || cutColumns.includes(x);
+    const hot = jamColumns.includes(x) || cutColumns.includes(x) || aimed('columns', x);
     out += `<text class="axis${hot ? ' hot' : ''}" x="${x * CELL + CELL / 2}" y="-5" font-size="11" text-anchor="middle">${x + 1}</text>`;
   }
   for (let y = 0; y < board.height; y++) {
-    const hot = jamRows.includes(y) || cutRows.includes(y);
+    const hot = jamRows.includes(y) || cutRows.includes(y) || aimed('rows', y);
     out += `<text class="axis${hot ? ' hot' : ''}" x="${W + 8}" y="${y * CELL + CELL / 2}" font-size="11" text-anchor="middle" dominant-baseline="central">${y + 1}</text>`;
   }
 
@@ -317,6 +350,24 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     }
   }
 
+  // The lines the enemy's threats aim at: a band under the pieces, so they stay readable, and an edge over them (below).
+  // Lines next to each other make one band.
+  const runs = (at: number[]): [number, number][] =>
+    [...at].sort((p, q) => p - q).reduce<[number, number][]>((out, n) => {
+      const last = out[out.length - 1];
+      if (last && n === last[1] + 1) last[1] = n;
+      else out.push([n, n]);
+      return out;
+    }, []);
+  const bands = (view.aims ?? []).flatMap((a) =>
+    runs(a.at).map(([from, to]) => {
+      const span = (to - from + 1) * CELL;
+      const [x, y, w, h] = a.line === 'columns' ? [from * CELL, 0, span, H] : [0, from * CELL, W, span];
+      return { x, y, w, h, color: aimColor(a.kind), waiting: a.waiting === true };
+    }),
+  );
+  for (const b of bands) out += `<rect class="aim" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="${b.color}" fill-opacity="${b.waiting ? 0.14 : 0.32}" pointer-events="none"/>`;
+
   // Pieces: every shadow first, so that no shadow falls across another piece; then the bodies; then
   // the tabs, so that every tab can be seen sitting in its socket.
   let shadows = '';
@@ -324,7 +375,8 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   let overlays = '';
   for (const p of pieces) {
     const hit = reached.get(p.uid);
-    const isJammed = hit !== undefined && !hit.fired;
+    // A countdown piece that is waiting is crossed, not stopped: it is not drawn as jammed.
+    const isJammed = hit !== undefined && !hit.fired && hit.skipped !== 'fuse';
     const shape = shapeOf(p.def, p.placed.rot);
     const color = pieceColor(p.def);
     const outline = outlineOf(shape.cells, shape.ports, CELL);
@@ -339,7 +391,10 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     // A piece the spark reaches stands up off the board. One it does not reach lies flat and faded.
     if (hit) shadows += `<path d="${outline.d}" transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL + CELL * DROP})" fill="${INK}" pointer-events="none"/>`;
     bodies += `<g class="${classes.join(' ')}" data-uid="${p.uid}" ${move}>`;
-    if (view.fresh?.includes(p.uid)) bodies += `<path class="ring" d="${outline.d}" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>`;
+    const threat = view.threats?.find((t) => t.uid === p.uid);
+    // A threat has a warning edge in the enemy's bad colour, dashed while its countdown waits; a new or moved one is ringed in white as well.
+    if (threat) bodies += `<path class="threat-ring" d="${outline.d}" fill="none" stroke="${BAD}" stroke-width="${view.fresh?.includes(p.uid) ? 14 : 9}" stroke-linejoin="round"${threat.waiting ? ' stroke-dasharray="7 5"' : ''}/>`;
+    if (view.fresh?.includes(p.uid)) bodies += `<path class="ring" d="${outline.d}" fill="none" stroke="#ffffff" stroke-width="${threat ? 6 : 9}" stroke-linejoin="round"/>`;
     bodies += `<path class="outline" d="${outline.d}" fill="${color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"${hit ? '' : ' stroke-dasharray="5 4"'}/>`;
     // A lighter copy of the piece, hidden until it fires: then it is uncovered from left to right, like a bar filling,
     // over the time the spark takes to cross it. It lies under the icons so they stay sharp.
@@ -371,7 +426,10 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
       const knob = outline.knobs.get(portKey(port));
       if (linked && knob) rims += `<path d="${knob.d}" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
-    overlays += `<g pointer-events="none" ${move}${hit ? '' : ' opacity="0.55"'}>${connectorMarks(outline, shape.ports, CELL, 'tab')}${rims}</g>`;
+    // A countdown's dots go over the tabs, so a tab never hides one.
+    const countdown = view.pips?.[p.uid];
+    const dots = countdown ? pips(shape.handle, countdown.left, countdown.of) : '';
+    overlays += `<g pointer-events="none" ${move}${hit ? '' : ' opacity="0.55"'}>${connectorMarks(outline, shape.ports, CELL, 'tab')}${rims}${dots}</g>`;
   }
   out += shadows + bodies + overlays;
 
@@ -382,6 +440,11 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
       if (cutColumns.includes(x) || cutRows.includes(y)) out += `<rect ${at} fill="url(#drain)" pointer-events="none"/>`;
       if (jamColumns.includes(x) || jamRows.includes(y)) out += `<rect ${at} fill="url(#hatch)" pointer-events="none"/>`;
     }
+  }
+
+  // The edge of each threat's lines, over the pieces: solid when it fires this round, dashed while a countdown waits.
+  for (const b of bands) {
+    out += `<rect class="aim-edge" x="${b.x + 1.5}" y="${b.y + 1.5}" width="${b.w - 3}" height="${b.h - 3}" rx="6" fill="none" stroke="${b.color}" stroke-width="3"${b.waiting ? ' stroke-dasharray="6 5" stroke-opacity="0.8"' : ''} pointer-events="none"/>`;
   }
 
   // Where the spark comes in: a gold point that reaches into the first piece's socket.

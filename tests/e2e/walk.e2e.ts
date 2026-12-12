@@ -27,6 +27,8 @@ import type { Buy, LongPlan, Place, WalkPlan } from './plan';
  * - `[role=button][data-index]` for a place on the map that can be travelled to
  * - in a fight, `#enemy-health`, and the boards' pictures: `.enemy .board-svg` (the enemy's) and
  *   `.party-board .board-svg` (the party's), with `.pc` on the party's (the one-screen phone fight)
+
+ * - `.aim` (a threat's lines on the party's board) and `.threat-ring` (an enemy's threat): none in a run's first fights
  */
 const RUN_KEY = 'chain-run-v2';
 
@@ -224,6 +226,11 @@ async function fightToTheEnd(page: Page, info: TestInfo): Promise<void> {
     await expect(page.locator('#party-health')).toBeVisible();
     await expect(page.locator('#party-block')).toBeVisible();
     if (round === 1) await look(page, info, 'fight');
+    // The owner's rule (2026-12-12): no aimed threat and no marked lines in a run's first 2 fights, only a big plain hit.
+    if ((await runOf(page)).encounter?.early) {
+      await expect(page.locator('.board-svg .aim'), 'no marked lines in the first fights').toHaveCount(0);
+      await expect(page.locator('.board-svg .threat-ring'), 'no threat in the first fights').toHaveCount(0);
+    }
     await page.getByRole('button', { name: 'Play round' }).click();
     if (round === 1) {
       await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
