@@ -94,6 +94,27 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 - **Phone first, and wide screens too.** The owner plays on a phone: check screens at about 390px
   wide. From 900px the screens have two columns (`columns()` in `src/ui/dom.ts` sorts a screen's
   parts into them, and the last section of `style.css` lays them out), so check about 1280px too.
+- **On a phone the fight is one screen** (built 2026-12-12; the owner chose "One-screen layout":
+  health bars at the top, a smaller enemy board, the party's board large, no scrolling while a round
+  plays). Below 900px, arranging before a fight and the fight fit the window's height: the heading,
+  where the party is on one line, both health bars facing each other (the party's at the left with
+  its block, the enemy's at the right), one line for the round (with the Fatigue chip and a "Combat
+  log" button) that the running words replace while a round plays, both boards, a line under the
+  party's board (how many pieces the spark reaches while arranging, the adjustments left in a fight),
+  and the buttons. It is all in "the one-screen fight on a phone" in `style.css`: the stage's cards
+  have no boxes there (`display: contents`) and each part is put in a grid. Both boards' wrappers
+  fill one place and the pictures are sized inside it from `--ratio` (the party's as large as it can
+  be with the enemy's at least half as wide above it, or side by side when that makes the party's
+  bigger, on a short phone with a tall board); so `inLayer` and `onScreen` in `stage.ts` measure the
+  picture, not its wrapper. Over the screen open: the spare pieces, as a drawer from the "Spare
+  pieces" button (`drawerView` in `fightscreen.ts`; pressing a piece in it closes it, and while any
+  piece is carried it is hidden, not taken out of the page; "Take off" puts a piece back); the card
+  of a tapped piece of the party's (over the health bars and the top of the boards); the Combat
+  log; and the enemy's board at full size when the small one or the enemy's name is tapped
+  (`zoomView`), with its one line and the card of a tapped piece. From 900px none of this shows
+  and the fight is as before. The browser walk checks, at 390 by 844 while a round plays, that
+  nothing scrolls and both boards, both bars and every piece of the party's board are in the
+  window, the board above the buttons.
 - **Pieces are dragged.** The drag code is in `drag.ts`. It does not redraw the
   screen while a piece is held, because replacing the element under a finger ends a touch drag. A
   drop goes through `change`, the same as a tap, so the rules still decide what is allowed. The
@@ -154,8 +175,10 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   Reroll button. No paragraph of instructions on that screen.
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
   board works" list and the sentence naming its new or moved pieces removed; those pieces are
-  ringed on the board instead. *Changed 2026-12-12 (to be built): in the one-screen phone fight the
-  one line moves off the card, and an enemy's passive rule may take its place.*
+  ringed on the board instead. That is the card on a wide screen. In the one-screen phone fight
+  (built 2026-12-12) the name and health are at the top and the one line is in the enemy's board at
+  full size, opened by tapping the board or the name. *Still to come: an enemy's passive rule may
+  take the line's place.*
 - **The result of a fight is a dialog** (`resultView` and `resultDialog` in `fightscreen.ts`), over the
   dimmed fight screen once the last round has been shown. "See the board" or Escape closes it
   (`resultClosed`, screen state in `appstate.ts`, not in the run) and the result stays at the top of the screen.
@@ -165,15 +188,19 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 - **The Combat log keeps the whole fight, newest round first** (the owner's choice), each round under
   a "Round N" heading (`logView` in `fightscreen.ts`). It is screen state (`State.log`), built on each
   device from the rounds it plays back and kept in its storage for a reload (`loadLog`, `storeLog` in
-  `appstate.ts`), not in the run; a new fight starts it empty.
+  `appstate.ts`), not in the run; a new fight starts it empty. On a phone it opens as a sheet over
+  the bottom of the screen.
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
   and "The spark reaches..." removed from the fight screen. They are still shown while arranging.
-- **The party's health is above its board, as the enemy's is above the enemy's** (the owner's
-  request): before and in a fight, the stage's party card (`partyCard` in `stage/stage.ts`: the
-  "Party" line with its block counter and the health bar, made like the enemy's) has them at the
-  top of the board's section, at every width; there is no separate party card. Keep the ids
-  `party-health`, `party-block`, `enemy-health` and `enemy-block`, which tests and tools look for. *Changed 2026-12-12 (to be built): in a
-  fight on a phone both health bars move to a strip at the top (the one-screen layout); keep the ids.*
+  On a phone, where the spare pieces are in a drawer, the adjustments left are said under the board
+  between rounds (`movesLine` in `fightscreen.ts`), and the heading is left out while arranging.
+- **On a wide screen the party's health is above its board, as the enemy's is above the enemy's**
+  (the owner's request of 2026-12-11): before and in a fight, the stage's party card (`partyCard` in
+  `stage/stage.ts`: the "Party" line with its block counter and the health bar, made like the
+  enemy's) has them at the top of the board's section; there is no separate party card. On a phone
+  the owner chose the one-screen fight instead (2026-12-12): the same elements are laid out with
+  both bars at the top (see above). Keep the ids `party-health`, `party-block`, `enemy-health` and
+  `enemy-block`, and the stage's `setBar` and `setBlock`, which tests and tools look for.
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
   the bottom.

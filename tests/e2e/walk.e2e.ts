@@ -25,6 +25,8 @@ import type { Buy, LongPlan, Place, WalkPlan } from './plan';
  * - `.board-svg` with `text.axis` (the column and row numbers) in the board that can be arranged,
  *   which is the one not inside `.peek`
  * - `[role=button][data-index]` for a place on the map that can be travelled to
+ * - in a fight, `#enemy-health`, and the boards' pictures: `.enemy .board-svg` (the enemy's) and
+ *   `.party-board .board-svg` (the party's), with `.pc` on the party's (the one-screen phone fight)
  */
 const RUN_KEY = 'chain-run-v2';
 
@@ -78,6 +80,37 @@ async function look(page: Page, info: TestInfo, name: string): Promise<void> {
   shots.set(info, n);
   const which = info.title.split(':')[0].replace(/\W+/g, '-');
   await page.screenshot({ path: join(info.project.testDir, 'out', `${info.project.name}-${which}-${String(n).padStart(2, '0')}-${name}.png`), fullPage: true });
+}
+
+/**
+ * The one-screen phone fight (the owner's choice, 2026-12-12): while a round plays, the page does not
+ * scroll, and both boards, both health bars and every piece of the party's board are inside the window, the
+ * party's board above the buttons.
+ */
+async function oneScreen(page: Page, name: string): Promise<void> {
+  const seen = await page.evaluate(() => {
+    const H = window.innerHeight;
+    const W = window.innerWidth;
+    const inside = (sel: string) => {
+      const els = [...document.querySelectorAll(sel)];
+      return els.length > 0 && els.every((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top >= -0.5 && r.left >= -0.5 && r.bottom <= H + 0.5 && r.right <= W + 0.5;
+      });
+    };
+    // The buttons at the foot of the screen do not cover the party's board.
+    const buttons = document.querySelector('.dock .actions')?.getBoundingClientRect().top ?? H;
+    const board = document.querySelector('.party-board .board-svg')?.getBoundingClientRect().bottom ?? H + 1;
+    return {
+      scroll: document.documentElement.scrollHeight <= H,
+      uncovered: board <= buttons + 0.5,
+      enemyBoard: inside('.enemy .board-svg'),
+      partyBoard: inside('.party-board .board-svg'),
+      bars: inside('#party-health') && inside('#enemy-health'),
+      pieces: inside('.party-board .pc'),
+    };
+  });
+  expect(seen, `one screen on "${name}"`).toEqual({ scroll: true, uncovered: true, enemyBoard: true, partyBoard: true, bars: true, pieces: true });
 }
 
 /** The main menu: four options and nothing else. */
@@ -194,6 +227,7 @@ async function fightToTheEnd(page: Page, info: TestInfo): Promise<void> {
     await page.getByRole('button', { name: 'Play round' }).click();
     if (round === 1) {
       await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
+      if (phone(info)) await oneScreen(page, 'round-playing');
       await expect(page.locator('#party-health')).toBeVisible();
       await expect(page.locator('#party-block')).toBeVisible();
       await look(page, info, 'round-playing');

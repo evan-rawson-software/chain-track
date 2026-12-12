@@ -29,6 +29,8 @@ export interface StageHooks {
   partyClick(e: MouseEvent, svg: SVGSVGElement): void;
   partyContextMenu(e: MouseEvent): void;
   foeClick(e: MouseEvent): void;
+  /** A tap on the enemy's name: on a phone it opens the enemy's board full size. */
+  foeNameClick(e: MouseEvent): void;
 }
 
 /** One board on the stage: its wrapper (kept), the picture inside it (drawn again when the board changes) and its spark layer (kept). */
@@ -83,6 +85,7 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     const overlay = h('div', { class: 'stage-overlay', 'aria-hidden': 'true' });
     const el = h('div', { class: 'stage' }, side, main, overlay);
     foe.wrap.addEventListener('click', (e) => hooks.foeClick(e));
+    enemyWho.addEventListener('click', (e) => hooks.foeNameClick(e));
     party.wrap.addEventListener('pointerdown', (e) => hooks.partyPointerDown(e));
     party.wrap.addEventListener('contextmenu', (e) => hooks.partyContextMenu(e));
     party.wrap.addEventListener('click', (e) => {
@@ -175,8 +178,9 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
 
   /**
    * The fight screen: `above` over everything, then the side column and the main column, which hold the stage's
-   * own parts among the others. On a phone they run together as one list (the side column first); from 900 pixels
-   * wide they sit side by side, as `columns()` in dom.ts lays out every other screen.
+   * own parts among the others. From 900 pixels wide they sit side by side, as `columns()` in dom.ts lays out every
+   * other screen. On a phone the style sheet lays the parts out as one screen ("the one-screen fight on a phone"):
+   * the columns and cards have no boxes there, so the same elements in the same places in the page are put in a grid.
    */
   function frame(above: HTMLElement[], side: HTMLElement[], main: HTMLElement[]): HTMLElement[] {
     const p = ready();
@@ -207,7 +211,9 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
   function inLayer(side: SideName): { at: (x: number, y: number) => { x: number; y: number }; cell: number } | null {
     const s = ready().slots[side];
     const b = s.last?.board;
-    const width = s.wrap.clientWidth;
+    // The picture's own width: in the one-screen phone fight the wrapper is the whole room for both boards, and the
+    // picture and its spark layer sit inside it, the same size and in the same place.
+    const width = s.art.clientWidth;
     if (!b || width === 0) return null;
     const unit = width / (b.width * CELL + MARGIN.left + MARGIN.right);
     return { at: (x, y) => ({ x: (MARGIN.left + x * CELL) * unit, y: (MARGIN.top + y * CELL) * unit }), cell: CELL * unit };
@@ -218,7 +224,7 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     const s = ready().slots[side];
     const local = inLayer(side);
     if (!local) return null;
-    const box = s.wrap.getBoundingClientRect();
+    const box = s.art.getBoundingClientRect();
     const p = local.at(x, y);
     return { x: box.left + p.x, y: box.top + p.y };
   }

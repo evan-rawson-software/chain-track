@@ -7,7 +7,7 @@ import { applyAction, bossPrize, chargeBonus, defOf, effectsAt, fatigueOn, handl
 import type { Board, ChainStep, Fight, Rot } from '../rules';
 import { content, rules } from '../rules/content';
 import type { App } from './appstate';
-import { h } from './dom';
+import { h, isWide } from './dom';
 import type { Dragging } from './drag';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { connChips, icon, keywordChip, menuButton, pieceName } from './parts';
@@ -18,8 +18,25 @@ import type { Keyword } from './text';
 
 export type FightScreen = ReturnType<typeof makeFightScreen>;
 
+/** The enemy card's one line. On a phone it is in the enemy's board shown full size, not on the fight screen. */
+const FOE_NOTE = 'Its board changes every round.';
+
 export function makeFightScreen(app: App, drag: Dragging) {
   const { state, render, dispatch, change, toMenu, saveChoices, enemy, board, lockedNow, mine, canAct, nameOf, asked, waitingLine, seatStrip, message } = app;
+
+  /**
+   * On a phone (the one-screen fight): whether the spare pieces' drawer is open, and whether the enemy's board is shown
+   * full size. Screen state of this device only; both close when a round starts or another fight begins.
+   */
+  let drawerOpen = false;
+  let zoomOpen = false;
+  let sheetsFor = '';
+
+  function closeZoom(): void {
+    zoomOpen = false;
+    state.foeSelected = null;
+    render();
+  }
 
   function select(uid: string | null): void {
     state.selected = uid;
@@ -90,7 +107,19 @@ export function makeFightScreen(app: App, drag: Dragging) {
       // A finger has no hover: tapping one of its pieces shows what the piece does.
       if (state.playing) return;
       const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid') ?? null;
+      if (!isWide()) {
+        // On a phone the enemy's board is small: a tap opens it full size, with the card of the piece tapped.
+        zoomOpen = true;
+        state.foeSelected = uid;
+        render();
+        return;
+      }
       state.foeSelected = uid === state.foeSelected ? null : uid;
+      render();
+    },
+    foeNameClick: () => {
+      if (state.playing || isWide()) return;
+      zoomOpen = true;
       render();
     },
   });
@@ -112,7 +141,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const foe = f.foe;
     const inFight = state.screen === 'fight';
     // The pieces that are new or have moved are ringed on the board. The owner had the sentence naming them removed.
-    const note = 'Its board changes every round.';
+    const note = FOE_NOTE;
     // While a round is being shown the player draws the board and its jams; the screen leaves it alone.
     const wrap = stage.busy
       ? stage.sparkLayer('foe').parentElement!
@@ -121,7 +150,6 @@ export function makeFightScreen(app: App, drag: Dragging) {
       stage.setBar('foe', f.enemy.health, f.enemy.maxHealth);
       stage.setBlock('foe', 0);
     }
-    const picked = state.foeSelected ? foeFacts(state.foeSelected) : null;
     return stage.enemyCard(
       e.name,
       h(
@@ -132,7 +160,50 @@ export function makeFightScreen(app: App, drag: Dragging) {
         h('p', { class: 'fine' }, note),
       ),
       wrap,
-      picked ? h('div', { class: 'foe-detail' }, h('h3', {}, picked.name), picked.keywords.length ? h('p', { class: 'conns' }, picked.keywords.map(keywordChip)) : null, picked.body) : null,
+      foeDetail(),
+    );
+  }
+
+  /** The card of the enemy's piece that was tapped, or null. */
+  function foeDetail(): HTMLElement | null {
+    const picked = state.foeSelected ? foeFacts(state.foeSelected) : null;
+    return picked ? h('div', { class: 'foe-detail' }, h('h3', {}, picked.name), picked.keywords.length ? h('p', { class: 'conns' }, picked.keywords.map(keywordChip)) : null, picked.body) : null;
+  }
+
+  /**
+   * On a phone the enemy's board is drawn small in the fight; a tap on it or on the enemy's name opens it full size
+   * over the screen, with the line that the wide screen has on the enemy's card and the card of a tapped piece.
+   * Only between rounds. The style sheet hides it on a wide screen.
+   */
+  function zoomView(f: Fight, steps: ChainStep[]): HTMLElement | null {
+    if (!zoomOpen || state.playing) return null;
+    const foe = f.foe;
+    const wrap = h('div', {
+      class: 'board-wrap foe-board zoom-board',
+      style: `--ratio:${ratioOf(foe)}`,
+      html: boardSvg(foe, app.defs, { marks: NO_MARKS, steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged }),
+      onclick: (e: Event) => {
+        const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid') ?? null;
+        state.foeSelected = uid === state.foeSelected ? null : uid;
+        render();
+      },
+    });
+    return h(
+      'div',
+      {
+        class: 'zoom',
+        onclick: (e: Event) => {
+          if (e.target === e.currentTarget) closeZoom();
+        },
+      },
+      h(
+        'section',
+        { class: 'zoom-card panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': `${enemy().name}'s board` },
+        h('div', { class: 'zoom-head' }, h('h2', {}, enemy().name), h('button', { type: 'button', class: 'pill-button', onclick: closeZoom }, 'Close')),
+        h('p', { class: 'fine' }, FOE_NOTE),
+        wrap,
+        foeDetail(),
+      ),
     );
   }
 
@@ -156,8 +227,28 @@ export function makeFightScreen(app: App, drag: Dragging) {
       state.screen === 'fight' ? null : h('div', { class: 'panel-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Run ${state.run!.seed}`)),
       state.screen === 'fight' ? null : h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
       locked.length > 0 ? h('p', { class: 'fine status' }, 'A piece with a pin cannot be moved. You can still put spare pieces down.') : null,
+      movesLine(),
     ];
     return lines.filter((x): x is HTMLElement => x !== null);
+  }
+
+  /**
+   * On a phone the spare pieces are in a drawer, where each player's adjustments left are said, so the one-screen fight
+   * says them under the board as well: for the players on this device, between rounds. The style sheet hides it on a wide screen.
+   */
+  function movesLine(): HTMLElement | null {
+    const f = state.fight;
+    if (state.screen !== 'fight' || !f || f.result !== 'ongoing') return null;
+    const here = f.movesLeft.map((left, owner) => ({ left, owner })).filter((x) => mine(x.owner));
+    if (here.length === 0) return null;
+    // Several players on this device: each one's number after a dot in their colour, as on their pieces.
+    return h(
+      'p',
+      { class: 'fine status moves-line phone-only' },
+      here.length === 1
+        ? `${here[0].left} adjustment${here[0].left === 1 ? '' : 's'} left`
+        : ['Adjustments left', ...here.map((x) => h('span', { class: 'moves-each', title: nameOf(x.owner) }, h('span', { class: 'owner-dot', style: `background:${OWNER_COLOR[x.owner]}` }), String(x.left)))],
+    );
   }
 
   /**
@@ -249,6 +340,43 @@ export function makeFightScreen(app: App, drag: Dragging) {
           ),
         );
       }),
+    );
+  }
+
+  /**
+   * The fight's spare pieces. On a wide screen they are under the board, as on the map. On a phone they are a drawer
+   * that the dock's "Spare pieces" button opens over the bottom of the screen. Pressing a piece in it closes it at the
+   * next drawing of the screen: a drag keeps the piece in hand (the style sheet hides the drawer while a piece is
+   * carried, without taking it out of the page, which would end a touch drag), and a tap selects the piece for a cell.
+   */
+  function drawerView(b: Board): HTMLElement {
+    const open = drawerOpen && !state.playing;
+    return h(
+      'div',
+      {
+        class: `drawer${open ? ' open' : ''}`,
+        onpointerdown: (e: Event) => {
+          if ((e.target as Element).closest('.bench-piece')) drawerOpen = false;
+        },
+      },
+      h(
+        'div',
+        { class: 'drawer-head' },
+        h('h2', {}, 'Spare pieces'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'pill-button',
+            onclick: () => {
+              drawerOpen = false;
+              render();
+            },
+          },
+          'Close',
+        ),
+      ),
+      benchesView(b),
     );
   }
 
@@ -406,7 +534,13 @@ export function makeFightScreen(app: App, drag: Dragging) {
 
   // Escape does what "See the board" does.
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && resultOpen()) closeResult();
+    if (e.key !== 'Escape') return;
+    if (resultOpen()) closeResult();
+    else if (zoomOpen && stage.on) closeZoom();
+    else if (drawerOpen && stage.on) {
+      drawerOpen = false;
+      render();
+    }
   });
 
   function playScreen(): HTMLElement[] {
@@ -425,12 +559,36 @@ export function makeFightScreen(app: App, drag: Dragging) {
     app.shown.steps = steps;
     app.shown.foe = { board: f.foe, steps: foeSteps, percent: f.foePercent };
 
+    // The sheets of the one-screen phone fight close when a round starts and when another fight begins.
+    const sheetKey = `${run.seed}:${run.floor}:${run.path.length}:${run.encounter?.enemyId ?? ''}`;
+    if (state.playing || sheetKey !== sheetsFor) {
+      drawerOpen = false;
+      zoomOpen = false;
+      sheetsFor = sheetKey;
+    }
+    const spareCount = b.benches.reduce((n, bench) => n + bench.length, 0);
+    // On a phone: opens the drawer of spare pieces. The style sheet hides it on a wide screen, where they are under the board.
+    const sparesButton = h(
+      'button',
+      {
+        type: 'button',
+        class: `spares-button phone-only${drawerOpen ? ' on' : ''}`,
+        'aria-expanded': String(drawerOpen),
+        onclick: () => {
+          drawerOpen = !drawerOpen;
+          render();
+        },
+      },
+      'Spare pieces',
+      h('span', { class: 'count' }, String(spareCount)),
+    );
     const actions = state.playing
       ? [h('button', { type: 'button', onclick: () => (state.skip = true) }, 'Skip')]
       : inFight
         ? over
           ? []
           : [
+              sparesButton,
               h(
                 'button',
                 {
@@ -446,10 +604,10 @@ export function makeFightScreen(app: App, drag: Dragging) {
               ),
               h('button', { type: 'button', class: `primary${asked({ kind: 'round' }) ? ' asked' : ''}`, onclick: play }, 'Play round'),
             ]
-        : [h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight')];
+        : [sparesButton, h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight')];
 
     // One stage for the whole fight, from arranging against the enemy's opening board to leaving the fight.
-    stage.open(`${run.seed}:${run.floor}:${run.path.length}:${run.encounter?.enemyId ?? ''}`);
+    stage.open(sheetKey);
     if (!stage.busy) stage.setTicker(state.playing ? 'The sparks run…' : '');
     const above = [
       h(
@@ -479,8 +637,9 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const main = [
       // Once the fight is over the result says how it went, so the party's health is not shown again.
       stageBoardView(b, steps, f, !over),
-      benchesView(b),
+      drawerView(b),
       state.log.length > 0 && !state.playing ? logView() : null,
+      zoomView(f, foeSteps),
     ].filter((x): x is HTMLElement => x !== null);
     return stage.frame(above, side, main);
   }
