@@ -244,6 +244,13 @@ details ol {
   color: var(--dim);
 }
 
+/* The Combat log keeps every round, newest first, each under its own heading. */
+.log-round h3 {
+  font-size: 14px;
+  color: var(--text);
+  margin: 10px 0 0;
+}
+
 /* ---- buttons ---- */
 
 .detail-actions,

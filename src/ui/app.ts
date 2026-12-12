@@ -13,7 +13,7 @@ import type { Session, SessionEvents } from '../net/session';
 import { tidyCode } from '../net/protocol';
 import type { Votes } from '../net/protocol';
 import { content, defs as writtenDefs, rules } from '../rules/content';
-import { CHOICES_KEY, loadChoices, loadRun, newSeed, storeRun } from './appstate';
+import { CHOICES_KEY, loadChoices, loadLog, loadRun, newSeed, storeRun } from './appstate';
 import type { App, State } from './appstate';
 import { columns, h } from './dom';
 import { makeDrag } from './drag';
@@ -46,7 +46,8 @@ export function startApp(root: HTMLElement): void {
     playing: false,
     skip: false,
     speed: 1,
-    lastRound: [],
+    log: [],
+    logOpen: false,
     resultClosed: false,
     ...loadChoices(),
   };
@@ -225,7 +226,8 @@ export function startApp(root: HTMLElement): void {
       saved = null;
     }
     const moved = before !== `${run.phase}:${run.path.length}`;
-    if (moved) state.lastRound = [];
+    // A new fight starts with an empty log. A fight taken up again after a reload gets back the log kept for it.
+    if (moved) state.log = loadLog(run);
     // The dialog with a fight's result opens when that fight ends, even if the last one's was closed.
     if (run.fight?.result !== 'won' && run.fight?.result !== 'lost') state.resultClosed = false;
     render();

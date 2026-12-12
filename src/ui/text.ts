@@ -1,5 +1,6 @@
 // Plain-language descriptions of what pieces do.
 
+import { raisedByCharge } from '../rules';
 import type { Effect, EffectResult, PieceDef, Run } from '../rules';
 
 /**
@@ -146,6 +147,15 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'cut':
       return `the opponent's pieces in ${lines} lose their Charge`;
   }
+}
+
+/**
+ * The Charge line on a piece's facts: "Charge 2 (+40%): +18 block." It lists only what Charge raises, so a
+ * bash is left out (the owner's rule), and a piece with nothing that Charge raises has no line (null).
+ */
+export function chargeLine(charge: number, bonus: number, results: EffectResult[]): string | null {
+  const raised = results.filter((r) => raisedByCharge(r.kind));
+  return raised.length === 0 ? null : `Charge ${charge} (+${bonus}%): ${raised.map((r) => resultText(r)).join(', ')}.`;
 }
 
 /**

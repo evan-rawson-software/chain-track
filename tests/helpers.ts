@@ -88,6 +88,8 @@ export const testDefs: Defs = Object.fromEntries(
     piece('clr', ONE, straight(E, E), [{ kind: 'clear' }]),
     piece('wild', ONE, straight(E, E), [{ kind: 'damage', amount: 20 }, { kind: 'backlash', amount: 5 }]),
     piece('bash', ONE, straight(E, E), [{ kind: 'bash', amount: 100 }]),
+    // Gains block, then bashes with all of its side's block.
+    piece('blkbash', ONE, straight(E, E), [{ kind: 'block', amount: 10 }, { kind: 'bash', amount: 100 }]),
     piece('grow', ONE, straight(E, E), [{ kind: 'damage', amount: 10, grow: 3 }]),
     piece('near', ONE, straight(E, E), [{ kind: 'block', amount: 10, near: 4 }]),
     piece('ward', ONE, straight(E, E), [{ kind: 'ward', amount: 1 }]),

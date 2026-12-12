@@ -112,6 +112,10 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   A defeat's button is plain white: green is for good news.
 - **The end-of-run screen shows the floors, the numbers and the final board, not the map** (`endScreen`
   in `runscreens.ts`): three floor marks, one line, tiles, the buttons in the same card, then the board.
+- **The Combat log keeps the whole fight, newest round first** (the owner's choice), each round under
+  a "Round N" heading (`logView` in `fightscreen.ts`). It is screen state (`State.log`), built on each
+  device from the rounds it plays back and kept in its storage for a reload (`loadLog`, `storeLog` in
+  `appstate.ts`), not in the run; a new fight starts it empty.
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
   and "The spark reaches..." removed from the fight screen. They are still shown while arranging.
 - **The party's health is above its board, as the enemy's is above the enemy's** (the owner's
@@ -231,8 +235,10 @@ fires first when both sides are reached together. How distance is counted is a p
 events carry `time` and `takes`, which `playback.ts` uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
 moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round. A piece
-means the same on either board: damage goes to the other side. `resolveChain` is one board on its
-own, for drawing and tests.
+means the same on either board: damage goes to the other side. Charge raises a piece's amounts, but
+not a bash (the owner's rule, 2026-12-11): its percent of the block stays as written, and the Charge
+line and the round's log leave it out (`raisedByCharge` in `fight.ts`, `chargeLine` in `text.ts`).
+`resolveChain` is one board on its own, for drawing and tests.
 
 **Fatigue** (the owner's rule, 2026-12-11) ends a fight that has stalled: from a round set by the enemy's tier,
 at the end of every round that is still going, `clash` takes a share of each side's full health from it, the

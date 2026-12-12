@@ -41,7 +41,10 @@ export interface State {
   playing: boolean;
   skip: boolean;
   speed: 1 | 2;
-  lastRound: string[];
+  /** The Combat log of the fight on screen, newest round first. Screen state, rebuilt on each device from the rounds it plays back. */
+  log: LogRound[];
+  /** True while the player has the Combat log open, so it stays open when the screen is drawn again. */
+  logOpen: boolean;
   /** True once "See the board" has closed the dialog with the fight's result. Kept for the screen, not the run: it opens again when the next fight ends. */
   resultClosed: boolean;
 }
@@ -57,6 +60,40 @@ export function loadRun(): Run | null {
     return saved && saved.version === 9 && saved.map && saved.board && saved.phase !== 'won' && saved.phase !== 'lost' ? saved : null;
   } catch {
     return null;
+  }
+}
+
+/** One round of the Combat log: its number, and its lines in the order things happened. */
+export interface LogRound {
+  round: number;
+  lines: string[];
+}
+
+const LOG_KEY = 'chain-log-v1';
+
+/** Which fight a log belongs to: the run, where the party is in it, and the fight. Null with no fight on. */
+function logOwner(run: Run): string | null {
+  return run.fight ? `${run.seed}:${run.floor}:${run.path.length}:${run.fight.enemyId}:${run.fight.seed}` : null;
+}
+
+/** The log kept for this run's fight on this device, so it outlasts a reload. Empty when it was kept for another fight. */
+export function loadLog(run: Run): LogRound[] {
+  try {
+    const raw = localStorage.getItem(LOG_KEY);
+    const kept = raw ? (JSON.parse(raw) as { owner: string; log: LogRound[] }) : null;
+    return kept && kept.owner === logOwner(run) && Array.isArray(kept.log) ? kept.log : [];
+  } catch {
+    return [];
+  }
+}
+
+export function storeLog(run: Run, log: LogRound[]): void {
+  try {
+    const owner = logOwner(run);
+    if (owner && log.length > 0) localStorage.setItem(LOG_KEY, JSON.stringify({ owner, log }));
+    else localStorage.removeItem(LOG_KEY);
+  } catch {
+    // Storage can be unavailable; the log just won't outlast a reload.
   }
 }
 

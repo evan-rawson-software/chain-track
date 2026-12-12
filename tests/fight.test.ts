@@ -466,15 +466,37 @@ describe('other things a piece can do', () => {
   });
 
   it('bashes for the block its side has at that moment', () => {
-    // 10 block, then a bash of 100% of it at Charge 1: 120% of 10.
+    // 10 block, then a bash of 100% of it at Charge 1: all of the 10, since Charge does not raise a bash.
     const r = play(fight(['blk@0,1', 'bash@1,1'], []));
-    expect(r.fight.enemy.health).toBe(1000 - 12);
-    expect(pieces(r.events)[1].step.results[0]).toMatchObject({ kind: 'bash', value: 12 });
+    expect(r.fight.enemy.health).toBe(1000 - 10);
+    expect(pieces(r.events)[1].step.results[0]).toMatchObject({ kind: 'bash', value: 10 });
     // The block is not spent.
     expect(pieces(r.events)[1].partyBlock).toBe(10);
     // Block the enemy has already knocked off does not count, and no block means no hit.
     expect(play(fight(['blk@0,1', 'bash@1,1'], ['ee@0,1'])).fight.enemy.health).toBe(1000);
     expect(play(fight(['bash@0,1'], ['thorn@0,1'])).fight.party.health).toBe(30);
+  });
+
+  it('does not raise a bash with Charge (the owner\'s rule)', () => {
+    // At Charge 0 a bash is its percent as written.
+    expect(run(board(1, ['bash@0,1']))[0].results[0]).toMatchObject({ kind: 'bash', value: 100 });
+    // The same 10 block bashed at Charge 1, 2 and 4 deals 10 each time.
+    const at = (party: string[]) => play(fight(party, []));
+    expect(pieces(at(['blk@0,1', 'bash@1,1']).events)[1].step).toMatchObject({ charge: 1, results: [{ kind: 'bash', value: 10 }] });
+    expect(pieces(at(['blk@0,1', 'ee@1,1', 'bash@2,1']).events)[2].step).toMatchObject({ charge: 2, results: [{ kind: 'bash', value: 10 }] });
+    const amped = at(['blk@0,1', 'amp@1,1', 'bash@2,1']);
+    expect(pieces(amped.events)[2].step).toMatchObject({ charge: 4, results: [{ kind: 'bash', value: 10 }] });
+    expect(amped.fight.enemy.health).toBe(1000 - 10);
+  });
+
+  it('raises the block of a piece that gains block and bashes, but not its bash', () => {
+    // 10 block at Charge 0, then 10 block raised to 12 at Charge 1, then a bash of all 22.
+    const r = play(fight(['blk@0,1', 'blkbash@1,1'], []));
+    expect(pieces(r.events)[1].step.results).toMatchObject([{ kind: 'block', value: 12 }, { kind: 'bash', value: 22 }]);
+    expect(r.fight.enemy.health).toBe(1000 - 22);
+    // On the enemy's board the same, and at 50% strength its block is halved and its bash is still all of it: 5 + 6.
+    expect(play(fight([], ['blk@0,1', 'blkbash@1,1'])).fight.party.health).toBe(30 - 22);
+    expect(play(fight([], ['blk@0,1', 'blkbash@1,1'], 1000, 1, 50)).fight.party.health).toBe(30 - 11);
   });
 
   it('grows by its amount for each round the fight has lasted', () => {
@@ -504,7 +526,7 @@ describe('other things a piece can do', () => {
     // At 50%: a pierce of 10 does 5, a backlash of 5 costs it 2, and a bash is still all of its block.
     expect(play(fight(['blk@0,1'], ['blk@0,1', 'pierce@1,1'], 1000, 1, 50)).fight.party.health).toBe(30 - 6);
     expect(play(fight([], ['wild@0,1'], 1000, 1, 50)).fight).toMatchObject({ party: { health: 20 }, enemy: { health: 998 } });
-    expect(play(fight([], ['blk@0,1', 'bash@1,1'], 1000, 1, 50)).fight.party.health).toBe(30 - 6);
+    expect(play(fight([], ['blk@0,1', 'bash@1,1'], 1000, 1, 50)).fight.party.health).toBe(30 - 5);
   });
 });
 

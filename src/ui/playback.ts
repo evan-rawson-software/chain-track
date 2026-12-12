@@ -2,8 +2,9 @@
 // health bars and block counters follow, and the ticker says what each piece
 // did. The rules have already played the round; this only shows it.
 
-import { defOf, NO_MARKS } from '../rules';
+import { defOf, NO_MARKS, raisedByCharge } from '../rules';
 import type { Fight, FightEvent, SideName } from '../rules';
+import { storeLog } from './appstate';
 import type { App } from './appstate';
 import { h, sleep } from './dom';
 import { resultText } from './text';
@@ -16,7 +17,8 @@ export function makePlayback(app: App) {
       const ours = ev.side === 'party';
       const name = `${ours ? '' : `${enemy().name}'s `}${defOf(ours ? f.board : f.foe, app.defs, ev.step.uid).name}`;
       if (!ev.step.fired) return `${name} is ${ev.step.skipped === 'stagger' ? 'staggered' : 'jammed'} and does not fire.`;
-      const charge = ev.step.charge > 0 ? ` (Charge ${ev.step.charge})` : '';
+      // A Charge that raised nothing it did (a bash's) is not named.
+      const charge = ev.step.charge > 0 && ev.step.results.some((r) => raisedByCharge(r.kind)) ? ` (Charge ${ev.step.charge})` : '';
       const thorns = ev.thornsTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.thornsTaken} damage from thorns.` : '';
       const burn = ev.burnTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.burnTaken} damage from burn.` : '';
       const wards = ev.warded === 1 ? ' A ward stops one hit.' : ev.warded > 1 ? ` Wards stop ${ev.warded} hits.` : '';
@@ -197,7 +199,9 @@ export function makePlayback(app: App) {
     }
     unlight();
 
-    state.lastRound = events.map((ev) => describe(ev, fight));
+    // The Combat log keeps every round of the fight, newest first, each in the order things happened.
+    state.log = [{ round: fight.round, lines: events.map((ev) => describe(ev, fight)) }, ...state.log];
+    if (state.run) storeLog(state.run, state.log);
     state.playing = false;
   }
 

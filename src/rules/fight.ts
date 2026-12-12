@@ -45,6 +45,15 @@ export function scaled(amount: number, charge: number, rules: Rules): number {
   return Math.floor((amount * (100 + chargeBonus(charge, rules))) / 100);
 }
 
+/**
+ * Does Charge raise what this effect comes to? Not a bash (the owner's rule, 2026-12-11): it is a percent of
+ * the block its side has, and that block was raised by Charge when it was gained. A Charge line leaves out what
+ * this refuses. (Wards, jams, cuts and the like are not raised either, but their Charge lines list them, as before.)
+ */
+export function raisedByCharge(kind: Effect['kind']): boolean {
+  return kind !== 'bash';
+}
+
 /** An amount on a piece that is `percent` as strong as written (an enemy's), rounded down but never below 1. */
 export function atStrength(amount: number, percent: number): number {
   return Math.max(1, Math.floor((amount * percent) / 100));
@@ -178,9 +187,13 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
     } else if (effect.kind === 'backlash') {
       // What a piece costs its own side does not grow with Charge.
       results.push({ kind: 'backlash', value: atStrength(effect.amount, walk.percent), hits: 1 });
-    } else if (effect.kind === 'weaken' || effect.kind === 'expose' || effect.kind === 'bash') {
+    } else if (effect.kind === 'weaken' || effect.kind === 'expose') {
       // These are percents, so they are not scaled down with an enemy's other numbers.
       results.push({ kind: effect.kind, value: scaled(effect.amount, charge, rules), hits: 1 });
+    } else if (effect.kind === 'bash') {
+      // A percent of the block its side has (the owner's rule: Charge does not raise it, since that block was raised by Charge
+      // when it was gained). Nor is it scaled down with an enemy's other numbers: the enemy's block already is.
+      results.push({ kind: 'bash', value: effect.amount, hits: 1 });
     } else if (effect.kind === 'damage') {
       const r: EffectResult = { kind: 'damage', value: strength(grown(effect)), hits: effect.hits ?? 1 };
       if (effect.pierce) r.pierce = true;

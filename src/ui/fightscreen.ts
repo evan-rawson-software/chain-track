@@ -12,7 +12,7 @@ import type { Dragging } from './drag';
 import { boardSvg, CELL, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
 import { connChips, icon, keywordChip, menuButton, pieceName } from './parts';
 import { climbList, KIND_NAME, statusStrip } from './runscreens';
-import { effectText, KEYWORDS, keywordsOf, resultText } from './text';
+import { chargeLine, effectText, KEYWORDS, keywordsOf } from './text';
 import type { Keyword } from './text';
 
 export type FightScreen = ReturnType<typeof makeFightScreen>;
@@ -60,8 +60,9 @@ export function makeFightScreen(app: App, drag: Dragging) {
     // An enemy's pieces are weaker than written, so its lines give the amounts it really has. With Charge it says what
     // that comes to, in the same words as the party's pieces. Its place in the order is not said: the owner wants that left to the players.
     const charged = foe.steps
-      .filter((step) => step.uid === uid && step.fired && step.charge > 0 && step.results.length > 0)
-      .map((step) => h('li', {}, `Charge ${step.charge} (+${chargeBonus(step.charge, rules)}%): ${step.results.map((r) => resultText(r)).join(', ')}.`));
+      .filter((step) => step.uid === uid && step.fired && step.charge > 0)
+      .map((step) => chargeLine(step.charge, chargeBonus(step.charge, rules), step.results))
+      .flatMap((line) => (line ? [h('li', {}, line)] : []));
     return {
       name: pieceName(def),
       keywords: keywordsOf(def),
@@ -259,8 +260,8 @@ export function makeFightScreen(app: App, drag: Dragging) {
       // The numbers are not drawn on the piece, so with Charge this is where they are: what it comes to where it stands now.
       // Its place in the order is not said. With no Charge nothing is added: the owner had the "Here:" line removed.
       for (const { s } of firings) {
-        if (!s.fired || s.results.length === 0 || s.charge === 0) continue;
-        notes.push(h('li', {}, `Charge ${s.charge} (+${chargeBonus(s.charge, rules)}%): ${s.results.map((r) => resultText(r)).join(', ')}.`));
+        const line = s.fired && s.charge > 0 ? chargeLine(s.charge, chargeBonus(s.charge, rules), s.results) : null;
+        if (line) notes.push(h('li', {}, line));
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected.'));
@@ -459,9 +460,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       // Once the fight is over the result says how it went, so the party's health is not shown again.
       boardView(b, steps, over ? [] : partyHead(f)),
       benchesView(b),
-      state.lastRound.length > 0 && !state.playing
-        ? h('details', { class: 'last-round panel' }, h('summary', {}, 'Combat log'), h('ol', {}, state.lastRound.map((l) => h('li', {}, l))))
-        : null,
+      state.log.length > 0 && !state.playing ? logView() : null,
       h(
         'div',
         { class: 'dock' },
@@ -471,6 +470,22 @@ export function makeFightScreen(app: App, drag: Dragging) {
         actions.length > 0 ? h('div', { class: 'actions' }, actions) : null,
       ),
     ].filter((x): x is HTMLElement => x !== null);
+  }
+
+  /** The Combat log: every round of the fight, newest first, each under its heading. It stays open if the player opened it. */
+  function logView(): HTMLElement {
+    return h(
+      'details',
+      {
+        class: 'last-round panel',
+        open: state.logOpen,
+        ontoggle: (e: Event) => {
+          state.logOpen = (e.currentTarget as HTMLDetailsElement).open;
+        },
+      },
+      h('summary', {}, 'Combat log'),
+      state.log.map((r) => h('section', { class: 'log-round' }, h('h3', {}, `Round ${r.round}`), h('ol', {}, r.lines.map((l) => h('li', {}, l))))),
+    );
   }
 
   function play(): void {
