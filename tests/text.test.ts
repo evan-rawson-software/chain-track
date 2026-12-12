@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chargeBonus, playRound, resolveChain, startFight } from '../src/rules';
 import type { Marks, Run } from '../src/rules';
 import { loadLog, storeLog } from '../src/ui/appstate';
-import { chargeLine, countdownText, effectText, keywordsOf, roundLine } from '../src/ui/text';
+import { chargeLine, countdownText, effectText, KEYWORDS, keywordsOf, roundLine } from '../src/ui/text';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
 const calm: Marks = { jamColumns: [], jamRows: [], cutColumns: [], cutRows: [] };
@@ -55,10 +55,18 @@ describe('the Combat log kept on this device', () => {
 });
 
 describe('the words for threats', () => {
-  it('describe a smash and a sever in the house style, with the Piercing and Countdown chips beside them', () => {
+  it('describe a smash and a sever in the house style, with the Countdown chip beside them', () => {
     expect(effectText({ kind: 'smash', amount: 60, line: 'columns' })).toBe('Deal 60 damage, unless the opponent has fired a block piece in the same columns');
-    expect(effectText({ kind: 'sever', line: 'rows' })).toBe("This round, the opponent's spark stops at its first piece in the same rows");
-    expect(keywordsOf({ ...defs.smashc, fuse: 2 }).map((k) => k.name)).toEqual(['Piercing', 'Countdown']);
+    expect(effectText({ kind: 'sever', line: 'rows' })).toBe("This round, the opponent's pieces after its first piece in the same rows lose their Charge");
+    // Block softens a smash (2026-12-12), so it has no Piercing chip.
+    expect(keywordsOf({ ...defs.smashc, fuse: 2 }).map((k) => k.name)).toEqual(['Countdown']);
+  });
+
+  it('give a Lasting piece its chip, and say what it means only on the chip', () => {
+    for (const id of ['lblk', 'lburn', 'lthorn']) expect(keywordsOf(defs[id]).map((k) => k.name)).toEqual(['Lasting']);
+    expect(KEYWORDS.lasting.about).toBe('Half carries into the next round.');
+    expect(keywordsOf(defs.blk)).toEqual([]);
+    expect(effectText(defs.lblk.effects[0])).toBe('Gain 20 block');
   });
 
   it('say when a countdown piece fires', () => {
@@ -71,6 +79,6 @@ describe('the words for threats', () => {
     const lines = events.map((ev) => roundLine(ev, (p) => (p.side === 'foe' ? `dummy's ${p.step.uid}` : p.step.uid), (_side, uid) => uid));
     expect(lines).toContain("dummy's smashr is stopped by blk.");
     // Charge does not raise a smash, so the log does not name it.
-    expect(lines).toContain("dummy's smashc: 50 damage, ignoring block.");
+    expect(lines).toContain("dummy's smashc: 50 damage.");
   });
 });

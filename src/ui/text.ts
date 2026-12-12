@@ -21,14 +21,17 @@ export const KEYWORDS = {
   fatigue: { name: 'Fatigue', about: 'Both sides lose health at the end of each round, more each round.' },
   // A piece that fires only every few rounds (2026-12-12): the dots on it are the rounds it has left.
   countdown: { name: 'Countdown', about: 'Fires only when its dots run out, then starts again.' },
+  // Block, burn or thorns that carries on (2026-12-12, proposed).
+  lasting: { name: 'Lasting', about: 'Half carries into the next round.' },
 } satisfies Record<string, Keyword>;
 
 /** The keywords a piece has by what it is. One it has by where it stands, like Fixed, is added by the screen. */
 export function keywordsOf(def: PieceDef): Keyword[] {
   const out: Keyword[] = [];
   if (def.anchor) out.push(KEYWORDS.anchored);
-  if (def.effects.some((e) => (e.kind === 'damage' && e.pierce) || e.kind === 'smash')) out.push(KEYWORDS.piercing);
+  if (def.effects.some((e) => e.kind === 'damage' && e.pierce)) out.push(KEYWORDS.piercing);
   if ((def.fuse ?? 0) > 0) out.push(KEYWORDS.countdown);
+  if (def.effects.some((e) => (e.kind === 'block' || e.kind === 'burn' || e.kind === 'thorns') && e.lasting)) out.push(KEYWORDS.lasting);
   return out;
 }
 
@@ -88,11 +91,12 @@ export function effectText(e: Effect): string {
       return `This round, the opponent's pieces in the same ${e.line} do not fire`;
     case 'cut':
       return `This round, the opponent's pieces in the same ${e.line} lose their Charge`;
-    // Ignoring block is said by the Piercing chip.
+    // Block softens it as any hit (2026-12-12); a guard in its lines stops it.
     case 'smash':
       return `Deal ${e.amount} damage, unless the opponent has fired a block piece in the same ${e.line}`;
+    // A sever drains the rest of a branch, where a cut drains the pieces in its lines (2026-12-12).
     case 'sever':
-      return `This round, the opponent's spark stops at its first piece in the same ${e.line}`;
+      return `This round, the opponent's pieces after its first piece in the same ${e.line} lose their Charge`;
   }
 }
 
@@ -160,9 +164,9 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'cut':
       return `the opponent's pieces in ${lines} lose their Charge`;
     case 'smash':
-      return `${r.value} damage${fired ? ', ignoring block' : ''}`;
+      return `${r.value} damage`;
     case 'sever':
-      return `the opponent's spark stops at its first piece in ${lines}`;
+      return `the opponent's pieces after its first piece in ${lines} lose their Charge`;
   }
 }
 
@@ -176,7 +180,7 @@ export function chargeLine(charge: number, bonus: number, results: EffectResult[
 }
 
 /**
- * Where a run stands, in the players' words: "Floor 2 of 3", and "Stop 5 of 8",
+ * Where a run stands, in the players' words: "Floor 2 of 3", and "Stop 5 of 6",
  * or "Boss" at the top of a floor. The stop is null before the floor's first.
  */
 export function whereText(run: Run, floors: number): { floor: string; stop: string | null } {
@@ -205,7 +209,7 @@ export function roundLine(
   if (ev.type === 'piece') {
     const ours = ev.side === 'party';
     const name = pieceName(ev);
-    const stops = ev.step.severed ? ' The spark stops here.' : '';
+    const stops = ev.step.severed ? ' The pieces after it lose their Charge.' : '';
     if (ev.step.skipped === 'fuse') return `${name} counts down.${stops}`;
     if (!ev.step.fired) return `${name} is ${ev.step.skipped === 'stagger' ? 'staggered' : 'jammed'} and does not fire.${stops}`;
     // A smash that a guard stopped says so, and nothing else about the smash.

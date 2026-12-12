@@ -29,14 +29,14 @@
     "healPercent": 100
   },
   "map": {
-    "stops": 8,
+    "stops": 6,
     "nodesMin": 2,
     "nodesMax": 3,
     "fixed": {
       "1": [
         "fight"
       ],
-      "8": [
+      "6": [
         "rest",
         "shop"
       ]
@@ -49,8 +49,8 @@
       "rest": 6
     },
     "minStop": {
-      "elite": 4,
-      "rest": 4,
+      "elite": 3,
+      "rest": 3,
       "shop": 2,
       "event": 2
     },
@@ -61,7 +61,7 @@
     ],
     "laterFloors": {
       "fixed": {
-        "8": [
+        "6": [
           "rest",
           "shop"
         ]
@@ -71,10 +71,10 @@
   },
   "tiers": {
     "normal": {
-      "healthPercent": 35,
-      "healthPercentPerStop": 7,
-      "healthPercentPerFloor": 100,
-      "strengthPercent": 10,
+      "healthPercent": 25,
+      "healthPercentPerStop": 6,
+      "healthPercentPerFloor": 80,
+      "strengthPercent": 18,
       "strengthPercentPerStop": 1,
       "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 10,
@@ -83,10 +83,10 @@
       "threatPercentPerFloor": 0
     },
     "elite": {
-      "healthPercent": 50,
-      "healthPercentPerStop": 7,
-      "healthPercentPerFloor": 110,
-      "strengthPercent": 9,
+      "healthPercent": 35,
+      "healthPercentPerStop": 6,
+      "healthPercentPerFloor": 85,
+      "strengthPercent": 17,
       "strengthPercentPerStop": 1,
       "strengthPercentPerFloor": 2,
       "coinsPerPlayer": 20,
@@ -95,11 +95,11 @@
       "threatPercentPerFloor": 0
     },
     "boss": {
-      "healthPercent": 90,
-      "healthPercentPerStop": 7,
-      "healthPercentPerFloor": 150,
-      "strengthPercent": 10,
-      "strengthPercentPerStop": 1,
+      "healthPercent": 75,
+      "healthPercentPerStop": 0,
+      "healthPercentPerFloor": 90,
+      "strengthPercent": 28,
+      "strengthPercentPerStop": 0,
       "strengthPercentPerFloor": 2,
       "coinsPerPlayer": 20,
       "rarePercent": 0,
@@ -123,7 +123,7 @@
       },
       {
         "floor": 1,
-        "stop": 4,
+        "stop": 3,
         "weights": {
           "1": 15,
           "2": 30,
@@ -133,7 +133,7 @@
       },
       {
         "floor": 1,
-        "stop": 7,
+        "stop": 5,
         "weights": {
           "1": 10,
           "2": 20,
@@ -205,15 +205,15 @@
         { "x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket" },
         { "x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab" }
       ],
-      "effects": [{ "kind": "damage", "amount": 12 }],
+      "effects": [{ "kind": "damage", "amount": 31 }],
       "heavy": true
     }
   },
   "fatigue": {
     "fromRound": {
-      "normal": 6,
-      "elite": 8,
-      "boss": 10
+      "normal": 10,
+      "elite": 12,
+      "boss": 14
     },
     "percent": 5,
     "percentPerRound": 5

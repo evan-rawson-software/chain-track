@@ -18,6 +18,7 @@ import type {
   Fatigue,
   Fight,
   FightEvent,
+  Lasting,
   Marks,
   OpResult,
   PieceDef,
@@ -116,6 +117,8 @@ interface Walk {
   out: number[];
   /** Which stops were jammed. */
   jammed: boolean[];
+  /** Stops below a sever's piece on its branch: they fire with no Charge and pass none on. */
+  drained: Set<number>;
   /** How strong the pieces are, as a percent of what is written. */
   percent: number;
   /** How strong its smashes and heavy pieces are, as a percent of what is written. */
@@ -154,6 +157,7 @@ function walkOf(board: Board, defs: Defs, percent: number, round: number, threat
     path: pathOf(board, defs),
     out: [],
     jammed: [],
+    drained: new Set(),
     percent,
     threat,
     waiting: new Set(pieces.filter((p) => fuseLeft(fuses, p.uid, p.def) > 0).map((p) => p.uid)),
@@ -188,8 +192,10 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
   const visit = walk.path[index];
   const p = walk.pieces.get(visit.uid)!;
   const cut = visit.parent >= 0 && p.cells.some((c) => marks.cutColumns.includes(c.x) || marks.cutRows.includes(c.y));
-  const broke: ChainStep['broke'] = cut ? 'cut' : visit.parent >= 0 && walk.jammed[visit.parent] ? 'jam' : undefined;
-  const charge = visit.parent < 0 || cut ? 0 : walk.out[visit.parent];
+  // Below a sever on its branch, the spark has no Charge at all: what fires there fires with none and passes none on.
+  const drained = walk.drained.has(index);
+  const broke: ChainStep['broke'] = cut ? 'cut' : drained ? 'sever' : visit.parent >= 0 && walk.jammed[visit.parent] ? 'jam' : undefined;
+  const charge = visit.parent < 0 || cut || drained ? 0 : walk.out[visit.parent];
   const isJammed = !p.def.anchor && p.cells.some((c) => marks.jamColumns.includes(c.x) || marks.jamRows.includes(c.y));
   const stopped = isJammed || (staggered && !p.def.anchor);
   walk.jammed[index] = stopped;
@@ -199,7 +205,7 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
   }
   // A countdown piece that is waiting is crossed and passes its Charge on as a piece that fired would, and does nothing else.
   if (walk.waiting.has(visit.uid)) {
-    walk.out[index] = charge + 1;
+    walk.out[index] = drained ? 0 : charge + 1;
     return { uid: visit.uid, fired: false, skipped: 'fuse', charge, broke, results: [] };
   }
   // A heavy piece (an enemy's big plain hit) is at the threat percent, and Charge does not raise it.
@@ -218,8 +224,8 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
       // These land in the columns or rows where this piece stands on its own board.
       results.push({ kind: effect.kind, value: 0, hits: 1, line: effect.line, at: linesOf(p.cells, effect.line) });
     } else if (effect.kind === 'smash') {
-      // Aimed like a jam; ignores block; not raised by Charge; at the threat percent on an enemy's board.
-      results.push({ kind: 'smash', value: atStrength(effect.amount, walk.threat), hits: 1, line: effect.line, at: linesOf(p.cells, effect.line), pierce: true });
+      // Aimed like a jam; block softens it (the owner's answer of 2026-12-12); not raised by Charge; at the threat percent on an enemy's board.
+      results.push({ kind: 'smash', value: atStrength(effect.amount, walk.threat), hits: 1, line: effect.line, at: linesOf(p.cells, effect.line) });
     } else if (effect.kind === 'stagger' || effect.kind === 'clear' || effect.kind === 'echo') {
       results.push({ kind: effect.kind, value: 0, hits: 1 });
     } else if (effect.kind === 'ward') {
@@ -245,12 +251,15 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
     } else if (effect.kind === 'block') {
       const r: EffectResult = { kind: 'block', value: strength(grown(effect)), hits: 1 };
       if (effect.wounded) r.wounded = true;
+      if (effect.lasting) r.lasting = true;
       results.push(r);
     } else {
-      results.push({ kind: effect.kind, value: strength(effect.amount), hits: 1 });
+      const r: EffectResult = { kind: effect.kind, value: strength(effect.amount), hits: 1 };
+      if ((effect.kind === 'burn' || effect.kind === 'thorns') && effect.lasting) r.lasting = true;
+      results.push(r);
     }
   }
-  walk.out[index] = charge + 1 + extra;
+  walk.out[index] = drained ? 0 : charge + 1 + extra;
   return { uid: visit.uid, fired: true, charge, broke, results };
 }
 
@@ -398,6 +407,16 @@ export interface Clash {
   partyHealth: number;
   enemyHealth: number;
   result: Fight['result'];
+  /** What Lasting effects carry into the next round, by side. */
+  lasting: Record<SideName, Lasting>;
+}
+
+/** Nothing carried by Lasting effects. */
+const NO_LASTING: Lasting = { block: 0, burn: 0, thorns: 0 };
+
+/** What Lasting effects carried into the round a fight is at, for a side: the block it starts with, the burn on it and its thorns. */
+export function carriedOf(fight: Fight, side: SideName): Lasting {
+  return fight.carry?.lasting?.[side] ?? NO_LASTING;
 }
 
 /**
@@ -406,7 +425,8 @@ export interface Clash {
  * been crossed, a beat a cell. Every effect lands when its piece fires, so block only stops the
  * hits that come after it, and a jam or a cut only troubles the pieces that
  * have yet to fire. Block, weaken, thorns, wards, burn, jams and cuts all end
- * with the round. Once fatigue has started, both sides lose a share of their
+ * with the round, except that half of what Lasting block, burn and thorns left
+ * carries into the next round (`Clash.lasting`). Once fatigue has started, both sides lose a share of their
  * full health after the sparks have run (`fatigueShare`).
  */
 export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
@@ -421,11 +441,15 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   const marks: Record<SideName, Marks> = { party: NO_MARKS, foe: NO_MARKS };
   const health: Record<SideName, number> = { party: fight.party.health, foe: fight.enemy.health };
   const most: Record<SideName, number> = { party: fight.party.maxHealth, foe: fight.enemy.maxHealth };
-  const block: Record<SideName, number> = { party: 0, foe: 0 };
+  // A side starts the round with what Lasting effects carried into it (nothing, in a fight that has none).
+  const carried: Record<SideName, Lasting> = { party: carriedOf(fight, 'party'), foe: carriedOf(fight, 'foe') };
+  const block: Record<SideName, number> = { party: carried.party.block, foe: carried.foe.block };
+  /** What Lasting effects put on each side this round, carried part included: the most of its block, burn and thorns that can carry on. */
+  const lasting: Record<SideName, Lasting> = { party: { ...carried.party }, foe: { ...carried.foe } };
   /** The percent each of this side's hits has lost. */
   const weak: Record<SideName, number> = { party: 0, foe: 0 };
   /** What the other side takes for every hit it lands on this side. */
-  const thorns: Record<SideName, number> = { party: 0, foe: 0 };
+  const thorns: Record<SideName, number> = { party: carried.party.thorns, foe: carried.foe.thorns };
   /** How many of this side's next pieces will not fire. */
   const staggered: Record<SideName, number> = { party: 0, foe: 0 };
   /** How many of the next hits on this side will do nothing. */
@@ -433,15 +457,13 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   /** The percent more that every hit on this side does. */
   const exposed: Record<SideName, number> = { party: 0, foe: 0 };
   /** What this side takes each time one of its pieces fires. */
-  const burn: Record<SideName, number> = { party: 0, foe: 0 };
+  const burn: Record<SideName, number> = { party: carried.party.burn, foe: carried.foe.burn };
   /** How many of this side's next pieces to fire will do everything twice. */
   const echo: Record<SideName, number> = { party: 0, foe: 0 };
   /** This side's pieces with a block or ward effect that have fired so far this round: what stops a smash aimed at their lines. */
   const guards: Record<SideName, { uid: string; cells: { x: number; y: number }[] }[]> = { party: [], foe: [] };
-  /** Severs waiting on this side's board: the first piece still to be reached in their lines stops the spark. */
+  /** Severs waiting on this side's board: below the first piece still to be reached in their lines, the spark has no Charge. */
   const severs: Record<SideName, { line: 'columns' | 'rows'; at: number[] }[]> = { party: [], foe: [] };
-  /** Stops on this side's path that a sever has cut off this round: they are not reached. */
-  const cutOff: Record<SideName, Set<number>> = { party: new Set(), foe: new Set() };
   /** Does a piece stand in any of these columns or rows? */
   const inLines = (cells: { x: number; y: number }[], line: 'columns' | 'rows', at: number[]) => cells.some((c) => at.includes(line === 'columns' ? c.x : c.y));
   /** Is this side at or below half health? */
@@ -499,6 +521,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
         const doubled = r.wounded === true && half(side);
         const value = doubled ? r.value * 2 : r.value;
         block[side] += value;
+        if (r.lasting) lasting[side].block += value;
         if (doubled) return { ...r, value, doubled: true };
       } else if (r.kind === 'steal') {
         // What is reported is the block it took, not the most it could take.
@@ -508,7 +531,10 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
         return { ...r, value };
       } else if (r.kind === 'ward') ward[side] += r.value;
       else if (r.kind === 'expose') exposed[other] = Math.min(rules.exposeCap, exposed[other] + r.value);
-      else if (r.kind === 'burn') burn[other] += r.value;
+      else if (r.kind === 'burn') {
+        burn[other] += r.value;
+        if (r.lasting) lasting[other].burn += r.value;
+      }
       else if (r.kind === 'echo') echo[side] += 1;
       else if (r.kind === 'bash') {
         // What is reported is the damage it came to, not the percent.
@@ -516,7 +542,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
         if (value > 0 && health[other] > 0) hit(value, r);
         return { ...r, value };
       } else if (r.kind === 'smash') {
-        // Stopped entirely by a guard of the other side's in its lines that has already fired; otherwise one hit that ignores block.
+        // Stopped entirely by a guard of the other side's in its lines that has already fired; otherwise one hit, which block softens.
         const at = (r.at ?? []).filter((n) => n < (r.line === 'columns' ? boards[other].width : boards[other].height));
         const guard = guards[other].find((g) => inLines(g.cells, r.line!, at));
         if (guard) return { ...r, guard: guard.uid };
@@ -530,7 +556,10 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
       else if (r.kind === 'backlash') hurt(side, r.value);
       else if (r.kind === 'heal') health[side] = Math.min(most[side], health[side] + r.value);
       else if (r.kind === 'weaken') weak[other] = Math.min(rules.weakenCap, weak[other] + r.value);
-      else if (r.kind === 'thorns') thorns[side] += r.value;
+      else if (r.kind === 'thorns') {
+        thorns[side] += r.value;
+        if (r.lasting) lasting[side].thorns += r.value;
+      }
       else if (r.kind === 'jam' || r.kind === 'cut') marks[other] = mark(marks[other], r, boards[other]);
       return r;
     };
@@ -542,7 +571,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
     const here = walks[side].pieces.get(fired.uid)!;
     // A block or ward piece that has fired guards its lines against a smash for the rest of the round.
     if (fired.fired && fired.results.some((r) => r.kind === 'block' || r.kind === 'ward')) guards[side].push({ uid: fired.uid, cells: here.cells });
-    // The first piece reached in a sever's lines stops the spark: everything below it on this branch is not reached.
+    // The first piece reached in a sever's lines fires as usual; everything below it on this branch fires with no Charge.
     const sever = severs[side].findIndex((s) => inLines(here.cells, s.line, s.at));
     if (sever >= 0) {
       severs[side].splice(sever, 1);
@@ -551,7 +580,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
       const below = new Set([index]);
       for (let j = index + 1; j < path.length; j++) if (below.has(path[j].parent)) below.add(j);
       below.delete(index);
-      for (const j of below) cutOff[side].add(j);
+      for (const j of below) walks[side].drained.add(j);
     }
     events.push({
       type: 'piece',
@@ -578,7 +607,6 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   order.sort((a, b) => a.time - b.time || (a.side === b.side ? a.index - b.index : a.side === 'party' ? -1 : 1));
   for (const next of order) {
     if (over()) break;
-    if (cutOff[next.side].has(next.index)) continue;
     act(next.side, next.index);
   }
 
@@ -598,13 +626,16 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
 
   const result: Fight['result'] = health.foe <= 0 ? 'won' : health.party <= 0 ? 'lost' : 'ongoing';
   if (result !== 'ongoing') events.push({ type: 'result', result });
-  return { events, partyHealth: health.party, enemyHealth: health.foe, result };
+  // Half of what Lasting effects left on each side carries on: of its block, only what is still there.
+  const halved = (n: number) => Math.floor(n / 2);
+  const carry = (side: SideName): Lasting => ({ block: halved(Math.min(block[side], lasting[side].block)), burn: halved(lasting[side].burn), thorns: halved(lasting[side].thorns) });
+  return { events, partyHealth: health.party, enemyHealth: health.foe, result, lasting: { party: carry('party'), foe: carry('foe') } };
 }
 
 /** Play a round, then let the enemy change its board for the next one. */
 export function playRound(fight: Fight, defs: Defs, rules: Rules): { fight: Fight; events: FightEvent[] } {
   if (fight.result !== 'ongoing') return { fight, events: [] };
-  const { events, partyHealth, enemyHealth, result } = clash(fight, defs, rules);
+  const { events, partyHealth, enemyHealth, result, lasting } = clash(fight, defs, rules);
   const players = fight.board.benches.length;
   const changed =
     result === 'ongoing'
@@ -615,7 +646,7 @@ export function playRound(fight: Fight, defs: Defs, rules: Rules): { fight: Figh
       : { board: fight.foe, changed: [] };
   const next: Fight = {
     ...fight,
-    carry: carryOn(fight, events, changed.board, defs),
+    carry: carryOn(fight, events, changed.board, defs, lasting),
     foe: changed.board,
     foeChanged: changed.changed,
     round: result === 'ongoing' ? fight.round + 1 : fight.round,
@@ -633,7 +664,7 @@ export function playRound(fight: Fight, defs: Defs, rules: Rules): { fight: Figh
  * one that fired starts again from its full countdown; one that was due and did not fire (jammed, staggered or not
  * reached) stays due. A piece the enemy moved keeps its count; a new one starts full; one that is gone is forgotten.
  */
-function carryOn(fight: Fight, events: FightEvent[], foeAfter: Board, defs: Defs): Carry {
+function carryOn(fight: Fight, events: FightEvent[], foeAfter: Board, defs: Defs, lasting: Record<SideName, Lasting>): Carry {
   const fuses: Carry['fuses'] = { party: {}, foe: {} };
   const boards: Record<SideName, Board> = { party: fight.board, foe: fight.foe };
   for (const side of ['party', 'foe'] as SideName[]) {
@@ -648,7 +679,9 @@ function carryOn(fight: Fight, events: FightEvent[], foeAfter: Board, defs: Defs
       fuses[side][p.uid] = left > 0 ? left - 1 : blew.has(p.uid) ? p.def.fuse : 0;
     }
   }
-  return { fuses };
+  // What Lasting effects left is carried only when there is some, so a fight without them carries what it always did.
+  const some = (l: Lasting) => l.block > 0 || l.burn > 0 || l.thorns > 0;
+  return some(lasting.party) || some(lasting.foe) ? { fuses, lasting } : { fuses };
 }
 
 /**

@@ -100,6 +100,8 @@ export function pieceProblems(p: PieceDef): string[] {
       out.push(`${p.id}: what a piece gains each round or from each neighbour must be a whole number above 0.`);
     }
   }
+  // Lasting (proposed, 2026-12-12) is for block, burn and thorns only: what they leave on a side can carry on.
+  for (const e of p.effects) if ('lasting' in e && e.lasting !== undefined && !(e.kind === 'block' || e.kind === 'burn' || e.kind === 'thorns')) out.push(`${p.id}: only block, burn and thorns can be Lasting.`);
   if (p.fuse !== undefined && !whole(p.fuse)) out.push(`${p.id}: a countdown must be a whole number of rounds above 0.`);
   if (!p.ports.some((port) => port.kind === 'socket')) out.push(`${p.id}: it needs a socket.`);
   else if (new Set(p.ports.map((port) => `${port.x},${port.y},${port.side}`)).size !== p.ports.length) out.push(`${p.id}: two connectors on one edge.`);

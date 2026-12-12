@@ -35,13 +35,15 @@ function eventOf(f: Fight, side: 'party' | 'foe', uid: string): { ev: PieceEvent
 const smashOf = (ev: PieceEvent) => ev.step.results.find((r) => r.kind === 'smash')!;
 
 describe('a smash', () => {
-  it('hits for its amount, through block', () => {
-    // The party's block comes up first (beat 0), in another column; the smash lands at beat 3 in column 4.
+  it('hits for its amount, and block softens it as it does any hit (the owner\'s answer of 2026-12-12)', () => {
+    // The party's block of 10 comes up first (beat 0), in another column; the smash of 50 lands at beat 3 in column 4.
     const f = fight(['blk@0,1', 'ee@1,1'], ['blk@0,1', 'blk#2@1,1', 'blk#3@2,1', 'smashc@3,1']);
     const { ev, lost } = eventOf(f, 'foe', 'smashc');
     expect(smashOf(ev).guard).toBeUndefined();
-    expect(lost).toBe(50);
-    expect(ev.partyBlock).toBeGreaterThan(0);
+    expect(smashOf(ev).pierce).toBeUndefined();
+    expect([lost, ev.partyBlock]).toEqual([40, 0]);
+    // With no block, the whole of it.
+    expect(eventOf(fight(['ee@0,1'], ['blk@0,1', 'blk#2@1,1', 'smashc@2,1']), 'foe', 'smashc').lost).toBe(50);
   });
 
   it('is stopped entirely by a block piece of the opponent in its lines that has already fired', () => {
@@ -59,7 +61,10 @@ describe('a smash', () => {
   it('is not stopped by a guard in another line, or by one that fires after it', () => {
     // A block piece in column 2 (beat 1) does not guard column 3.
     const other = fight(['ee@0,1', 'blk@1,1'], ['blk@0,1', 'blk#2@1,1', 'smashc@2,1']);
-    expect(eventOf(other, 'foe', 'smashc').lost).toBe(50);
+    const { ev: unguarded, lost: softened } = eventOf(other, 'foe', 'smashc');
+    expect(smashOf(unguarded).guard).toBeUndefined();
+    // Its block (10, with Charge 1: 12) still softens the smash.
+    expect(softened).toBe(38);
     // A block piece in the same row that fires at beat 2, after the smash at beat 0.
     const late = fight(['ee@0,1', 'ee#2@1,1', 'blk@2,1'], ['smashr@0,1']);
     const { ev, lost } = eventOf(late, 'foe', 'smashr');
@@ -109,29 +114,52 @@ describe('a smash', () => {
 });
 
 describe('a sever', () => {
-  it("stops the opponent's spark at its first piece still to be reached in its lines: that piece fires, nothing below it is reached", () => {
-    // The sever lands at beat 0, after the party's first piece (the party fires first); the next piece in row 2 is cut off below.
-    const { events } = play(fight(['ee@0,1', 'ee#2@1,1', 'ee#3@2,1'], ['sevr@0,1']));
+  // The owner's answer of 2026-12-12, "Sever only slows it": the pieces after it still fire, with no Charge.
+  it("lands on the opponent's first piece still to be reached in its lines: that piece fires as usual, every piece below it fires with no Charge", () => {
+    // The sever lands at beat 0, after the party's first piece (the party fires first); the next piece in row 2 takes it.
+    const { events } = play(fight(['ee@0,1', 'ee#2@1,1', 'ee#3@2,1', 'ee#4@3,1'], ['sevr@0,1']));
     const party = pieces(events).filter((ev) => ev.side === 'party');
-    expect(party.map((ev) => [ev.step.uid, ev.step.fired, ev.step.severed ?? false])).toEqual([
-      ['ee', true, false],
-      ['ee#2', true, true],
+    expect(party.map((ev) => [ev.step.uid, ev.step.fired, ev.step.severed ?? false, ev.step.charge, ev.step.broke ?? null])).toEqual([
+      ['ee', true, false, 0, null],
+      ['ee#2', true, true, 1, null],
+      ['ee#3', true, false, 0, 'sever'],
+      ['ee#4', true, false, 0, 'sever'],
     ]);
   });
 
-  it('does not cut off a visit through a second socket fed by another branch', () => {
-    // fork splits up and down; both branches lead into merge. The sever in column 1 stops the upper branch at se.
+  it('drains the rest of the branch wherever its pieces stand, where a cut drains only the pieces in its lines', () => {
+    // A bend at column 2 turns the spark down out of row 2: the pieces after it are in other rows, and still lose their Charge.
+    const severed = pieces(play(fight(['ee@0,1', 'bend@1,1', 'ne@1,2', 'ee#2@2,2'], ['sevr@0,1'])).events).filter((ev) => ev.side === 'party');
+    expect(severed.map((ev) => [ev.step.uid, ev.step.charge])).toEqual([
+      ['ee', 0],
+      ['bend', 1],
+      ['ne', 0],
+      ['ee#2', 0],
+    ]);
+    // A cut in row 2 takes the Charge of the bend only, and the pieces after it build it again.
+    const cut = pieces(play(fight(['ee@0,1', 'bend@1,1', 'ne@1,2', 'ee#2@2,2'], ['cutr@0,1'])).events).filter((ev) => ev.side === 'party');
+    expect(cut.map((ev) => [ev.step.uid, ev.step.charge])).toEqual([
+      ['ee', 0],
+      ['bend', 0],
+      ['ne', 1],
+      ['ee#2', 2],
+    ]);
+  });
+
+  it('does not drain a visit through a second socket fed by another branch', () => {
+    // fork splits up and down; both branches lead into merge. The sever in column 1 lands on the upper branch at se.
     const { events } = play(fight(['fork@0,1', 'se@0,0', 'ne@0,2', 'merge@1,0'], ['sevc@0,1']));
     const party = pieces(events).filter((ev) => ev.side === 'party');
-    expect(party.map((ev) => [ev.step.uid, ev.step.severed ?? false])).toEqual([
-      ['fork', false],
-      ['se', true],
-      ['ne', false],
-      ['merge', false],
+    expect(party.map((ev) => [ev.step.uid, ev.step.severed ?? false, ev.step.charge])).toEqual([
+      ['fork', false, 0],
+      ['se', true, 1],
+      ['ne', false, 1],
+      ['merge', false, 0],
+      ['merge', false, 2],
     ]);
   });
 
-  it('is used up by the first piece it stops', () => {
+  it('is used up by the first piece it lands on', () => {
     const { events } = play(fight(['ee@0,1', 'fork@1,1', 'se@1,0', 'ne@1,2'], ['blk@0,1', 'sevc@1,1']));
     expect(pieces(events).filter((ev) => ev.side === 'party' && ev.step.severed).map((ev) => ev.step.uid)).toEqual(['se']);
   });

@@ -20,7 +20,7 @@
 // The arranging trace (`traceOf`) is the same spark run through a board on its
 // own, with no amounts and nothing about the enemy.
 
-import { linksOf, onBoard, pathOf, STEP } from '../../rules';
+import { carriedOf, linksOf, onBoard, pathOf, STEP } from '../../rules';
 import type { Board, ChainStep, Connector, Defs, EffectResult, Fight, FightEvent, FightResult, Line, Marks, Port, SideName } from '../../rules';
 import { DEPTH } from '../draw';
 
@@ -118,7 +118,7 @@ export type Cue =
       tone: Tone;
       size: number;
     }
-  /** The spark loses its Charge going into a cut piece (`cut`), or stops dead at the end of a severed one (`sever`): a puff where it happens. */
+  /** The spark loses its Charge going into a cut piece (`cut`), or loses it at the end of a severed one (`sever`, the pieces after it fire with none): a puff where it happens. */
   | { kind: 'puff'; at: number; side: SideName; x: number; y: number; why: 'cut' | 'sever' }
   /** A jam or a cut lands: a beam sweeps the lines it lands on, on the board it lands on (`side`), as its hatching is drawn. */
   | { kind: 'sweep'; at: number; side: SideName; line: Line; lines: number[]; what: 'jam' | 'cut'; width: number; height: number }
@@ -203,7 +203,8 @@ export function direct(input: DirectorInput): Cue[] {
   // ---- the moments: what is shown together, at the times the playback has always kept ----
   const before = {
     health: { party: fight.party.health, foe: fight.enemy.health } as Record<SideName, number>,
-    block: { party: 0, foe: 0 } as Record<SideName, number>,
+    // A side starts the round with the block Lasting effects carried into it.
+    block: { party: carriedOf(fight, 'party').block, foe: carriedOf(fight, 'foe').block } as Record<SideName, number>,
     marks: { party: JSON.stringify(EMPTY), foe: JSON.stringify(EMPTY) } as Record<SideName, string>,
   };
   const max: Record<SideName, number> = { party: fight.party.maxHealth, foe: fight.enemy.maxHealth };
@@ -576,7 +577,7 @@ function sparksFor(board: Board, defs: Defs, events: PieceEvent[], side: SideNam
     // The trail comes first, so that the spark is drawn with it.
     if (trail > 0) cues.push({ kind: 'trail', at: ms(start), end, side, spark: sparkId, length: trail });
     cues.push({ kind: 'spark', at: ms(start), end, side, id: sparkId, uid: piece.uid, track: tidy(track), dim: !ev.step.fired && ev.step.skipped !== 'fuse', glow: entry.glow, power: powerOf(ev.step.charge) });
-    // Where the spark loses its Charge going into a cut piece, and where a sever stops it dead.
+    // Where the spark loses its Charge: going into a cut piece, and leaving a severed one.
     if (puffs && ev.step.broke === 'cut' && entry.point) cues.push({ kind: 'puff', at: ms(at), side, ...entry.point, why: 'cut' });
     if (puffs && ev.step.severed) cues.push({ kind: 'puff', at: ms(at + ev.takes), side, ...ride(n, 1), why: 'sever' });
   });

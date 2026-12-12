@@ -149,12 +149,12 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   Charge line reads "Charge 2 (+40%): 9 damage." in the same words as the description above it
   (`resultText` in `text.ts`). The round's log uses the same style but stays in the third person
   ("its side") and says "ignoring block", since it has no chips.
-- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue, Countdown) is shown
+- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue, Countdown, Lasting) is shown
   by name only, as a dark chip beside the connector chips; what it means shows when the chip is
   hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
   `parts.ts` draws them, and the style sheet shows `data-about`. Add a new keyword there, not as a
   line in a piece's facts. `keywordsOf` gives the ones a piece has by what it is (Piercing for damage
-  with `pierce`, so the description does not say "ignores block").
+  with `pierce`, so the description does not say "ignores block"; Lasting for block, burn or thorns with `lasting`).
 - **One coin icon.** It has its own colours in `icons.ts`, so it looks the same in the counter and on
   a price button. Do not recolour it with CSS.
 - **A piece that fires fills from left to right like a progress bar** until the next piece fires
@@ -343,11 +343,17 @@ fires when its spark reaches it (`reachedAt`), every branch of a split runs at o
 fires first when both sides are reached together. How distance is counted is a proposal. Piece
 events carry `time` and `takes`, which the stage's director (`stage/director.ts`) uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
-moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams, cuts and severs end with the round.
-What a fight carries from round to round is `Fight.carry` (`Carry` in `types.ts`): so far each side's
-countdowns (`fuses`, rounds left by uid, updated by `carryOn` in `playRound`); put any new carried
-state there, so a saved or sent fight plays the same. (*Still to be built, P05: effects that carry
-between rounds, and fights tuned so a good board wins in about 3 rounds, in place of 3 to 5 and 5 to 8.*) A piece
+moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams, cuts and severs end with the round,
+except **Lasting** (built 2026-12-12, proposed: `lasting: true` on a block, burn or thorns effect): at the end of the
+round half of what Lasting effects left on a side (of its block, only what is still there), rounded down, carries
+into its next round, and the carried part halves again each round after (`Clash.lasting`). A side starts the round
+with the carried block on its chip (`carriedOf`; the stage's block counter and the director start from it).
+What a fight carries from round to round is `Fight.carry` (`Carry` in `types.ts`): each side's
+countdowns (`fuses`, rounds left by uid, updated by `carryOn` in `playRound`) and what Lasting effects carry
+(`lasting`, by side: `block`, `burn`, `thorns`; left out when all are 0, so a fight without them carries what it
+always did); put any new carried state there, so a saved or sent fight plays the same. Fights are tuned so a good
+board wins an ordinary fight in about 3 rounds (the owner's answer of 2026-12-12; the aims by tier are proposals in
+docs/DESIGN.md "The fight arc and shorter floors"). A piece
 means the same on either board: damage goes to the other side. Charge raises a piece's amounts, but
 not a bash (the owner's rule, 2026-12-11): its percent of the block stays as written, and the Charge
 line and the round's log leave it out (`raisedByCharge` in `fight.ts`, `chargeLine` in `text.ts`).
@@ -380,9 +386,11 @@ test counts them), so a batch of new pieces needs some of each.
 
 **Threats** (the owner's answers of 2026-12-12; how they work is proposed, docs/DESIGN.md "Threats").
 A threat is a piece with an aimed effect (`isThreat`, `AIMED` in `strength.ts`): a `smash` (one heavy
-hit that ignores block, stopped entirely by a guard: a piece of the opponent's in its lines with a
-block or ward effect that has already fired this round; not raised by Charge), a `sever` (the
-opponent's first piece still to be reached in its lines fires but passes the spark on to nothing),
+hit that block softens as any hit (the owner's answer of 2026-12-12), stopped entirely by a guard: a piece of the
+opponent's in its lines with a block or ward effect that has already fired this round; not raised by Charge), a
+`sever` (the opponent's first piece still to be reached in its lines fires as usual, and every piece below it on
+that branch fires with no Charge: "Sever only slows it", the owner's answer of 2026-12-12; a cut drains the pieces
+standing in its lines, a sever the rest of a branch wherever its pieces stand, `ChainStep.broke` 'sever'),
 a jam or a cut. A piece with `fuse: N` is a countdown: it waits N rounds (crossed, passing its
 Charge on, `skipped: 'fuse'`), fires, and starts again; one that is due and does not fire stays due.
 An enemy keeps `rules.foe.threats[tier]` of its own threat pieces on its board (`Fight.foeThreats`,
@@ -466,15 +474,14 @@ fight or an event pays goes to each player, and an action is paid by the player 
 (`seatOf` in `action.ts`: the buyer, the player rerolling, the owner of a piece sold or freed), never
 by another. An event's cost needs every player to afford their share (`cannotPay`). The screens show
 the coins of the player on the device or acting (`coinCounter` in `parts.ts`); `partyCoins` is the total.
-A change to a run's shape bumps `RUN_VERSION` in `run.ts` (11), the one constant that `Run.version`,
+A change to a run's shape bumps `RUN_VERSION` in `run.ts` (12), the one constant that `Run.version`,
 `appstate.ts` and `session.ts` read.
 
 **Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;
 `content/run.json` `floors`, one entry a floor with its boss). A **stop** is one row of a floor's
 map (`RunMap.stops`, `MapNode.stop`, `MapRules.stops`, `minStop`; `stopOf(run)` is the stop the
 party is at, from 1, and the boss is the stop after the last). A board's **rows** are rows of cells.
-Players read the same words: "Floor 2 of 3", "Stop 5 of 8", "Boss" (`whereText` in `text.ts`).
-(*Changed 2026-12-12, to be built: about 5 or 6 stops a floor in place of 8, once the fight changes land.*)
+Players read the same words: "Floor 2 of 3", "Stop 5 of 6", "Boss" (`whereText` in `text.ts`).
 Do not call a row of the map a floor.
 
 A run is three floors (the owner's decision, 2026-12-11), each ending in its boss, in the order of
@@ -493,7 +500,7 @@ boss wins the run. A floor in `floors` can let an earlier boss in as a hard figh
 out its board only at the heights of those floors, and from simple pieces only if it can be met in
 the early fights there (`winsBefore`); `floorProblems()` refuses a floor that does not exist and a
 floor left with no ordinary or no hard enemy. Numbers for the map (`laterFloors` sets other limits for floors 2 and 3), enemy
-scaling by stop and floor (`tiers`), piece sizes by floor and stop (`rewards.sizeWeights`),
+scaling by stop and floor (`tiers`; the boss tier has no per-stop step, since a boss is met only at the top of its floor), piece sizes by floor and stop (`rewards.sizeWeights`),
 rewards, the shop and the two modes are in `content/run.json`; `floorProblems()` checks them. Events are data in `content/events.json`: choices made of small effects
 (`EventEffect`). Event amounts are per player. The text describing a choice is built from its
 effects in `src/ui/parts.ts`, so add a line there when adding an effect.

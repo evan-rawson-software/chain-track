@@ -30,16 +30,18 @@ export type Effect =
    * `near`: this much more for each other piece touching this one.
    * `wounded`: doubled while the piece's own side is at or below half health.
    * `finish`: doubled while the other side is at or below half health.
+   * `lasting` (on block, burn and thorns): at the end of the round, half of what it left on its side carries into the
+   * next round, and what was carried halves again each round after (`Carry.lasting`).
    */
   | { kind: 'damage'; amount: number; hits?: number; pierce?: boolean; leech?: boolean; grow?: number; near?: number; wounded?: boolean; finish?: boolean }
-  | { kind: 'block'; amount: number; grow?: number; near?: number; wounded?: boolean }
+  | { kind: 'block'; amount: number; grow?: number; near?: number; wounded?: boolean; lasting?: boolean }
   | { kind: 'heal'; amount: number }
   /** For the rest of the round, every hit the other side lands does this percent less. */
   | { kind: 'weaken'; amount: number }
   /** Adds extra Charge for the pieces after this one. Not scaled. */
   | { kind: 'charge'; amount: number }
   /** For the rest of the round, the other side takes this much for every hit it lands. */
-  | { kind: 'thorns'; amount: number }
+  | { kind: 'thorns'; amount: number; lasting?: boolean }
   /** The other side loses up to this much block. */
   | { kind: 'strip'; amount: number }
   /** The other side's next piece does not fire: the spark passes through it with no Charge. An anchored piece shrugs it off. */
@@ -55,7 +57,7 @@ export type Effect =
   /** For the rest of the round, every hit on the other side does this percent more. */
   | { kind: 'expose'; amount: number }
   /** For the rest of the round, the other side takes this much each time one of its pieces fires. Block stops it. */
-  | { kind: 'burn'; amount: number }
+  | { kind: 'burn'; amount: number; lasting?: boolean }
   /** Takes up to this much block from the other side and adds it to this piece's side. */
   | { kind: 'steal'; amount: number }
   /** The next piece of this side to fire does everything twice. */
@@ -65,14 +67,16 @@ export type Effect =
   /** For the rest of the round, pieces on the other side's board in the columns or rows this piece stands in take the spark with no Charge. */
   | { kind: 'cut'; line: Line }
   /**
-   * One heavy hit on the other side that ignores block, aimed at the columns or rows this piece stands in: it is
-   * stopped entirely by a guard, a piece of the other side's in those lines with a block or ward effect that has
-   * already fired this round. Not raised by Charge. On an enemy's board it is at the enemy's threat percent.
+   * One heavy hit on the other side, aimed at the columns or rows this piece stands in: block softens it as it does
+   * any hit (the owner's answer of 2026-12-12), and it is stopped entirely by a guard, a piece of the other side's in
+   * those lines with a block or ward effect that has already fired this round. Not raised by Charge. On an enemy's
+   * board it is at the enemy's threat percent.
    */
   | { kind: 'smash'; amount: number; line: Line }
   /**
    * This round, the first piece of the other side's still to be reached that stands in the columns or rows this
-   * piece stands in fires as usual but passes the spark on to nothing: what hangs below it on that branch is not reached.
+   * piece stands in fires as usual, and every piece below it on that branch fires with no Charge (the owner's answer
+   * of 2026-12-12: "Sever only slows it"). A cut drains the pieces standing in its lines; a sever, the rest of a branch.
    */
   | { kind: 'sever'; line: Line };
 
@@ -303,10 +307,22 @@ export interface Marks {
 /**
  * What a fight carries from one round to the next. Each side's countdowns: for each fused piece that has been on
  * its board, the rounds it has left before it fires (0: it fires this round). A piece not listed starts full.
- * More kinds of carried state will join it here.
+ * And what Lasting effects left (`lasting`), by side; unset when nothing is carried.
  */
 export interface Carry {
   fuses: Record<SideName, Record<string, number>>;
+  lasting?: Record<SideName, Lasting>;
+}
+
+/**
+ * What Lasting effects carry into a side's next round: the block it starts with, the burn on it (it takes this
+ * whenever one of its pieces fires) and its thorns. Each is half of what Lasting effects left on that side at the end
+ * of the round before, rounded down, so it wears off unless it is raised again.
+ */
+export interface Lasting {
+  block: number;
+  burn: number;
+  thorns: number;
 }
 
 /** One of the enemy's threats as the screens mark it: an aimed effect of a piece on its board, and the lines it aims at on the party's board. */
@@ -385,6 +401,8 @@ export interface EffectResult {
   /** Damage that ignores block, and damage that heals its own side by what gets through. */
   pierce?: boolean;
   leech?: boolean;
+  /** Block, burn or thorns that is Lasting: half of what it leaves carries into the next round. */
+  lasting?: boolean;
   /** Doubled while its own side is at or below half health, or while the other side is. */
   wounded?: boolean;
   finish?: boolean;
@@ -400,12 +418,12 @@ export interface ChainStep {
   fired: boolean;
   /** Why it did not fire. 'fuse': a countdown piece waiting; it passed its Charge on. */
   skipped?: 'jam' | 'stagger' | 'fuse';
-  /** Set when a sever stopped the spark here: the piece fired, but nothing below it on its branch is reached this round. */
+  /** Set when a sever landed here: the piece fired as usual, and every piece below it on its branch fires with no Charge this round. */
   severed?: boolean;
   /** Charge the piece fired with. */
   charge: number;
-  /** Set when Charge was reset on the way into this piece. */
-  broke?: 'cut' | 'jam';
+  /** Set when Charge was reset on the way into this piece: by a cut on it, a jam on the piece before, or a sever above it. */
+  broke?: 'cut' | 'jam' | 'sever';
   /** Set in a fight when the piece did everything twice, because of an echo before it. */
   twice?: boolean;
   results: EffectResult[];

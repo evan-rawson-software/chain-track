@@ -25,18 +25,20 @@ export function effectStrength(e: Effect): number {
       // So is doubling when one side or the other is at half health: it holds about half the time.
       return Math.floor((base * (e.pierce ? 4 : 3) * (e.leech ? 3 : 2) * (e.wounded || e.finish ? 3 : 2)) / 12) + extra(e);
     }
+    // Lasting (proposed, 2026-12-12): block, burn and thorns count half as much again, since half of what they leave
+    // carries into the next round, and half of that into the round after.
     case 'block':
-      return Math.floor((e.amount * (e.wounded ? 3 : 2)) / 2) + extra(e);
+      return Math.floor((e.amount * (e.wounded ? 3 : 2) * (e.lasting ? 6 : 4)) / 8) + extra(e);
     case 'charge':
       return e.amount * 20;
     // Weaken is a percent: three points of it count as five.
     case 'weaken':
       return Math.floor(e.amount / 3) * 5;
     case 'thorns':
-      return e.amount * 4;
+      return e.amount * (e.lasting ? 6 : 4);
     // Burn lands once for each piece the other side has yet to fire: counted as four.
     case 'burn':
-      return e.amount * 4;
+      return e.amount * (e.lasting ? 6 : 4);
     // A ward stops one hit, whatever its size.
     case 'ward':
       return e.amount * 25;
@@ -52,7 +54,7 @@ export function effectStrength(e: Effect): number {
     case 'jam':
     case 'cut':
       return 30;
-    // A smash ignores block but a guard stops it all, and Charge does not raise it: counted at its amount (proposed).
+    // A smash is one hit that a guard stops entirely and block softens, and Charge does not raise it: counted at its amount (proposed).
     case 'smash':
       return e.amount;
     // A sever stops a branch of the opponent's: weighed as a jam.

@@ -144,7 +144,7 @@ describe('the floors', () => {
   it('are three, each ending in its own boss: Rust Colossus, then Mirror Warden, then The Unraveller', () => {
     expect(content.run.floors.map((f) => f.boss)).toEqual(['colossus', 'warden', 'unraveller']);
     for (const f of content.run.floors) expect(enemyList.find((e) => e.id === f.boss)!.tier).toBe('boss');
-    expect(content.run.map.stops).toBe(8);
+    expect(content.run.map.stops).toBe(6);
   });
 
   it('grow the board by one row a boss, up to two', () => {
@@ -153,7 +153,7 @@ describe('the floors', () => {
   });
 
   it('start fatigue by tier, as the data says, and refuse values that would not end a fight', () => {
-    expect(content.run.fatigue).toEqual({ fromRound: { normal: 6, elite: 8, boss: 10 }, percent: 5, percentPerRound: 5 });
+    expect(content.run.fatigue).toEqual({ fromRound: { normal: 10, elite: 12, boss: 14 }, percent: 5, percentPerRound: 5 });
     const f = content.run.fatigue;
     expect(problems({ fatigue: { ...f, fromRound: { normal: 0, elite: 0, boss: 0 } } })).toBe('');
     expect(problems({ fatigue: { ...f, fromRound: { normal: 6, elite: 8 } as typeof f.fromRound } })).toMatch(/round it starts in/);

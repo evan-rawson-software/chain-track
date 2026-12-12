@@ -301,7 +301,7 @@ export function makePlayer(app: App, stage: Stage) {
         floats.push({ el, until: now + ms });
       }
 
-      /** A puff where the spark loses its Charge (cut) or stops dead (sever). */
+      /** A puff where the spark loses its Charge: going into a cut piece, or leaving a severed one. */
       function puff(cue: Extract<Cue, { kind: 'puff' }>, t: number): void {
         const place = placeOf(cue.side);
         if (!place) return;

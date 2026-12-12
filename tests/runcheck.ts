@@ -93,6 +93,21 @@ export function runProblem(content: Content, run: Run): string | null {
       if (!def || !def.fuse || !Number.isInteger(left) || left < 0 || left > def.fuse) return `the ${side}'s countdown for ${uid} is ${left}`;
     }
   }
+  // What Lasting effects carry (2026-12-12): whole amounts of 0 or more for each side, and only kept when there is some.
+  const lasting = run.fight?.carry?.lasting;
+  if (lasting) {
+    for (const side of ['party', 'foe'] as const) {
+      for (const [key, value] of Object.entries(lasting[side])) if (!Number.isInteger(value) || value < 0) return `the ${side}'s carried ${key} is ${value}`;
+    }
+    if (Object.values(lasting).every((l) => l.block === 0 && l.burn === 0 && l.thorns === 0)) return 'the fight keeps a carried state of nothing';
+  }
+  // A floor (2026-12-12): the stops the rules ask for (six), then the boss alone; the stop before the boss always a rest or a shop.
+  const stops = content.run.map.stops;
+  if (run.map.stops.length > 0) {
+    if (run.map.stops.length !== stops + 1) return `floor ${run.floor}'s map has ${run.map.stops.length - 1} stops, not ${stops}`;
+    if (run.map.stops[stops].length !== 1 || run.map.stops[stops][0].kind !== 'boss') return `floor ${run.floor}'s map does not end in its boss alone`;
+    if (!run.map.stops[stops - 1].every((n) => n.kind === 'rest' || n.kind === 'shop')) return `floor ${run.floor}'s stop before the boss is not all rests and shops`;
+  }
   const offered = [...(run.shop?.stock ?? []).flatMap((item) => (item ? [item.def] : [])), ...(run.offers ?? []).flatMap((list) => list ?? []), ...(run.encounter?.rare ? [run.encounter.rare] : [])];
   for (const id of offered) if (!defs[id]) return `${id} is offered, and runDefs does not know it`;
   return null;

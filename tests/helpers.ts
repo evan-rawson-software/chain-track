@@ -109,6 +109,10 @@ export const testDefs: Defs = Object.fromEntries(
     piece('sevc', ONE, straight(E, E), [{ kind: 'sever', line: 'columns' }]),
     piece('sevr', ONE, straight(E, E), [{ kind: 'sever', line: 'rows' }]),
     { ...piece('fuse2', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }]), fuse: 2 },
+    // Lasting (2026-12-12): block, burn and thorns of which half carries into the next round.
+    piece('lblk', ONE, straight(E, E), [{ kind: 'block', amount: 20, lasting: true }]),
+    piece('lburn', ONE, straight(E, E), [{ kind: 'burn', amount: 8, lasting: true }]),
+    piece('lthorn', ONE, straight(E, E), [{ kind: 'thorns', amount: 8, lasting: true }]),
     { ...piece('big', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }]), heavy: true },
     // A piece only the test enemy has.
     { ...piece('own', ONE, straight(E, E), [{ kind: 'jam', line: 'columns' }, { kind: 'block', amount: 5 }]), enemy: 'dummy' },
@@ -117,8 +121,8 @@ export const testDefs: Defs = Object.fromEntries(
   ].map((p) => [p.id, p]),
 );
 
-/** The test pieces for threats, left out of test runs so the older run tests deal and sell what they always did. */
-const THREAT_PIECES = ['smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big'];
+/** The test pieces for threats and Lasting, left out of test runs so the older run tests deal and sell what they always did. */
+const THREAT_PIECES = ['smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big', 'lblk', 'lburn', 'lthorn'];
 
 /**
  * The pieces a test run deals, sells and finds: every test piece but an enemy's own, and but "tabs", which no spark

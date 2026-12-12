@@ -3,7 +3,7 @@
 // was tapped. It holds no rules: a tap or a drop goes to the rules through
 // `change` and `dispatch`.
 
-import { applyAction, bossPrize, chargeBonus, defOf, effectsAt, fatigueOn, fuseLeft, fusesOf, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain, threatsOf } from '../rules';
+import { applyAction, bossPrize, carriedOf, chargeBonus, defOf, effectsAt, fatigueOn, fuseLeft, fusesOf, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain, threatsOf } from '../rules';
 import type { Board, ChainStep, Fight, Rot } from '../rules';
 import { content, rules } from '../rules/content';
 import type { App } from './appstate';
@@ -166,7 +166,8 @@ export function makeFightScreen(app: App, drag: Dragging) {
       : stage.showBoard('foe', { board: foe, defs: app.defs, view: { steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged, ...threatViews(f).foe } }, NO_MARKS);
     if (!stage.busy) {
       stage.setBar('foe', f.enemy.health, f.enemy.maxHealth);
-      stage.setBlock('foe', 0);
+      // Block that Lasting effects carried into the round is on the chip from its start (nothing forecasts the rest).
+      stage.setBlock('foe', f.result === 'ongoing' ? carriedOf(f, 'foe').block : 0);
     }
     return stage.enemyCard(
       e.name,
@@ -279,7 +280,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       : stage.showBoard('party', { board: b, defs: app.defs, view: { steps, links: linksOf(b, app.defs), selected: state.selected, locked: lockedNow(), ...threatViews(f).party } }, NO_MARKS);
     if (!stage.busy) {
       stage.setBar('party', f.party.health, f.party.maxHealth);
-      stage.setBlock('party', 0);
+      stage.setBlock('party', f.result === 'ongoing' ? carriedOf(f, 'party').block : 0);
     }
     return stage.partyCard(head, boardLines(b, steps), wrap);
   }

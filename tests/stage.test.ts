@@ -272,16 +272,16 @@ describe('the spark show', () => {
     expect(powerOf(100)).toBe(1);
   });
 
-  it('puffs where a cut takes the spark\'s Charge and where a sever stops it dead', () => {
+  it('puffs where a cut takes the spark\'s Charge and where a sever drains it', () => {
     // The enemy cuts row 2 at once: the party's pieces reached after that there lose their Charge, where the spark comes in.
     const cut = of(cuesOf(round(ROW, ['cutr@0,1'])), 'puff');
     expect(cut.map((p) => [p.side, p.why, p.at, p.x, p.y])).toEqual([
       ['party', 'cut', B, 1, 1.5],
       ['party', 'cut', 2 * B, 2, 1.5],
     ]);
-    // The enemy severs row 2 at once: the party's next piece there fires and passes the spark on to nothing.
+    // The enemy severs row 2 at once: the party's next piece there fires, and the spark goes on with no Charge (2026-12-12: a sever only slows).
     const sever = cuesOf(round(ROW, ['sevr@0,1']));
-    expect(of(sever, 'spark').filter((s) => s.side === 'party').map((s) => s.uid)).toEqual(['ee', 'ee#2']);
+    expect(of(sever, 'spark').filter((s) => s.side === 'party').map((s) => s.uid)).toEqual(['ee', 'ee#2', 'ee#3']);
     expect(of(sever, 'puff').map((p) => [p.side, p.why, p.at])).toEqual([['party', 'sever', 2 * B]]);
     // Not under reduced motion.
     expect(of(cuesOf(round(ROW, ['sevr@0,1']), { reducedMotion: true }), 'puff')).toEqual([]);

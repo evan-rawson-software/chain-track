@@ -26,8 +26,8 @@ These two come first when other choices conflict with them.
   - **The fewer-repeats rule is kept for enemy boards only** (the designer's choice: "Keep it for enemy boards only: enemies don't double pieces; your offers go back to how they were."). An enemy's board holds one of each piece; what players are offered is drawn as it was before. See "Fewer repeats".
 - **A run is three floors, each ending in a boss; beating a boss adds a row to the board, for the party and its opponents, up to 2 more rows; beating the third boss wins the run** (2026-12-11). The designer: "As the run progresses, the size of the board for you and your opponent should increase. I'm thinking each floor has a boss, once you defeat the boss you get another row, up to 2 additional rows maximum. After defeating the third boss you win the run." So beating the first and the second boss each adds one row to the party's board and to the enemy's, and beating the third wins. How the prototype does it is proposed; see "The three floors".
 - **A one-player board is 5 rows, then 6, then 7** (2026-12-11, the designer's answer "5, then 6, then 7"): it starts at the size it already was and grows from there.
-- **Each floor has 8 stops before its boss** (2026-12-11, "8 stops each"): 24 stops and three bosses in a run. *(Changed 2026-12-12: about 5 or 6 stops, once the fight changes land; see the review's answers, question 16.)*
-- **Six stops a floor, the one before the boss a rest or a shop** (2026-12-12). Asked which of 5 or 6 stops, the designer chose "6, last is a rest or shop: six stops a floor; the stop before the boss is always a rest or a shop, as now." *To be built with the fight arc and the first full rebalance (package P05); until then a floor has 8 stops.*
+- **Each floor has 8 stops before its boss** (2026-12-11, "8 stops each"): 24 stops and three bosses in a run. *(Changed 2026-12-12: 6 stops, below; see the review's answers, question 16.)*
+- **Six stops a floor, the one before the boss a rest or a shop** (2026-12-12). Asked which of 5 or 6 stops, the designer chose "6, last is a rest or shop: six stops a floor; the stop before the boss is always a rest or a shop, as now." *Built 2026-12-12; see "The fight arc and shorter floors".*
 - **Rust Colossus becomes the first floor's boss, for now** (2026-12-11). There were two bosses; the designer chose "Promote Rust Colossus: the hard enemy becomes the first floor's boss for now. Quick, and easy to replace later."
 - **How hard a run is, what may be changed to balance it, and how long fights last** (2026-12-11). Asked how hard a run should be, the designer answered: "About 1 in 3: every class wins 30 to 40% for the automated player; a person should do better." Asked what a balance pass may change, the designer allowed all four things offered: enemy health and strength (how tough enemies are by stop, floor and party size), piece numbers (damage, block and other amounts on existing pieces), which class has which piece (moving existing pieces between classes and the generic pool), and adding new pieces (for gaps, such as a block piece of the Stoker's own; each must differ in more than numbers). Asked how long fights should be, the designer answered: "Longer: ordinary fights 3 to 5 rounds all run, bosses 5 to 8." How the prototype was retuned is proposed; see "Balance overhaul (2026-12-11)". *(Changed 2026-12-12: the round targets give way to fights in which a good board wins in about 3 rounds; the 30% to 40% target stands. See the review's answers, question 6.)*
 - **Bigger numbers everywhere: health, damage and block multiplied by about 5, with a full rebalance** (2026-12-11). Asked whether it was all right that enemy pieces were a small percent as strong as written and every hit did at least 1 damage, so that on floors 1 and 2 nearly every enemy hit was exactly 1 and what mattered was how many pieces an enemy had, the designer chose "Bigger numbers everywhere: multiply all health, damage and block by about 5 so weak hits can differ (2, 3, 7). A full rebalance." The targets above for the automated player still stand. What was multiplied and how the enemies were retuned is proposed; see "Bigger numbers (built 2026-12-12)".
@@ -133,7 +133,11 @@ These two come first when other choices conflict with them.
 - **The first 2 fights have a big plain hit instead of tricks** (2026-12-12). Asked what a run's first 2 fights should have, now that enemies have aimed threats and those fights have no tricks, the designer chose "A big plain hit only: one heavy ordinary hit a round that block answers, with no aiming and no marked lanes until fight 3." How the prototype does it is proposed; see "Threats".
 - **A countdown shows as dots on the piece** (2026-12-12). Asked how a threat that counts down ("in 2 rounds: heavy damage") should show on the enemy's board with no numbers on pieces, the designer chose "Pips on the piece: small dots on the piece, one per round left." (Not a drawn fuse.) How they are drawn, and the keyword, are proposed; see "Threats".
 - **A missed threat costs about a quarter of the party's health** (2026-12-12). Asked how much a big threat nobody answers should cost, the designer chose "About a quarter of your health: one missed threat hurts; two in a fight is serious." How it was tuned and measured is proposed; see "Threats".
-- **Fatigue stays, as a safety net, starting later** (2026-12-12). Asked what to do with fatigue once fights have an arc and are tuned to about 3 rounds, the designer chose "Keep as a safety net: it stays but starts later, so it only ever ends a fight that has truly stalled." *To be built with the fight arc and the first full rebalance (package P05); until then fatigue is as it was (see "Fatigue").*
+- **Fatigue stays, as a safety net, starting later** (2026-12-12). Asked what to do with fatigue once fights have an arc and are tuned to about 3 rounds, the designer chose "Keep as a safety net: it stays but starts later, so it only ever ends a fight that has truly stalled." *Built 2026-12-12: it starts in round 10, 12 and 14 (ordinary, hard, boss) where it started in 6, 8 and 10; see "The fight arc and shorter floors".*
+- **Block also softens a smash** (2026-12-12). Asked, once threats were live, whether it is fair that a smash ignores block and is stopped entirely by a guard, the designer chose "Block also softens it: ordinary block reduces a smash too, and a guard in the lane still stops it outright." Built the same day; see "The fight arc and shorter floors".
+- **The big plain hit of the first two fights is about 10% of a lone party's health** (2026-12-12). Told that it was about 3.5%, the designer chose "Raise it to about 10%: noticeable if you don't block, still survivable; retuned in the coming rebalance." Built the same day (20 of a lone party's 200).
+- **Bosses keep both their threats** (2026-12-12). Asked whether bosses should keep two threats (the countdown blow and an older jam or cut), the designer chose "Keep both: bosses stay the hardest fights, with two things to answer; the rebalance tunes their numbers."
+- **A sever only slows the spark** (2026-12-12). Told that a sever aimed at the entry row can cut off almost the whole board, the designer chose "Sever only slows it: pieces after a sever still fire, but with no Charge, like a cut." How it still differs from a cut, and that it keeps its name, is proposed; see "The fight arc and shorter floors".
 - **New enemies for floors 2 and 3** (2026-12-12). Asked whether the later floors should have new enemies, the designer chose "Yes, propose some". Claude proposed six, three a floor: Hookbill, Bore Weevil and Twinscale (hard) on floor 2; Ash Moth, Gorehorn and Hollow Mantis (hard) on floor 3. Shown the six with their pieces and asked which to build, the designer said "Build them all". So the six exist and are met on those floors; their pieces, amounts, health, starting pieces and sets are proposed. Not answered: whether the first four ordinary enemies should still appear on floors 2 and 3. See "New enemies for floors 2 and 3".
 
 ### Carried over from the track, and still wanted unless the designer says otherwise
@@ -374,7 +378,7 @@ The designer asked for classes chosen in the lobby, with the class setting the s
 
 All of this is proposed. The numbers are in `content/run.json`, the events in `content/events.json`. Where an idea came from one of the earlier games, it says so.
 
-- **The map of a floor** (shape from Pass the Spark and Chain Spell): 8 stops of 2 or 3 places, then the floor's boss. The party starts at any place of stop 1, drawn as the bottom row, and follows paths up the screen. Paths never cross, every place leads on, and every place can be reached. On floor 1, stop 1 is all fights. Stop 8 of every floor offers a rest or a shop, the choice Chain Spell gave before its boss. Between them a place is a fight (weight 45), an event (24), a hard fight (14), a shop (11) or a rest (6). On floor 1 hard fights and rests start at stop 4, events and shops at stop 2; on floors 2 and 3 any of them may come from stop 1, and stop 1 need not be all fights (proposed 2026-12-11: those limits are for a party that is new). A hard fight, a shop or a rest never follows another of its kind along a path. Three places a stop is the most that reads well at phone width. (Until 2026-12-11 the rows were called floors.)
+- **The map of a floor** (shape from Pass the Spark and Chain Spell): 8 stops of 2 or 3 places, then the floor's boss. The party starts at any place of stop 1, drawn as the bottom row, and follows paths up the screen. Paths never cross, every place leads on, and every place can be reached. On floor 1, stop 1 is all fights. Stop 8 of every floor offers a rest or a shop, the choice Chain Spell gave before its boss. Between them a place is a fight (weight 45), an event (24), a hard fight (14), a shop (11) or a rest (6). On floor 1 hard fights and rests start at stop 4, events and shops at stop 2; on floors 2 and 3 any of them may come from stop 1, and stop 1 need not be all fights (proposed 2026-12-11: those limits are for a party that is new). A hard fight, a shop or a rest never follows another of its kind along a path. Three places a stop is the most that reads well at phone width. (Until 2026-12-11 the rows were called floors.) *(Since 2026-12-12 a floor has 6 stops: stop 6 offers the rest or the shop, and on floor 1 hard fights and rests start at stop 3; see "The fight arc and shorter floors".)*
 - ~~**One act.** The earlier games ran three acts. This is one, about 5 or 6 fights, to see whether the run works before making it longer.~~ (Replaced 2026-12-11 by three floors; see "The three floors".)
 - **Carried between places:** one health bar for the party (it does not refill), each player's coins (one purse for the party until 2026-12-11; see "Each player's coins"), each player's pieces, and the board with its arrangement.
 - **The start** is a shop, as the designer decided on 2026-12-11; see "The starting shop". The party owns nothing until it buys there. Until then each player started with five pieces set by their class (the starter deck idea), and 15 coins; until 2026-12-08 each seat had a fixed set instead.
@@ -390,7 +394,7 @@ All of this is proposed. The numbers are in `content/run.json`, the events in `c
 
 ### The three floors (built 2026-12-11)
 
-The designer decided that a run is three floors of 8 stops, each ending in a boss; that beating the first and the second boss adds a row to the party's board and to the enemy's (5, then 6, then 7 rows for one player); that beating the third wins; and that Rust Colossus is the first floor's boss for now (see "Run" under "Decided so far"). Everything below is how the prototype does that, and is **proposed** unless it says otherwise. The numbers are in `content/run.json` (`floors`, `afterBoss`, `map`, `tiers`, `rewards.sizeWeights`).
+*(Since 2026-12-12 a floor has 6 stops, the boss is stop 7, the boss tier has no per-stop step and every number below was retuned; see "The fight arc and shorter floors".)* The designer decided that a run is three floors of 8 stops, each ending in a boss; that beating the first and the second boss adds a row to the party's board and to the enemy's (5, then 6, then 7 rows for one player); that beating the third wins; and that Rust Colossus is the first floor's boss for now (see "Run" under "Decided so far"). Everything below is how the prototype does that, and is **proposed** unless it says otherwise. The numbers are in `content/run.json` (`floors`, `afterBoss`, `map`, `tiers`, `rewards.sizeWeights`).
 
 - **The bosses, in a fixed order:** Rust Colossus on floor 1, Mirror Warden on floor 2, The Unraveller on floor 3. Rust Colossus is now a boss, which left Lockjaw as the only hard enemy (until 2026-12-12, when Twinscale and Hollow Mantis were added for floors 2 and 3); so that hard fights are not always the same enemy, on floors 2 and 3 Rust Colossus may also be met as a hard fight (`alsoHard` on those floors in `content/run.json`), scaled and rewarded as a hard fight.
 - **Each floor's map is made when the party reaches it,** from the run's seed and draws, so a run is still the same for a seed. The screens show only the current floor's map.
@@ -977,7 +981,7 @@ The designer's answer to question 20 ("One lasting walk"). `npm run test:e2e` bu
 The designer's answers 1 and 6 of the review ("Big aimed threats, shown"; countdown blows from "Arc and shorter fights") and the build answers of the same day (the big plain hit of the first 2 fights, dots for a countdown, a missed threat costs about a quarter of the party's health): those are **decided** (see "Combat"). Everything below, how they work, the pieces and every number, is **proposed**.
 
 **The rules.**
-- **Aimed effects.** An aimed effect lands on the opponent's board in the columns or rows where its piece stands, as jams and cuts always have. Two are new. A **smash** (`{ kind: 'smash', amount, line }`) is one heavy hit that ignores block and is **stopped entirely by a guard**: a piece of the opponent's standing in the smash's lines with a block or ward effect that has already fired this round (at the same beat, the party fires first, so its guard counts). A ward elsewhere stops it as it stops any hit; thorns, weaken and expose apply. Charge does not raise a smash, so its size can be read off the piece. A **sever** (`{ kind: 'sever', line }`): this round the opponent's first piece still to be reached in its lines fires as usual but passes the spark on to nothing; what hangs below it on that branch is not reached. A visit through a second socket from another branch is not cut off. Both work on either board.
+- **Aimed effects.** An aimed effect lands on the opponent's board in the columns or rows where its piece stands, as jams and cuts always have. Two are new. *(Changed the same day by the designer's answers: block softens a smash, a sever only slows the spark, and the big hit is about 10%; see "The fight arc and shorter floors".)* A **smash** (`{ kind: 'smash', amount, line }`) is one heavy hit that ignores block and is **stopped entirely by a guard**: a piece of the opponent's standing in the smash's lines with a block or ward effect that has already fired this round (at the same beat, the party fires first, so its guard counts). A ward elsewhere stops it as it stops any hit; thorns, weaken and expose apply. Charge does not raise a smash, so its size can be read off the piece. A **sever** (`{ kind: 'sever', line }`): this round the opponent's first piece still to be reached in its lines fires as usual but passes the spark on to nothing; what hangs below it on that branch is not reached. A visit through a second socket from another branch is not cut off. Both work on either board.
 - **Threats.** A threat is a piece with an aimed effect: a smash, a sever, a jam or a cut. An enemy keeps a number of its own threat pieces on its board (`foe.threats` in `content/rules.json`: ordinary 1, hard 1, boss 2, by the tier it is met at) and none of its other threats. A boss puts its countdown threat down first.
 - **Countdowns.** A piece with `fuse: N` waits N rounds, then fires in full and starts again: in the rounds it waits the spark crosses it and it passes its Charge on, and does nothing else. One that is due and is jammed, staggered or not reached stays due and fires the next round it is reached. The rounds left are kept in the fight (`Fight.carry.fuses`, by piece, for each side), the first state a fight carries from round to round; a piece the enemy moves keeps its count, a new one starts full. A player who wins a countdown piece has one that fires every few rounds.
 - **The enemy aims.** Each round from the run's third fight, the enemy's change is one new or moved threat, ringed as before: with fewer than it keeps it adds one of its own (a new copy rolled to fit), otherwise it moves one that nothing hangs from (never back where it was). Against three or four players its extra change still adds or moves another piece. Where it puts a threat: among the places on its spark's path, the one whose lines hold the most of the party's cells; for a smash, first of all the fewest cells of the party's block and ward pieces (each counts minus 100), so it asks for a guard where there is none. The opening board aims at the party's board as it stands when the party meets the enemy (it is shown before the fight, so it cannot follow the party's arranging). A switch in content turns aiming off (`foe.aim`).
@@ -1056,6 +1060,134 @@ The designer's answers 4 ("Full show": a visible spark, effects that fly to thei
 **Measured.** Round lengths, worked out from the director with the saved runs of this work (a floor-3 boss with four players, a floor-1 boss, a jam, a smash that hits, one that is stopped, a big hit, three players): unchanged but for the hit-stops, +0 to 139 milliseconds at normal speed (at most 2% of a round) and +0 to 69 at double speed. Frame times through a round of the floor-3 boss with four players at 390 by 844, with the processor slowed four times, three rounds each: before, median 16.7 milliseconds, 95th percentile 33 to 50, longest 167 to 450; after, median 16.7, 95th percentile 17 to 33, longest 117 to 217, with no more frames over 100 milliseconds (1 to 2 a round against 2 to 6).
 
 **Not done:** "hold to fast-forward" (2× and Skip stand in for it), short labels at the point of impact in place of the ticker's sentences (the ticker stays; only "Stopped" is said on the board), small events quicker and big ones with a beat of anticipation (the rules' time is kept; only the hit-stop adds to it), a countdown's dot burning down and amounts carried into a round (no carried amounts yet).
+
+### The fight arc and shorter floors (built 2026-12-12)
+
+The designer's answers 6 ("Arc and shorter fights") and 16 ("Cut to 5-6 stops") of the review, the build answers "6, last is a rest or shop" and "Keep as a safety net: it stays but starts later", and the four answers asked after threats went live (block softens a smash, the big hit at about 10%, bosses keep both threats, a sever only slows): those are **decided** (see "Run" and "Combat" under "Decided so far"). Everything below, how they were built and every number, is **proposed**. The decided target that each class alone wins 30% to 40% of runs for the automated player stands.
+
+**The rules.**
+- **Lasting** (a keyword on block, burn and thorns: `lasting: true` on the effect). At the end of a round, half of what Lasting effects left on a side, rounded down, carries into that side's next round, and the carried part halves again each round after unless it is raised again. Of block, only what is still there counts (block not from a Lasting effect never carries); burn is what burns a side, thorns what a side has. The amounts are kept in the fight (`Fight.carry.lasting`, by side), beside the countdowns, and left out when they are all 0, so a fight with no Lasting effect carries and plays exactly what it did. The chip reads "Lasting" and says "Half carries into the next round." Carried block is on the side's block counter from the start of the round, as block always is; carried burn and thorns show only in the log when they hurt. Nothing forecasts. The strength rules count a Lasting effect half as much again (`effectStrength`).
+- **Pieces with Lasting:** the Keeper's Bulwark (block 124) and Bastion (block 94), the Stoker's Furnace (burn 20) and Pyre (burn 5, damage 5): each kept the strength it had. Three enemies' own pieces, so a long fight builds pressure on the party: Rust Colossus's Plating (its thorns), Mirror Warden's Thorn Mantle (thorns) and Ash Moth's Smother (burn). Lasting block was tried on Plating and Seawall first and taken off again: on an enemy it made fights longer, the opposite of the aim.
+- **A smash is softened by block** (decided): it is one hit that block reduces as it does any hit, and a guard in its lines still stops it outright. It lost the Piercing chip, and the log no longer says "ignoring block".
+- **A sever only slows** (decided). As built: the opponent's first piece still to be reached in the sever's lines fires as usual, and every piece below it on that branch of the path fires with no Charge and passes none on, wherever those pieces stand. **It keeps its name** because it still differs from a cut: a cut takes the Charge of the pieces standing in its lines, and the pieces after them build it again; a sever takes the Charge of the rest of a branch, below the first piece it meets, and nothing there builds it again. A visit through a second socket fed by another branch is not touched. Players read "This round, the opponent's pieces after its first piece in the same rows lose their Charge", and the log "… The pieces after it lose their Charge." on the piece it lands on. The threat marks are as before (a purple band on the lines where it takes hold, a purple flash when it lands): the lines are still what it aims at.
+- **The big plain hit** of the first two fights is 31 written (12 before), so 20 for a lone party, 10% of its 200 health (decided "about 10%"), and the same share for a bigger party.
+- **Six stops a floor** (decided): `map.stops` 8 → 6; stop 6 is a rest or a shop on every floor (stop 8 before); on floor 1 stop 1 is all fights, hard fights and rests from stop 3 (4 before), shops and events from stop 2; the piece sizes move with them (floor 1's second and third steps from stop 3 and stop 5, 4 and 7 before). The boss is stop 7. "Stop 3 of 6" on the screens. The run's version went from 11 to 12, so saved runs from before are dropped.
+- **Fatigue starts later** (decided): round 10 for ordinary fights, 12 for hard ones, 14 for bosses (6, 8 and 10 before). It is otherwise as it was.
+
+**The rebalance** (every number changed, old → new; `content/run.json`, `content/rules.json`, the pieces and enemies):
+
+| What | Before | After |
+| --- | --- | --- |
+| Ordinary enemies: health, + a stop, + a floor | 35%, +7, +100 | 25%, +6, +80 |
+| Ordinary enemies: strength, + a stop, + a floor | 10%, +1, +3 | 18%, +1, +3 |
+| Hard enemies: health | 50%, +7, +110 | 35%, +6, +85 |
+| Hard enemies: strength | 9%, +1, +2 | 17%, +1, +2 |
+| Bosses: health (no per-stop step now: a boss is met only at the top of its floor) | 90%, +7 a stop (146% at stop 9), +150 | 75%, +0, +90 |
+| Bosses: strength | 10%, +1 a stop (18% at stop 9), +2 | 28%, +0, +2 |
+| Threat percent (smashes, the big hit) | 65 a player | 65 a player (unchanged: a smash is still about a quarter of health before block) |
+| Enemy health for each player beyond the first | +15% | +8% |
+| Enemy strength for each player beyond the first | +15% | +10% |
+| Mire Toad's health a player | 1600 | 1400 (its fights were the longest stalls) |
+| Fatigue from round (ordinary, hard, boss) | 6, 8, 10 | 10, 12, 14 |
+| Big Hit | damage 12 | damage 31 |
+
+So an ordinary enemy is at 25% health and 18% strength at floor 1's first stop and 49% and 22% at its stop 5; 105% and 21% at floor 2's first stop; the bosses at 75% and 28%, 165% and 30%, 255% and 32% (146% and 18%, 296% and 20%, 446% and 22% before). Enemies are frailer and hit harder: that is what makes fights shorter.
+
+Piece numbers (the strength rules still hold; the Keeper and the Skirmisher won about half their runs once the fights were shorter, the Stoker and the Weaver about a third):
+
+| Class | Piece | Before | After |
+| --- | --- | --- | --- |
+| Keeper | Bastion | block 140 | block 94, Lasting |
+| Keeper | Battering Ram | block 65, bash 40 | block 62, bash 40 |
+| Keeper | Bulwark | block 200 | block 124, Lasting |
+| Keeper | Seawall | block 90 | block 80 |
+| Keeper | Stockade | block 60, +25 per piece touching it | block 55, +25 per piece touching it |
+| Keeper | Tidal Wall | block 100 | block 85 |
+| Skirmisher | Crossroads | damage 130 | damage 120 |
+| Skirmisher | Feint | block 20, stagger | block 12, stagger |
+| Skirmisher | Gale Blade | damage 20 ×3 | damage 14 ×3 |
+| Skirmisher | Harpoon | damage 70, piercing | damage 60, piercing |
+| Skirmisher | Killing Blow | damage 130, ×2 while the opponent is at half | damage 125, the same |
+| Skirmisher | Needle | damage 15, piercing | damage 12, piercing |
+| Skirmisher | Riposte | block 25, damage 10 ×3 | block 20, damage 10 ×3 |
+| Skirmisher | Stiletto | damage 15, ×2 while the opponent is at half | damage 12, the same |
+| Skirmisher | Tempest | damage 30 ×4 | damage 28 ×4 |
+| Stoker | Ember Trail | damage 40, +20 per round | damage 50, +20 per round |
+| Stoker | Firewall | block 60, burn 10 | block 70, burn 10 |
+| Stoker | Flare-up | damage 70, ×2 while you are at half | damage 75, ×2 while you are at half |
+| Stoker | Forge | damage 175 | damage 179 |
+| Stoker | Furnace | burn 30, damage 65 | burn 20 Lasting, damage 65 |
+| Stoker | Hammerfall | damage 110 | damage 120 |
+| Stoker | Hearth | block 40, burn 5 | block 50, burn 5 |
+| Stoker | Inferno | damage 135 | damage 139 |
+| Stoker | Meteor | damage 230 | damage 238 |
+| Stoker | Pyre | burn 5, damage 15 | burn 5 Lasting, damage 5 |
+| Stoker | Smoulder | damage 20, +10 per round | damage 30, +10 per round |
+| Stoker | Wildfire | damage 70, backlash 20 | damage 80, backlash 20 |
+| Stoker | Zigzag | damage 45 ×4 | damage 46 ×4 |
+| Weaver | Chorus | echo, block 25 | echo, block 30 |
+| Weaver | Confluence | block 140 | block 155 |
+| Weaver | Leech Vine | damage 25, steal 30 | damage 35, steal 30 |
+| Weaver | Nexus | damage 180 | damage 184 |
+| Weaver | Reaver | damage 70, steal 75 | damage 80, steal 75 |
+| Weaver | Tidebreak | clear, block 50 | clear, block 60 |
+| Weaver | Tidewraith | damage 60, steal 45, block 50 | damage 70, steal 45, block 50 |
+| Weaver | Veil | ward 1, block 15 | ward 1, block 25 |
+| Weaver | Whirlpool | damage 80, block 80 | damage 85, block 90 |
+
+Enemies' own pieces made Lasting (amounts unchanged): Plating (thorns), Thorn Mantle (thorns), Smother (burn).
+
+**Measured** (`npm run sim:run`'s automated party; the same seeds, 2000 onwards, before at commit 6da86ad and after; each class alone 150 runs, pieces free to move; Stoker and Keeper together 60; one of each class 60; the Stoker alone with pieces staying put 60).
+
+| Party | Runs won | Bosses beaten (of those reached) | First boss beaten | Fights reaching fatigue (ended by it) | Health lost in fights 1 / 2 / 3 |
+| --- | --- | --- | --- | --- | --- |
+| Stoker | 27% → 31% | 101/122, 62/80, 40/47 → 116/132, 73/95, 47/54 | 67% → 77% | 6.9% (65) → 0.7% (6) | 8.9 / 8.6 / 10.9% → 11.5 / 11.4 / 13.8% |
+| Keeper | 23% → 42% | 80/103, 47/63, 34/40 → 95/113, 77/83, 63/65 | 53% → 63% | 27.3% (245) → 7.0% (69) | 14.9 / 11.9 / 14.1% → 14.5 / 11.6 / 17.8% |
+| Skirmisher | 27% → 41% | 103/135, 57/88, 41/48 → 109/134, 80/97, 62/69 | 69% → 73% | 6.5% (63) → 0.4% (4) | 6.0 / 6.6 / 11.1% → 9.5 / 14.0 / 11.0% |
+| Weaver | 25% → 37% | 86/115, 52/72, 37/43 → 118/135, 81/105, 56/67 | 57% → 79% | 19.2% (176) → 3.4% (31) | 12.7 / 12.8 / 15.1% → 10.8 / 10.4 / 12.6% |
+| Stoker and Keeper | 10% → 43% | 47/54, 18/33, 6/12 → 52/59, 34/43, 26/27 | 78% → 87% | 16.6% (67) → 1.3% (6) | 5.0 / 4.5 / 11.7% → 6.0 / 6.5 / 9.9% |
+| One of each class | 15% → 52% | 49/59, 18/28, 9/12 → 58/60, 43/52, 31/36 | 82% → 97% | 12.9% (49) → 0.3% (2) | 3.7 / 2.4 / 11.2% → 4.8 / 5.9 / 13.0% |
+| Stoker, pieces stay put | 35% → 32% | 48/54, 25/37, 21/23 → 50/56, 27/37, 19/22 | 80% → 83% | 11.1% (43) → 2.3% (10) | 2.9 / 4.6 / 7.3% → 4.8 / 7.1 / 12.9% |
+
+Rounds a fight, average (median), ordinary / hard / boss, before → after:
+
+| Party | Floor 1 | Floor 2 | Floor 3 |
+| --- | --- | --- | --- |
+| Stoker | 3.4 (3) / 4.4 (4) / 6.8 (6.5) → 2.4 (2) / 3.8 (4) / 5.2 (5) | 3.5 (3) / 5.0 (4.5) / 7.4 (7) → 3.0 (3) / 3.7 (3) / 5.8 (5) | 3.5 (3) / 4.6 (4) / 6.1 (6) → 3.0 (3) / 4.4 (4) / 4.4 (4) |
+| Keeper | 5.4 (5) / 6.6 (7) / 9.1 (9) → 5.2 (4) / 6.9 (6) / 7.5 (6) | 4.4 (4) / 5.3 (5) / 9.1 (10) → 3.9 (3) / 6.0 (5) / 7.2 (6) | 3.6 (3) / 5.2 (4) / 6.2 (6) → 3.5 (3) / 5.0 (4) / 4.7 (4) |
+| Skirmisher | 3.5 (3) / 4.9 (5) / 7.0 (6) → 2.8 (2) / 4.1 (3) / 5.2 (5) | 3.5 (3) / 4.4 (4) / 7.1 (7) → 3.1 (3) / 3.7 (4) / 5.3 (5) | 3.3 (3) / 4.5 (4) / 6.6 (6) → 3.0 (3) / 4.1 (4) / 4.4 (4) |
+| Weaver | 4.7 (4) / 6.4 (6) / 7.8 (8) → 3.5 (3) / 5.1 (4) / 6.3 (5) | 3.9 (4) / 5.2 (5) / 8.8 (9) → 3.6 (3) / 4.8 (4) / 7.4 (7) | 3.7 (3) / 4.6 (4) / 7.4 (7) → 3.3 (3) / 4.7 (4) / 4.7 (4) |
+| Stoker and Keeper | 4.0 (3) / 5.5 (5) / 8.5 (9) → 2.7 (2) / 4.1 (4) / 6.2 (5) | 4.5 (4) / 6.1 (6) / 9.2 (10) → 3.5 (3) / 4.6 (4) / 6.9 (6) | 4.5 (4) / 5.6 (5.5) / 6.8 (6) → 3.9 (4) / 6.0 (5) / 6.2 (6) |
+| One of each class | 3.6 (3) / 5.4 (5) / 9.4 (9) → 2.3 (2) / 3.5 (3) / 6.1 (5) | 4.5 (4) / 6.3 (6) / 8.9 (10) → 3.9 (4) / 4.6 (4) / 6.1 (6) | 5.7 (6) / 6.6 (7) / 9.7 (10) → 4.3 (4) / 5.7 (5) / 6.7 (6) |
+
+- **Threats.** A smash is still about a quarter of the party's health before block (median 23.6% to 24.4% of full health for every party); what gets through one nobody guarded is now a median of 0% (Keeper, Weaver, both parties) to 16% (Skirmisher), mean 7% to 14%, since block raised earlier in the round softens it. The big hit is 10.0% of health; what got through averaged 0.6% (Keeper) to 2.6% (Stoker) a hit.
+- **Run length.** A won run is 13 fights and 43 to 58 rounds (Stoker 43, Keeper 58, Skirmisher 44, Weaver 53; 16.5 to 17 fights and 63 to 81 rounds before), over 18 stops and 3 bosses (24 and 3). Estimated at about half a minute a round for a person (the playback of a round is a few seconds; reading the enemy's board and two adjustments the rest), a minute a stop and a minute to arrange before each fight, a won run is about 50 to 60 minutes (about 70 to 85 before). That is at the short end of the designer's 1 to 2 hours, or under it.
+- **Board space.** Cells of the pieces owned against the board's cells at each boss (one player): 26 of 40, 48 to 50 of 48, 72 to 73 of 56 (31, 60 to 62 and 91 to 95 before). Owned pieces fill the board from the second boss on, so board space still binds late in a run, though less than before; the lever, if it should bind more, is offers (rewards and shop), not the board.
+
+**Which decisions matter after the rebalance** (the choice report, 50 runs a variant, seeds 2000 to 2049; before at 6da86ad, the same seeds):
+
+| Careless at | Stoker: runs won, bosses beaten a run | Keeper: runs won, bosses beaten a run |
+| --- | --- | --- |
+| nothing (normal) | 26%, 1.26 → 36%, 1.72 | 30%, 1.12 → 38%, 1.46 |
+| starting shop | 16%, 0.92 → 18%, 1.18 (**matters**) | 22%, 1.06 → 28%, 1.16 |
+| later shops | 28%, 1.30 → 38%, 1.72 | 28%, 1.20 → 40%, 1.56 |
+| rewards | 20%, 1.24 → 18%, 1.28 (**matters**) | 8%, 0.58 (matters) → 32%, 1.34 |
+| map path | 24%, 1.28 → 40%, 1.76 | 26%, 1.20 → 34%, 1.40 |
+| arranging | 0%, 0.40 (matters) → 0%, 0.56 (**matters**) | 0%, 0.18 (matters) → 4%, 0.54 (**matters**) |
+| adjusting | 18%, 0.96 → 18%, 1.30 (**matters**) | 22%, 0.98 → 38%, 1.36 |
+| events | 14%, 1.14 → 28%, 1.56 | 24%, 1.14 → 42%, 1.44 |
+
+For the Stoker, four decisions now move runs won beyond the noise (about ±17 points): the starting shop, rewards, arranging and adjusting (never adjusting: 36% → 18%). For the Keeper only arranging does; the starting shop (−10), rewards (−6) and adjusting (0) are within the noise, so **for the Keeper adjusting, rewards and shops are empty** in this report. Later shops, the map path and events are empty for both. The automated party is a poor stand-in in places (see "What the automated party misses" under "Threats"): it never prepares for a countdown, and with block softening smashes a Keeper whose block is up rarely needs to adjust at all.
+
+**Against the aims.**
+- Each class alone 30% to 40% (decided): Stoker 31%, Weaver 37% met; Keeper 42% and Skirmisher 41% just over (with 150 runs the noise is about ±8 points).
+- Parties win at least as often as lone players (the coordinator's aim, after the designer's "Leave it"): met, Stoker and Keeper 43%, one of each class 52% (10% and 15% before).
+- A good board wins an ordinary fight in about 3 rounds (proposed: median 3): met on every floor for the Stoker, the Skirmisher and the Weaver (medians 2 to 3) and on floors 2 and 3 for the Keeper; the Keeper's floor 1 ordinary fights have a median of 4, as it deals little damage early. Hard fights median 3 to 4 (proposed): met except the Keeper (4 to 6). Bosses median 4 to 6 (proposed): met except the Weaver's floor 2 boss (7). Careless arranging was not measured by rounds.
+- Fatigue reached in at most 5% of fights (proposed): met for the Stoker (0.7%), the Skirmisher (0.4%), the Weaver (3.4%) and the parties; the Keeper 7.0% (27% before), in fights that run past round 10.
+- 60% to 80% of lone runs beat the first boss (proposed): met, 63% to 79%. No floor is a wall: of the runs that reach a boss, 84% to 97% beat it, except the second boss (Mirror Warden) for the Stoker, Skirmisher and Weaver (77% to 82%).
+- Health lost early: 9.5% to 18% of health in each of the first three fights for a lone party (6% to 15% before); the big hit is the main part of what grew.
+
+**Not known:** whether a smash that block softens still feels like a threat (for a party whose block is up it now costs little); whether a run of about an hour is long enough for the designer's 1 to 2 hours; whether Lasting reads well, and whether players notice carried burn and thorns, which show only in the log; whether the Keeper's slow early fights should be answered by its pieces rather than by enemies.
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.
