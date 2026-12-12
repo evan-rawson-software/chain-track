@@ -1,9 +1,10 @@
 // Small pieces of screen shared by the fight screens and the run screens.
 
 import type { Defs, EventEffect, PieceDef, Run } from '../rules';
+import { CONNECTOR_NAME } from '../rules';
 import { h } from './dom';
 import { OWNER_COLOR, pieceSvg } from './draw';
-import { CONNECTOR_NAME, CONNECTOR_SHAPE, ICONS } from './icons';
+import { CONNECTOR_SHAPE, ICONS } from './icons';
 import { effectText, keywordsOf } from './text';
 import type { Keyword } from './text';
 

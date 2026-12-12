@@ -49,7 +49,7 @@ const EFFECT_COLOR: Record<Effect['kind'], string> = {
 /** The colour of a piece, on either side's board. */
 const pieceColor = (def: PieceDef): string => EFFECT_COLOR[mainEffect(def)];
 /** Connectors are darker and stronger than any piece, with a dark edge, so they stand out on every colour. */
-const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#f2440a', tide: '#0b7fd6', gale: '#0e9a4f' };
+const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#e01b14', tide: '#0b7fd6', gale: '#0e9a4f' };
 const GOLD = '#ffd23f';
 const BAD = '#f03e5a';
 const BOARD = '#1b1f5e';
@@ -80,7 +80,7 @@ interface Outline {
  * socket, so a tab and the socket it fits trace the same curve.
  *
  * Every knob has the same flared neck, which is what makes it lock. The head is
- * round for Tide, pointed for Ember and square for Gale.
+ * round for blue (tide), pointed for red (ember) and square for green (gale).
  */
 function knobCurve(type: Connector, cell: number, pt: (along: number, out: number) => string, sweep: 0 | 1): { d: string; headOut: number } {
   const w = cell * BASE;

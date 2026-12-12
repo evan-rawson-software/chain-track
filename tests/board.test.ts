@@ -82,9 +82,12 @@ describe('tabs and sockets', () => {
   it('refuses a tab against a socket of another shape', () => {
     const r = placePiece(board(1, ['ee@0,1', 'tt']), defs, 'tt', 1, 1, 0);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toMatch(/ember tab does not fit .* tide socket/);
+    if (!r.ok) expect(r.reason).toBe("ee's red tab does not fit tt's blue socket.");
     // The same refusal when the socket is the piece being placed second.
-    expect(placePiece(board(1, ['tt@1,1', 'ee']), defs, 'ee', 0, 1, 0).ok).toBe(false);
+    const second = placePiece(board(1, ['tt@1,1', 'ee']), defs, 'ee', 0, 1, 0);
+    expect(second.ok).toBe(false);
+    // Players read the connector by its colour, never by its id.
+    if (!second.ok) expect(second.reason).toBe("ee's red tab does not fit tt's blue socket.");
   });
 
   it('refuses a tab against another tab', () => {

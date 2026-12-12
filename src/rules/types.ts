@@ -3,6 +3,12 @@
 
 export type Connector = 'ember' | 'tide' | 'gale';
 export const CONNECTORS: Connector[] = ['ember', 'tide', 'gale'];
+/**
+ * What players read for each connector: its colour (the owner's request, 2026-12-11). The ids stay
+ * `ember`, `tide` and `gale` in the content, the rules, the code and the CSS, and in saved runs; only
+ * what is shown or spoken changes. A sentence uses them in lower case ("red tab").
+ */
+export const CONNECTOR_NAME: Record<Connector, string> = { ember: 'Red', tide: 'Blue', gale: 'Green' };
 
 export type Side = 'N' | 'E' | 'S' | 'W';
 export const SIDES: Side[] = ['N', 'E', 'S', 'W'];

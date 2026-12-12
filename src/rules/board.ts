@@ -10,6 +10,7 @@
 // Two pieces are linked where a tab sits in a socket. The spark travels along links.
 
 import type { Board, Defs, OpResult, PieceDef, PieceInstance, Placed, Port, Rot, Rules, Side, Source } from './types';
+import { CONNECTOR_NAME } from './types';
 
 export const STEP: Record<Side, { dx: number; dy: number }> = {
   N: { dx: 0, dy: -1 },
@@ -164,7 +165,7 @@ function scan(board: Board, defs: Defs): Scan {
       if (facing.type !== port.type) {
         const [t, sk, tabOwner, socketOwner] = tab ? [port, facing, p, other] : [facing, port, other, p];
         return {
-          problem: `${tabOwner.def.name}'s ${t.type} tab does not fit ${socketOwner.def.name}'s ${sk.type} socket.`,
+          problem: `${tabOwner.def.name}'s ${CONNECTOR_NAME[t.type].toLowerCase()} tab does not fit ${socketOwner.def.name}'s ${CONNECTOR_NAME[sk.type].toLowerCase()} socket.`,
           links: [],
         };
       }

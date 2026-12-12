@@ -59,4 +59,4 @@ export const CONNECTOR_SHAPE: Record<Connector, string> = {
   gale: svg('<path d="M2.5 2.5h11v11h-11z"/>'),
 };
 
-export const CONNECTOR_NAME: Record<Connector, string> = { ember: 'Ember', tide: 'Tide', gale: 'Gale' };
+/* What players read for each connector, CONNECTOR_NAME, lives in src/rules/types.ts, so the rules' messages use it too. */

@@ -166,7 +166,7 @@ were gained (`boardFrame`), so nothing on a board moves when it grows. Make a bo
 0-based; the screens number columns and rows from 1.
 
 A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
-(`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`).
+(`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`); the types `ember`, `tide`, `gale` are shown to players as Red, Blue and Green (`CONNECTOR_NAME` in `src/rules/types.ts`, used by the screens and the rules' messages).
 Some pieces of three or four cells have a second socket; a test keeps smaller pieces to one. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
