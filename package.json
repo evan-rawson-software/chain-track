@@ -9,12 +9,14 @@
     "preview": "vite preview",
     "test": "vitest run --project fast",
     "test:full": "vitest run --project fast --project full",
+    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "typecheck": "tsc --noEmit",
     "sim": "vite-node scripts/sim.ts",
     "sim:run": "vite-node scripts/run-sim.ts",
     "sim:choices": "vite-node scripts/choices.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.7",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",

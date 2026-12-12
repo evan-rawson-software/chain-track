@@ -20,15 +20,20 @@ npm run build      # typecheck + production build to dist/
 npm run sim        # single fights against every enemy, with two automated parties: -- <deals> <players> <enemy strength %>
 npm run sim:run    # whole runs with an automated party: -- <runs> <players> [fixed] [class,class]
 npm run sim:choices # which decisions matter: the same seeds with each decision made carelessly, same arguments as sim:run
+npm run test:e2e   # the browser walk through the screens at 390 and 1280 wide (tests/e2e); builds first
 ```
 
-Pushing to `main` deploys to GitHub Pages after the full test set and the build pass. Run
+Pushing to `main` deploys to GitHub Pages after the full test set, the build and the browser walk pass. Run
 `npm run sim:choices` with every balance pass (the owner's decision, 2026-12-12) and record the table.
+`test:e2e` serves the build on port `E2E_PORT` (default 4182, never reused) and uses Playwright's
+own Chromium, or with `E2E_CHANNEL=chrome` a Chrome installed on the machine (here:
+`E2E_CHANNEL=chrome npm run test:e2e`). Screenshots of every screen it passes go to `tests/e2e/out/`.
 
 The owner playtests on the live build and has asked (2026-12-05) that prototype changes be
 committed to `main` and deployed without asking first. Run `npm test` after each change, and
-`npm run test:full`, the typecheck and the build, and look at the changed screens at phone width,
-before pushing.
+`npm run test:full`, the typecheck, the build and the browser walk, and look at the changed screens
+at phone width, before pushing: the walk checks the owner's rules, not how a screen looks, so
+changed screens are still looked at by eye.
 
 The owner has asked (2026-12-10) that coding be done by Opus agents: hand the code changes for a
 task to a subagent running on Opus, with a brief that says what the owner asked for and points it
@@ -36,6 +41,17 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 
 ## Conventions
 
+- **The browser walk checks the screens** (the owner's choice, 2026-12-12): `tests/e2e/walk.e2e.ts`
+  plays through the real screens at 390 and 1280 wide (menu, lobby, starting shop with a drag, a tap
+  and a turn, map, a fight to its result dialog, reward, shop, event, leaving and carrying on, a
+  reload, `?seats=3`, `?net=local` with two pages, a lost run's end screen) and checks the owner's
+  screen rules at every screen: no console errors, no sideways scroll at 390, four menu options, no
+  digit inside a piece, `#party-health` and `#party-block` in a fight, the run kept and carried on.
+  It finds its way by words and roles; the few selectors it needs are listed at its top. Its moves
+  are planned with the rules before it starts (`tests/e2e/plan.ts`, which picks the first seed that
+  goes the way the walk needs, so content changes do not strand it). **A change to the screens updates
+  the walk in the same change**, and a new screen rule from the owner becomes a check there. No
+  pixel comparisons: the owner did not choose them.
 - **Rules are separate from screens.** `src/rules/` has no DOM, no browser APIs, no wall clock and
   no randomness except the seeded generator in `rng.ts`. Functions are pure: they return a new
   board or fight and never change the one they were given. The game is meant to go online and
