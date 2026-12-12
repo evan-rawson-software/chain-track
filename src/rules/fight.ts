@@ -13,6 +13,7 @@ import type {
   Effect,
   EffectResult,
   EnemyDef,
+  Fatigue,
   Fight,
   FightEvent,
   Marks,
@@ -248,6 +249,28 @@ export interface FightOptions {
   sizes?: Record<string, number>;
   /** Set early in a run: the enemy builds and changes its board only with pieces simple by this rule, and none of its own. */
   simple?: SimpleRule;
+  /** When fatigue starts and how much it takes. Unset: no fatigue. */
+  fatigue?: Fatigue;
+}
+
+/**
+ * The share of its full health, in percent, that fatigue takes from each side
+ * at the end of this round of a fight: 0 before it starts, then `percent`,
+ * and `percentPerRound` more each round after that.
+ */
+export function fatigueShare(fatigue: Fatigue | undefined, round: number): number {
+  if (!fatigue || fatigue.from <= 0 || round < fatigue.from) return 0;
+  return fatigue.percent + fatigue.percentPerRound * (round - fatigue.from);
+}
+
+/** Has fatigue started in the round the fight is at? The screen shows the rule from then on. */
+export function fatigueOn(fight: Fight): boolean {
+  return fatigueShare(fight.fatigue, fight.round) > 0;
+}
+
+/** What fatigue takes from a side with this much full health: its share, rounded down, and at least 1. */
+export function fatigueAmount(share: number, maxHealth: number): number {
+  return Math.max(1, Math.floor((maxHealth * share) / 100));
 }
 
 export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: Defs, options: FightOptions = {}): Fight {
@@ -273,6 +296,7 @@ export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: De
   };
   if (options.sizes) fight.foeSizes = options.sizes;
   if (options.simple) fight.foeSimple = options.simple;
+  if (options.fatigue && options.fatigue.from > 0) fight.fatigue = { ...options.fatigue };
   if (options.fixed) fight.locked = board.placed.map((p) => p.uid);
   return fight;
 }
@@ -320,7 +344,8 @@ export interface Clash {
  * been crossed, a beat a cell. Every effect lands when its piece fires, so block only stops the
  * hits that come after it, and a jam or a cut only troubles the pieces that
  * have yet to fire. Block, weaken, thorns, wards, burn, jams and cuts all end
- * with the round.
+ * with the round. Once fatigue has started, both sides lose a share of their
+ * full health after the sparks have run (`fatigueShare`).
  */
 export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   const walks: Record<SideName, Walk> = {
@@ -461,6 +486,20 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   for (const next of order) {
     if (over()) break;
     act(next.side, next.index);
+  }
+
+  // Fatigue (the owner's rule): from its round, once both sparks have run, each side loses its share of its full health.
+  // It is not a hit: block, wards, weaken, expose and thorns do not touch it, and an enemy's strength does not scale it.
+  // The enemy takes its share first and the fight ends the moment a side reaches 0, so if both would fall, the party wins.
+  const share = fatigueShare(fight.fatigue, fight.round);
+  if (share > 0) {
+    const end = events.reduce((t, ev) => (ev.type === 'piece' ? Math.max(t, ev.time + ev.takes) : t), 0);
+    for (const side of ['foe', 'party'] as SideName[]) {
+      if (over()) break;
+      const amount = fatigueAmount(share, most[side]);
+      health[side] = Math.max(0, health[side] - amount);
+      events.push({ type: 'fatigue', side, amount, time: end, enemyHealth: health.foe, partyHealth: health.party });
+    }
   }
 
   const result: Fight['result'] = health.foe <= 0 ? 'won' : health.party <= 0 ? 'lost' : 'ongoing';

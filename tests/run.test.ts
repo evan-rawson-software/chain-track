@@ -11,6 +11,7 @@ import {
   createRun,
   encounterEnemy,
   encounterStrength,
+  fatigueFor,
   fightAdjust,
   fightRound,
   finishFight,
@@ -34,7 +35,7 @@ import {
   travel,
 } from '../src/rules';
 import type { ClassDef, Content, EnemyDef, EventDef, EventEffect, MapRules, Mode, NodeKind, OpResult, PieceDef, Run, RunMap, RunRules } from '../src/rules';
-import { board, testDefs, testRules } from './helpers';
+import { board, testDefs, testRules, noFatigue } from './helpers';
 
 const mapRules: MapRules = {
   stops: 8,
@@ -65,6 +66,7 @@ const runRules: RunRules = {
   earlyFights: { fights: 0, simple: { kinds: ['damage', 'block'], flagged: false } },
   // Draws as before 2026-12-11, so the older tests mean what they meant. Tests of fewer repeats turn it on.
   fewerRepeats: false,
+  fatigue: noFatigue,
 };
 
 /** An enemy with one piece on its board: its own, which hits for `attack`. It builds from a few plain pieces besides. */
@@ -575,6 +577,34 @@ describe("the run's first few fights", () => {
     const run = must(travel(runOn(['fight'], c), c, 0));
     const { early: _, ...old } = run.encounter!;
     expect(must(beginFight({ ...run, encounter: old }, c)).fight!.foeSimple).toBeUndefined();
+  });
+});
+
+describe('fatigue in a run', () => {
+  const tired: Content = { ...content, run: { ...runRules, fatigue: { fromRound: { normal: 6, elite: 8, boss: 10 }, percent: 5, percentPerRound: 5 } } };
+
+  it('starts in the round the data sets for the enemy\'s tier, decided when the fight begins and kept in the fight', () => {
+    let run = must(travel(runOn(['fight', 'elite'], tired), tired, 0));
+    expect(must(beginFight(run, tired)).fight!.fatigue).toEqual({ from: 6, percent: 5, percentPerRound: 5 });
+    run = must(travel(must(pickReward(winFight(run, tired), tired, 0, null)), tired, 0));
+    expect(run.encounter!.tier).toBe('elite');
+    expect(must(beginFight(run, tired)).fight!.fatigue!.from).toBe(8);
+    run = must(travel(must(pickReward(winFight(run, tired), tired, 0, null)), tired, 0));
+    expect(run.encounter!.tier).toBe('boss');
+    expect(must(beginFight(run, tired)).fight!.fatigue!.from).toBe(10);
+    expect(fatigueFor(tired, 'boss')).toEqual({ from: 10, percent: 5, percentPerRound: 5 });
+  });
+
+  it('is left out of a fight whose tier has 0, and a fight saved without it plays on without it', () => {
+    const none: Content = { ...tired, run: { ...tired.run, fatigue: { ...tired.run.fatigue, fromRound: { normal: 0, elite: 8, boss: 10 } } } };
+    expect(fatigueFor(none, 'normal')).toBeUndefined();
+    const run = must(travel(runOn(['fight'], none), none, 0));
+    expect(must(beginFight(run, none)).fight!.fatigue).toBeUndefined();
+    // A fight begun before fatigue existed, well past round 6: no fatigue in its rounds.
+    const started = must(beginFight(must(travel(runOn(['fight'], tired), tired, 0)), tired));
+    const { fatigue: _, ...old } = started.fight!;
+    const r = fightRound({ ...started, fight: { ...old, round: 20 } }, tired);
+    expect(r.events.some((ev) => ev.type === 'fatigue')).toBe(false);
   });
 });
 

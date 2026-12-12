@@ -79,7 +79,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   Charge line reads "Charge 2 (+40%): 9 damage." in the same words as the description above it
   (`resultText` in `text.ts`). The round's log uses the same style but stays in the third person
   ("its side") and says "ignoring block", since it has no chips.
-- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed) is shown
+- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue) is shown
   by name only, as a dark chip beside the connector chips; what it means shows when the chip is
   hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
   `parts.ts` draws them, and the style sheet shows `data-about`. Add a new keyword there, not as a
@@ -232,6 +232,14 @@ as its piece fires (the owner's rule), so block only stops later hits, and the f
 moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams and cuts end with the round. A piece
 means the same on either board: damage goes to the other side. `resolveChain` is one board on its
 own, for drawing and tests.
+
+**Fatigue** (the owner's rule, 2026-12-11) ends a fight that has stalled: from a round set by the enemy's tier,
+at the end of every round that is still going, `clash` takes a share of each side's full health from it, the
+enemy's first, and the share grows each round (`fatigueShare`, `fatigueAmount` in `fight.ts`). It is not a hit,
+and it comes as two `fatigue` events after the piece events. The numbers are `fatigue` in `content/run.json`
+(`fromRound` by tier, 0 for none, `percent`, `percentPerRound`); `beginFight` copies them into `Fight.fatigue`
+(`fatigueFor` in `run.ts`), so a fight keeps them, and a fight without the field has none. The fight screen
+shows the Fatigue chip beside the round from the round it starts (`fatigueOn`).
 
 A jam or a cut is an effect of a piece (`{kind: 'jam' | 'cut', line: 'columns' | 'rows'}`) and
 lands on the other board in the columns or rows where the piece stands on its own. A piece in a

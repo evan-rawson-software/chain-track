@@ -271,6 +271,18 @@ export interface Marks {
 
 export type FightResult = 'ongoing' | 'won' | 'lost';
 
+/**
+ * Fatigue: from round `from` of a fight, at the end of every round that the
+ * fight is still going, each side loses a share of its full health: `percent`
+ * in the first such round, and `percentPerRound` more in each round after it.
+ * It is not a hit. Decided when the fight starts, by the enemy's tier.
+ */
+export interface Fatigue {
+  from: number;
+  percent: number;
+  percentPerRound: number;
+}
+
 export interface Fight {
   board: Board;
   /** The enemy's board. Its pieces all belong to seat 0 and it keeps no spares. */
@@ -285,6 +297,8 @@ export interface Fight {
   foeSizes?: Record<string, number>;
   /** Set early in a run: the enemy builds and changes its board only with pieces simple by this rule, and none of its own. */
   foeSimple?: SimpleRule;
+  /** Set when the fight has fatigue: when it starts and how much it takes. Unset: none (as in a fight saved before it existed). */
+  fatigue?: Fatigue;
   /** Decides how the enemy changes its board each round. */
   seed: number;
   enemyId: string;
@@ -363,6 +377,17 @@ export type FightEvent =
       /** Jams and cuts on each board once this piece has fired. */
       partyMarks: Marks;
       foeMarks: Marks;
+    }
+  | {
+      /** Fatigue at the end of a round: one event for each side, the enemy's first. */
+      type: 'fatigue';
+      side: SideName;
+      /** What fatigue took from this side: its share of its full health. */
+      amount: number;
+      /** When it lands, in beats: once both sparks have finished. */
+      time: number;
+      enemyHealth: number;
+      partyHealth: number;
     }
   | { type: 'result'; result: FightResult };
 

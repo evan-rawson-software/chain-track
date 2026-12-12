@@ -3,7 +3,7 @@ import { HostCore } from '../src/net/host';
 import { tidyCode } from '../src/net/protocol';
 import { leave, makeBoard } from '../src/rules';
 import type { Action, Content, Run } from '../src/rules';
-import { testDefs, testEnemy, testRules } from './helpers';
+import { testDefs, testEnemy, testRules, noFatigue } from './helpers';
 
 const tier = { healthPercent: 100, healthPercentPerStop: 0, healthPercentPerFloor: 0, strengthPercent: 100, strengthPercentPerStop: 0, strengthPercentPerFloor: 0, coinsPerPlayer: 10, rarePercent: 0 };
 const content: Content = {
@@ -23,6 +23,7 @@ const content: Content = {
     // No early fights unless a test asks: an enemy's own piece is on its board from the first fight.
     earlyFights: { fights: 0, simple: { kinds: ['damage', 'block'], flagged: false } },
     fewerRepeats: false,
+    fatigue: noFatigue,
   },
   classes: [{ id: 'a', name: 'A', blurb: '', pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', pool: ['heal'] }],
   pieces: Object.values(testDefs).filter((p) => !p.enemy),

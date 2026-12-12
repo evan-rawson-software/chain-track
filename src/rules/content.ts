@@ -211,6 +211,15 @@ export function floorProblems(c: Content): string[] {
     for (const size of Object.keys(entry.weights)) if (!sizes.has(Number(size))) out.push(`Rewards name pieces of ${size} cells, and there are none.`);
     if (!whole(entry.floor) || !whole(entry.stop)) out.push('Each set of reward sizes needs the floor and stop it starts at, from 1.');
   }
+  // Fatigue: a round to start in for every tier (0 for none), and a share of health that grows, so a fight with it ends.
+  const fatigue = run.fatigue;
+  const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
+  if (!fatigue || !TIERS.every((t) => count(fatigue.fromRound?.[t])) || Object.keys(fatigue.fromRound ?? {}).some((t) => !TIERS.includes(t as Tier))) {
+    out.push('Fatigue needs the round it starts in for each tier of enemy, a whole number, or 0 for none.');
+  }
+  if (!fatigue || !whole(fatigue.percent) || fatigue.percent > 100 || !count(fatigue.percentPerRound)) {
+    out.push('Fatigue needs a percent of full health from 1 to 100 for its first round, and a whole number 0 or more added each round.');
+  }
   const skipCoins = run.rewards.skipCoins;
   if (!Number.isInteger(skipCoins) || skipCoins < 0) out.push('Skipping a reward must pay a whole number of coins, 0 or more.');
   // Skipping an event's offer of pieces pays as after a fight, so such a choice must cost each player more than a skip pays.

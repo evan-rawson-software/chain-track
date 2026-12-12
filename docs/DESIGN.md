@@ -120,6 +120,7 @@ These two come first when other choices conflict with them.
 - **Fight rewards come from the same pool of pieces as the enemy** that was beaten (2026-12-07). Since 2026-12-08 that is one of the three pieces offered; see "Run" above.
 - **Effects trigger as they happen in the chain, not at the end of it** (2026-12-07). The designer's reason: players who do not block early enough in their chain may take damage even if their block is high later in the chain.
 - **The two sparks fire by distance** (2026-12-09, the designer's choice from four options, after asking why the boards took turns). A piece fires when its spark has travelled as far as that piece, so long pieces and long paths fire later, and where a piece sits on its board sets when it fires against the other board. The other three are under "Considered and not chosen". How distance is counted is Claude's; see "Enemy boards in the prototype".
+- **Fatigue** (2026-12-11). The designer: "After a few rounds start a fatigue system that damages both sides equally until one side wins".
 - **No complex mechanics from enemies early in a run** (2026-12-11). The designer: "Complex Mechanics like jamming shouldn't be available for enemies until after the first few fights". How many fights that is, and what counts as complex, are Claude's; see "Enemy boards in the prototype".
 
 ### Carried over from the track, and still wanted unless the designer says otherwise
@@ -553,9 +554,9 @@ Rounds per fight, average (median in brackets), ordinary / hard / boss, after:
 | Weaver | 5.9 (4) / 7.2 / 8.3 (6) | 4.3 (4) / 5.5 / 8.0 (6) | 4.1 (4) / 5.7 / 6.8 (6) |
 | Four players | 2.9 / 4.9 / 7.1 | 4.2 / 6.7 / 9.1 | 4.5 / 7.8 / 11.2 |
 
-Before, every class's ordinary fights and bosses were about 2 to 3 rounds from floor 2 on (medians 2). The Keeper's and the Weaver's averages on floor 1 are raised by fights the automated party cannot finish: it stops a fight at 40 rounds and counts it lost (below).
+Before, every class's ordinary fights and bosses were about 2 to 3 rounds from floor 2 on (medians 2). The Keeper's and the Weaver's averages on floor 1 are raised by fights the automated party cannot finish: it stops a fight at 40 rounds and counts it lost (below). (Since fatigue, such fights end in the rules; see "Fatigue".)
 
-Health lost in each of the first three fights, alone: Stoker 8.4 / 6.7 / 5.1 → 4.5 / 3.9 / 4.2; Keeper 2.4 / 1.5 / 1.8 → 2.8 / 1.8 / 1.7; Skirmisher 5.4 / 4.3 / 4.4 → 2.9 / 2.6 / 3.1; Weaver 4.1 / 3.2 / 3.8 → 3.7 / 3.9 / 3.5. Runs lost at the first stop, of 200: Stoker 2 → 0, Keeper 12 → 9, Skirmisher 3 → 1, Weaver 10 → 8; nearly all of them, before and after, are 40-round stalemates where neither board deals damage. Cells of pieces owned against the board at each boss are as before: alone about 31 of 40, 60 of 48 and 90 of 56; two players 64 of 56, 125 of 64, 185 of 72; four 126 of 88, 239 of 96, 350 of 104.
+Health lost in each of the first three fights, alone: Stoker 8.4 / 6.7 / 5.1 → 4.5 / 3.9 / 4.2; Keeper 2.4 / 1.5 / 1.8 → 2.8 / 1.8 / 1.7; Skirmisher 5.4 / 4.3 / 4.4 → 2.9 / 2.6 / 3.1; Weaver 4.1 / 3.2 / 3.8 → 3.7 / 3.9 / 3.5. Runs lost at the first stop, of 200: Stoker 2 → 0, Keeper 12 → 9, Skirmisher 3 → 1, Weaver 10 → 8; nearly all of them, before and after, are 40-round stalemates where neither board deals damage (fatigue, added since, ends these; see "Fatigue"). Cells of pieces owned against the board at each boss are as before: alone about 31 of 40, 60 of 48 and 90 of 56; two players 64 of 56, 125 of 64, 185 of 72; four 126 of 88, 239 of 96, 350 of 104.
 
 **Against the targets.**
 - Each class alone 30% to 40% (decided): Stoker 34%, Skirmisher 38%, Weaver 35% met; **Keeper 54%, missed by 14 points.** Its block stops nearly every enemy hit (it loses 0.4 to 1 health a round), so neither enemy strength nor the size of its block moves it; lower bash, losing Monsoon and pierce on enemies brought it down from 74%. A further 10% of its runs are lost to stalemates of the automated party, so as a class it is stronger still.
@@ -568,7 +569,48 @@ Health lost in each of the first three fights, alone: Stoker 8.4 / 6.7 / 5.1 →
 - First boss beaten by 60% to 80%: 71% to 80% alone. No floor a wall: of the runs that reach a floor, 80% to 94% reach its boss and 80% to 97% of those beat it, for every class.
 - Owning more cells than the board holds from floor 2: met, as before.
 
-**Not known.** Whether a person finds the Stoker's new block pieces and the longer fights better or slower; whether enemies whose hits are nearly all 1 feel right (the strength percent now does little before floor 3); whether Cataclysm belongs to the Stoker or should stay generic (moved, it took the Keeper, Skirmisher and Weaver down by 5 to 10 points); whether a fight neither side can win should end some other way, since a person would rearrange and the automated party does not; and how much of each class's result is the automated party, which places block late, grabs dead ends and never builds loops on purpose.
+**Not known.** Whether a person finds the Stoker's new block pieces and the longer fights better or slower; whether enemies whose hits are nearly all 1 feel right (the strength percent now does little before floor 3); whether Cataclysm belongs to the Stoker or should stay generic (moved, it took the Keeper, Skirmisher and Weaver down by 5 to 10 points); whether a fight neither side can win should end some other way, since a person would rearrange and the automated party does not (answered 2026-12-11: the designer chose fatigue; see "Fatigue"); and how much of each class's result is the automated party, which places block late, grabs dead ends and never builds loops on purpose.
+
+### Fatigue (built 2026-12-11)
+
+Before this, a fight in which neither board could hurt the other never ended: nothing in the rules stopped it, and the automated party gave up at 40 rounds and counted it lost. Those stalemates were nearly all the runs lost at the first stop (about 4% of the Keeper's and the Weaver's runs). Asked what should happen, the designer decided fatigue (see "Combat"): after a few rounds both sides are damaged equally until one side wins. That much is **decided**. How it works below is **proposed** (Claude's, from the brief the designer's answer came with).
+
+1. **When it starts.** In a set round of the fight, by the enemy's tier: ordinary fights from round 6, hard fights from round 8, bosses from round 10 (`fatigue.fromRound` in `content/run.json`; 0 for a tier means no fatigue there). The decided targets are ordinary fights of 3 to 5 rounds and bosses of 5 to 8, so for a party of one or two it falls only on fights already longer than the target. It is decided when the fight begins and kept in the fight (`Fight.fatigue`), as the early-fight rule is, so a saved or sent run plays the same. A fight saved before fatigue existed simply has none; the saved run's version did not change (still 8).
+2. **"Equally" is the same share of full health, not the same number.** An enemy has several times the party's health (about 115 to a lone party's 40 on floor 1, hundreds later), so the same number would end the party every time. In fatigue's first round each side loses 5% of its full health, in the second 10%, then 15%, up 5 points a round (`percent`, `percentPerRound`). Each amount is rounded down and is at least 1. So a fight ends within six rounds of fatigue starting (5 + 10 + … + 30 = 105%) for the health a party has (40 a player) and nearly every enemy's; rounding down can stretch it to a seventh round for some amounts of full health between 9 and 79 (an early enemy in the mode where pieces stay put can have one).
+3. **When it lands:** at the end of the round, once both sparks have run, and only if the fight is still going. It is not a hit: block, wards, weaken, expose and thorns do not touch it, it sets off nothing, and it is not scaled by the enemy's strength percent.
+4. **Who wins when both would fall:** the enemy takes its share first and the fight ends the moment a side reaches 0, as it always has, so if both would reach 0 in the same round the party wins.
+5. **What players read.** The round's log has two lines in its usual third person, the enemy's first: "It takes 23 damage from fatigue." and "You take 4 damage from fatigue." During playback the two amounts float on the two health bars once the last piece has been crossed, and the two lines show where the pieces' lines show.
+6. **So that players know the rule exists:** from the round fatigue starts (not before), a "Fatigue" keyword chip sits beside "Round N: its board" on the enemy's card, dark like the other keywords. Pointing at it or tapping it says "Both sides lose health at the end of each round, more each round." It names the rule and works nothing out: no amounts before they land and no countdown.
+7. **Everywhere:** in both modes and for every party size. `npm run sim:run` keeps its 40-round stop as a safety net; with fatigue no fight reached it (below). `npm run sim` (single fights outside a run) has no fatigue.
+
+**Measured** (`npm run sim:run`'s automated party, the same seeds before and after; each class alone 100 runs, Stoker and Keeper 60, four players, one of each class, 40; pieces free to move). Nothing else was retuned.
+
+| Party | Runs won | Lost at the first stop | Fights reaching fatigue | Ended by fatigue: party won / enemy won | Longest fight | Party health lost to fatigue a run (estimated) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stoker alone | 33% → 31% | 0 → 0 | 105 of 1131 | 14 / 7 | 22 → 13 | 1.4 |
+| Keeper alone | 54% → 51% | 8 (7 at 40 rounds) → 1 | 286 of 1195 | 109 / 27 | 40 (13 fights stopped) → 14 | 15.9 |
+| Skirmisher alone | 33% → 28% | 1 → 0 | 132 of 1159 | 32 / 12 | 23 → 13 | 2.6 |
+| Weaver alone | 38% → 35% | 4 (3 at 40 rounds) → 0 | 248 of 1115 | 82 / 29 | 40 (7 fights stopped) → 14 | 10.8 |
+| Stoker and Keeper | 48% → 50% | 0 → 0 | 144 of 908 | 44 / 8 | 25 → 13 | 10.7 |
+| Four players | 62% → 62% | 0 → 0 | 125 of 611 | 38 / 4 | 34 → 14 | 35.2 (of 160) |
+
+No fight reached the 40-round stop after the change (20 did before, all the Keeper's and the Weaver's). Rounds per fight, average, ordinary / hard / boss, before → after:
+
+| Party | Floor 1 | Floor 2 | Floor 3 |
+| --- | --- | --- | --- |
+| Stoker | 3.3 → 3.3 / 4.3 → 4.2 / 5.7 → 5.5 | 3.7 → 3.6 / 4.9 → 4.8 / 6.6 → 6.3 | 3.7 → 3.6 / 4.9 → 5.1 / 6.2 → 6.1 |
+| Keeper | 7.1 → 4.9 / 7.0 → 6.2 / 7.4 → 6.8 | 4.2 → 3.8 / 5.4 → 4.6 / 9.0 → 7.2 | 3.3 → 3.0 / 3.8 → 4.0 / 5.5 → 5.1 |
+| Skirmisher | 3.7 → 3.6 / 4.4 → 4.3 / 6.1 → 5.9 | 3.6 → 3.5 / 4.9 → 4.6 / 5.9 → 5.8 | 3.6 → 3.4 / 4.7 → 4.5 / 6.1 → 5.8 |
+| Weaver | 5.9 → 4.7 / 7.8 → 6.4 / 7.2 → 6.4 | 4.1 → 3.8 / 5.6 → 5.2 / 8.0 → 7.0 | 3.7 → 3.7 / 6.1 → 5.7 / 6.5 → 6.6 |
+| Stoker and Keeper | 3.4 → 3.4 / 5.1 → 5.0 / 6.3 → 6.1 | 3.9 → 3.8 / 5.9 → 5.5 / 8.3 → 7.6 | 3.9 → 3.8 / 5.9 → 5.4 / 7.6 → 6.8 |
+| Four players | 2.9 → 2.9 / 4.9 → 4.9 / 7.3 → 7.1 | 4.4 → 4.3 / 6.7 → 6.2 / 9.1 → 7.6 | 4.4 → 4.3 / 9.0 → 8.0 / 13.5 → 10.1 |
+
+What this shows:
+- The stalemates are gone: first-stop losses fell from 13 to 1 in 400 lone runs, and the longest fight is 14 rounds, not 40.
+- Every lone class won 2 to 5 points less. With 100 runs that is within the noise, but it goes the same way for all four. The likely cause: in a long fight the party would have won anyway, fatigue still costs it health, and the party carries its health from fight to fight while the enemy does not. The Keeper and the Weaver, whose fights run longest, pay most (about 16 and 11 health a run). The Keeper (51%) is still above the decided 30% to 40%; the Skirmisher (28%) is now just under.
+- **For four players the starting rounds cut into fights that are not stalls.** Before the change, 40% of four-player boss fights lasted to round 10 (18 of 28 on floor 3), 28% of their hard fights to round 8 (12 of 20 on floor 3) and 14% of their ordinary fights to round 6. Fatigue took floor 3's bosses from 13.5 rounds to 10.1 and cost a four-player party about 35 of its 160 health a run; it still won 62%. To touch no more than about one fight in ten of a four-player party's, fatigue would start in round 7 for ordinary fights, 13 for hard ones and 18 for bosses; those would leave a lone party's stalls running much longer. As built the numbers are the same for every party size.
+
+**Not known:** whether "equally" should be the same number for both sides rather than the same share; when it should start, and whether that should depend on the party's size; whether a tie should go to the party; whether players notice and understand the chip; and whether a person, who rearranges between rounds as the automated party does not, ever meets a stall at all.
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.

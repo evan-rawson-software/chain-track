@@ -16,6 +16,8 @@ export const KEYWORDS = {
   anchored: { name: 'Anchored', about: 'Cannot be jammed or staggered.' },
   piercing: { name: 'Piercing', about: 'Its damage ignores block.' },
   fixed: { name: 'Fixed', about: 'It has been through a fight on the board, and stays where it is.' },
+  // A rule of the fight, not of a piece: shown beside the round from the round fatigue starts.
+  fatigue: { name: 'Fatigue', about: 'Both sides lose health at the end of each round, more each round.' },
 } satisfies Record<string, Keyword>;
 
 /** The keywords a piece has by what it is. One it has by where it stands, like Fixed, is added by the screen. */

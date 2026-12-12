@@ -3,7 +3,7 @@
 // was tapped. It holds no rules: a tap or a drop goes to the rules through
 // `change` and `dispatch`.
 
-import { applyAction, bossPrize, chargeBonus, defOf, effectsAt, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
+import { applyAction, bossPrize, chargeBonus, defOf, effectsAt, fatigueOn, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain } from '../rules';
 import type { Board, ChainStep, Fight, Marks, Rot } from '../rules';
 import { content, rules } from '../rules/content';
 import type { App } from './appstate';
@@ -114,7 +114,13 @@ export function makeFightScreen(app: App, drag: Dragging) {
       { class: 'enemy panel' },
       h('div', { class: 'who' }, h('h2', {}, e.name), chip('enemy-block', 0, 'Enemy block')),
       barView('enemy-health', f.enemy.health, f.enemy.maxHealth, 'enemy-bar'),
-      h('div', { class: 'foe-note' }, h('div', { class: 'foe-note-name' }, inFight ? `Round ${f.round}: its board` : 'Its board'), h('p', { class: 'fine' }, note)),
+      h(
+        'div',
+        { class: 'foe-note' },
+        // From the round fatigue starts, its keyword sits beside the round: it names the rule and works out nothing.
+        h('div', { class: 'foe-note-name' }, inFight ? `Round ${f.round}: its board` : 'Its board', inFight && fatigueOn(f) ? keywordChip(KEYWORDS.fatigue) : null),
+        h('p', { class: 'fine' }, note),
+      ),
       wrap,
       picked ? h('div', { class: 'foe-detail' }, h('h3', {}, picked.name), picked.keywords.length ? h('p', { class: 'conns' }, picked.keywords.map(keywordChip)) : null, picked.body) : null,
     );

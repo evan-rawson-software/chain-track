@@ -29,6 +29,9 @@ export const testRules: Rules = {
   },
 };
 
+/** No fatigue in any tier, so the older tests mean what they meant. Tests of fatigue set the rounds it starts in. */
+export const noFatigue = { fromRound: { normal: 0, elite: 0, boss: 0 }, percent: 5, percentPerRound: 5 };
+
 const port = (x: number, y: number, side: Side, type: string, kind: 'tab' | 'socket'): Port => ({ x, y, side, type, kind }) as Port;
 const piece = (id: string, cells: [number, number][], ports: Port[], effects: Effect[], anchor = false): PieceDef => ({
   id,

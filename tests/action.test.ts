@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { actionKey, applyAction, createRun, makeBoard, needsEveryone, seatOf } from '../src/rules';
 import type { Action, Content, Run } from '../src/rules';
-import { testDefs, testEnemy, testRules } from './helpers';
+import { testDefs, testEnemy, testRules, noFatigue } from './helpers';
 
 const content: Content = {
   rules: testRules,
@@ -24,6 +24,7 @@ const content: Content = {
     // No early fights unless a test asks: an enemy's own piece is on its board from the first fight.
     earlyFights: { fights: 0, simple: { kinds: ['damage', 'block'], flagged: false } },
     fewerRepeats: false,
+    fatigue: noFatigue,
   },
   classes: [{ id: 'a', name: 'A', blurb: '', pool: ['fork'] }, { id: 'b', name: 'B', blurb: '', pool: ['heal'] }],
   pieces: Object.values(testDefs).filter((p) => !p.enemy),

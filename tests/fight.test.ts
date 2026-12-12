@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjust, atStrength, chargeBonus, clash, effectsAt, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
+import { adjust, atStrength, chargeBonus, clash, effectsAt, fatigueOn, fatigueShare, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
 import type { Effect, Fight, FightEvent, Marks } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
@@ -705,5 +705,99 @@ describe('adjustments', () => {
     const r = adjust(f, defs, { kind: 'bench', uid: 'ee' });
     if (!r.ok) throw new Error(r.reason);
     expect(playRound(r.value, defs, rules).fight.movesLeft).toEqual([2]);
+  });
+});
+
+describe('fatigue', () => {
+  const FATIGUE = { from: 3, percent: 5, percentPerRound: 5 };
+  /** A fight with fatigue from round `from`, between boards that are written out. */
+  const tired = (party: string[], foe: string[], from = 3, health = 1000): Fight => ({ ...fight(party, foe, health), fatigue: { ...FATIGUE, from } });
+  type FatigueEvent = Extract<FightEvent, { type: 'fatigue' }>;
+  const fatigue = (events: FightEvent[]) => events.filter((ev): ev is FatigueEvent => ev.type === 'fatigue');
+  /** Play rounds until the fight is at this round. */
+  const upTo = (f: Fight, round: number): Fight => {
+    while (f.round < round) f = play(f).fight;
+    return f;
+  };
+
+  it('does nothing before its round, nor in a fight without it', () => {
+    let f = tired(['blk@0,1'], ['blk@0,1']);
+    for (let round = 1; round < 3; round++) {
+      expect(fatigueOn(f)).toBe(false);
+      const r = play(f);
+      expect(fatigue(r.events)).toEqual([]);
+      expect([r.fight.party.health, r.fight.enemy.health]).toEqual([30, 1000]);
+      f = r.fight;
+    }
+    expect(fatigueOn(f)).toBe(true);
+    const none = upTo(fight(['blk@0,1'], ['blk@0,1']), 12);
+    expect([none.party.health, none.enemy.health]).toEqual([30, 1000]);
+    expect(fatigueShare(undefined, 12)).toBe(0);
+    expect(fatigueShare({ ...FATIGUE, from: 0 }, 12)).toBe(0);
+  });
+
+  it('takes the same share of full health from each side, rounded down and at least 1, and more each round', () => {
+    let f = upTo(tired(['blk@0,1'], ['blk@0,1']), 3);
+    const taken: [number, number][] = [];
+    for (let round = 3; round <= 5; round++) {
+      const r = play(f);
+      taken.push([f.enemy.health - r.fight.enemy.health, f.party.health - r.fight.party.health]);
+      f = r.fight;
+    }
+    // 5%, 10%, 15% of 1000 and of 30: 1.5, 3 and 4.5 round down to 1, 3 and 4.
+    expect(taken).toEqual([[50, 1], [100, 3], [150, 4]]);
+    expect([3, 4, 5, 6].map((round) => fatigueShare(FATIGUE, round))).toEqual([5, 10, 15, 20]);
+    // A side whose share would round down to 0 still loses 1.
+    const small = upTo({ ...tired(['blk@0,1'], ['blk@0,1']), party: { health: 10, maxHealth: 10 } }, 3);
+    expect(play(small).fight.party.health).toBe(9);
+  });
+
+  it('is not a hit: block and wards do not stop it, it sets off no thorns, and it is not scaled by the enemy\'s strength', () => {
+    const both = ['blk@0,1', 'ward2@1,1', 'thorn@2,1'];
+    const f = upTo({ ...tired(both, both), foePercent: 20 }, 3);
+    const r = play(f);
+    expect([r.fight.party.health, r.fight.enemy.health]).toEqual([30 - 1, 1000 - 50]);
+    expect(fatigue(r.events).map((ev) => [ev.side, ev.amount])).toEqual([['foe', 50], ['party', 1]]);
+  });
+
+  it('lands at the end of the round, after both sparks have run, the enemy first', () => {
+    const f = upTo(tired(['bar@0,1', 'blk@2,1'], ['blk@0,1']), 3);
+    const { events } = play(f);
+    // The party's spark crosses two cells of "bar" and one of "blk": it is done at beat 3.
+    expect(events.slice(-2).map((ev) => ev.type)).toEqual(['fatigue', 'fatigue']);
+    expect(fatigue(events).map((ev) => [ev.side, ev.time])).toEqual([['foe', 3], ['party', 3]]);
+    // It comes off what the pieces left.
+    const last = pieces(events)[pieces(events).length - 1];
+    expect(fatigue(events)[1]).toMatchObject({ enemyHealth: last.enemyHealth - 50, partyHealth: last.partyHealth - 1 });
+  });
+
+  it('only lands while the fight is still going', () => {
+    // The party's piece ends the fight in fatigue's round: no fatigue follows.
+    const f = upTo(tired(['blk@0,1'], ['blk@0,1'], 3, 5), 3);
+    const r = play({ ...f, board: board(1, ['ee@0,1']) });
+    expect(r.fight.result).toBe('won');
+    expect(fatigue(r.events)).toEqual([]);
+  });
+
+  it('gives the fight to the party when both sides would fall to it in the same round', () => {
+    const f = upTo(tired(['blk@0,1'], ['blk@0,1']), 3);
+    const r = play({ ...f, party: { health: 1, maxHealth: 30 }, enemy: { health: 40, maxHealth: 1000 } });
+    expect(r.fight.result).toBe('won');
+    expect(r.fight.party.health).toBe(1);
+    expect(fatigue(r.events).map((ev) => ev.side)).toEqual(['foe']);
+    expect(r.events[r.events.length - 1]).toEqual({ type: 'result', result: 'won' });
+  });
+
+  it('ends a fight between boards that cannot hurt each other within six rounds of starting', () => {
+    let f = tired(['blk@0,1'], ['blk@0,1'], 6);
+    while (f.result === 'ongoing' && f.round < 50) f = play(f).fight;
+    // 5 + 10 + 15 + 20 + 25 + 30 = 105%: both reach 0 in round 11, and the enemy, taking its share first, falls first.
+    expect(f.result).toBe('won');
+    expect(f.round).toBe(11);
+    // Against a stronger party the enemy wins it in the same way, at the latest in the same round.
+    let g: Fight = { ...tired(['blk@0,1'], ['blk@0,1'], 6), party: { health: 20, maxHealth: 30 } };
+    while (g.result === 'ongoing' && g.round < 50) g = play(g).fight;
+    expect(g.result).toBe('lost');
+    expect(g.round).toBeLessThanOrEqual(11);
   });
 });

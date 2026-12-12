@@ -22,6 +22,8 @@ export function makePlayback(app: App) {
       const wards = ev.warded === 1 ? ' A ward stops one hit.' : ev.warded > 1 ? ` Wards stop ${ev.warded} hits.` : '';
       return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${ev.step.results.map((r) => resultText(r, true)).join(', ')}.${wards}${thorns}${burn}`;
     }
+    // In the log's third person, as thorns and burn are.
+    if (ev.type === 'fatigue') return `${ev.side === 'party' ? 'You take' : 'It takes'} ${ev.amount} damage from fatigue.`;
     return ev.result === 'won' ? 'The enemy is defeated.' : 'The party is defeated.';
   }
 
@@ -48,6 +50,7 @@ export function makePlayback(app: App) {
   }
 
   type PieceEvent = Extract<FightEvent, { type: 'piece' }>;
+  type FatigueEvent = Extract<FightEvent, { type: 'fatigue' }>;
 
   /**
    * The pieces lit during playback. Several are lit at once now that both sparks run by distance, and a board
@@ -128,6 +131,18 @@ export function makePlayback(app: App) {
     before.foeMarks = JSON.stringify(last.foeMarks);
   }
 
+  /** Show fatigue at the end of a round: both sides' lines, and the health it took floating on each bar. */
+  function showFatigue(moment: FatigueEvent[], before: { enemy: number; party: number }, f: Fight): void {
+    root.querySelector<HTMLElement>('#ticker')?.replaceChildren(...moment.map((ev) => h('div', { class: ev.side }, describe(ev, f))));
+    const last = moment[moment.length - 1];
+    setBar('enemy-health', last.enemyHealth, f.enemy.maxHealth);
+    setBar('party-health', last.partyHealth, f.party.maxHealth);
+    if (last.enemyHealth < before.enemy) float('enemy-health', `-${before.enemy - last.enemyHealth}`, 'hurt');
+    if (last.partyHealth < before.party) float('party-health', `-${before.party - last.partyHealth}`, 'hurt');
+    before.enemy = last.enemyHealth;
+    before.party = last.partyHealth;
+  }
+
   /** How long the spark takes to cross one cell of a piece in a round played back at normal speed, in milliseconds. */
   const PIECE_BEAT = 480;
 
@@ -150,6 +165,17 @@ export function makePlayback(app: App) {
     let ends = 0;
     while (i < events.length && !state.skip) {
       const first = events[i];
+      if (first.type === 'fatigue') {
+        // Both sides' fatigue lands at once, after the last piece has been crossed.
+        const moment: FatigueEvent[] = [];
+        for (let ev = events[i]; ev && ev.type === 'fatigue'; ev = events[i]) {
+          moment.push(ev);
+          i += 1;
+        }
+        showFatigue(moment, before, fight);
+        await sleep(1100 / state.speed);
+        continue;
+      }
       if (first.type !== 'piece') {
         root.querySelector<HTMLElement>('#ticker')?.replaceChildren(describe(first, fight));
         i += 1;
@@ -165,7 +191,8 @@ export function makePlayback(app: App) {
       ends = Math.max(ends, ...moment.map((ev) => ev.time + ev.takes));
       // Wait for the next pieces to be reached; after the last ones, for the sparks to finish crossing them.
       const next = events[i];
-      const beats = next?.type === 'piece' ? next.time - first.time : next ? 1 : ends - first.time;
+      // Fatigue waits for the sparks to finish crossing the last pieces, as the end of the round does.
+      const beats = next?.type === 'piece' ? next.time - first.time : next?.type === 'fatigue' ? next.time - first.time : next ? 1 : ends - first.time;
       await sleep((beats * PIECE_BEAT) / state.speed);
     }
     unlight();

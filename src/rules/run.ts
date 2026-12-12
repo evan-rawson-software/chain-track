@@ -20,7 +20,7 @@ import type { MapNode, MapRules, NodeKind, RunMap } from './map';
 import { makeRng } from './rng';
 import type { Rng } from './rng';
 import { heals, mainEffect } from './strength';
-import type { Board, Defs, EnemyDef, Fight, FightEvent, Leaning, OpResult, PieceDef, Rules, SimpleRule, Tier } from './types';
+import type { Board, Defs, EnemyDef, Fatigue, Fight, FightEvent, Leaning, OpResult, PieceDef, Rules, SimpleRule, Tier } from './types';
 
 export type { MapNode, NodeKind, RunMap };
 
@@ -169,6 +169,12 @@ export interface RunRules {
    * and none of the enemy's own.
    */
   earlyFights: { fights: number; simple: SimpleRule };
+  /**
+   * Fatigue (proposed numbers): the round of a fight it starts in, by the
+   * enemy's tier (0: none in fights of that tier), and the share of full health
+   * each side loses at the end of its first round and how much more each round after.
+   */
+  fatigue: { fromRound: Record<Tier, number>; percent: number; percentPerRound: number };
   /**
    * Fewer repeats (proposed): a player is not offered a piece they already own
    * while there is another to offer, and a reroll does not bring back what it
@@ -761,6 +767,13 @@ export function arrange(run: Run, content: Content, op: Adjustment): OpResult<Ru
   return result.ok ? { ok: true, value: { ...run, board: result.value } } : result;
 }
 
+/** Fatigue in a fight against an enemy of this tier, as the run's rules set it; undefined where that tier has none. Kept in the fight. */
+export function fatigueFor(content: Content, tier: Tier): Fatigue | undefined {
+  const f = content.run.fatigue;
+  const from = f?.fromRound?.[tier] ?? 0;
+  return from > 0 ? { from, percent: f.percent, percentPerRound: f.percentPerRound } : undefined;
+}
+
 export function beginFight(run: Run, content: Content): OpResult<Run> {
   const enemy = encounterEnemy(run, content);
   if (run.phase !== 'arrange' || !enemy) return fail('There is no fight to start.');
@@ -773,6 +786,7 @@ export function beginFight(run: Run, content: Content): OpResult<Run> {
     extraPool: run.encounter!.rare ? [run.encounter!.rare] : [],
     sizes: sizeWeights(content, run),
     simple: run.encounter!.early ? content.run.earlyFights.simple : undefined,
+    fatigue: fatigueFor(content, run.encounter!.tier),
   });
   return { ok: true, value: { ...run, fight, phase: 'fight' } };
 }

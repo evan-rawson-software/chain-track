@@ -530,6 +530,12 @@ button:disabled {
 }
 
 .foe-note-name {
+  /* The Fatigue chip sits beside the round; what it means opens under this line, from its left edge. */
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   font-weight: 700;
   font-size: 16px;
   margin-bottom: 4px;

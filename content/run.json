@@ -192,6 +192,15 @@
       "flagged": false
     }
   },
+  "fatigue": {
+    "fromRound": {
+      "normal": 6,
+      "elite": 8,
+      "boss": 10
+    },
+    "percent": 5,
+    "percentPerRound": 5
+  },
   "modes": {
     "free": {
       "healthPercent": 100,

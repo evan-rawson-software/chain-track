@@ -122,6 +122,20 @@ describe('the floors', () => {
     expect(content.run.afterBoss).toMatchObject({ rows: 1, mostRows: 2 });
   });
 
+  it('start fatigue by tier, as the data says, and refuse values that would not end a fight', () => {
+    expect(content.run.fatigue).toEqual({ fromRound: { normal: 6, elite: 8, boss: 10 }, percent: 5, percentPerRound: 5 });
+    const f = content.run.fatigue;
+    expect(problems({ fatigue: { ...f, fromRound: { normal: 0, elite: 0, boss: 0 } } })).toBe('');
+    expect(problems({ fatigue: { ...f, fromRound: { normal: 6, elite: 8 } as typeof f.fromRound } })).toMatch(/round it starts in/);
+    expect(problems({ fatigue: { ...f, fromRound: { ...f.fromRound, normal: -1 } } })).toMatch(/round it starts in/);
+    expect(problems({ fatigue: { ...f, fromRound: { ...f.fromRound, boss: 2.5 } } })).toMatch(/round it starts in/);
+    expect(problems({ fatigue: { ...f, fromRound: { ...f.fromRound, nobody: 3 } as typeof f.fromRound } })).toMatch(/round it starts in/);
+    expect(problems({ fatigue: { ...f, percent: 0 } })).toMatch(/percent of full health/);
+    expect(problems({ fatigue: { ...f, percent: 101 } })).toMatch(/percent of full health/);
+    expect(problems({ fatigue: { ...f, percentPerRound: -5 } })).toMatch(/percent of full health/);
+    expect(problems({ fatigue: undefined as unknown as typeof f })).toMatch(/round it starts in/);
+  });
+
   it('are checked: a boss for every floor, known enemies, and sound numbers for what a boss brings', () => {
     expect(problems({})).toBe('');
     expect(problems({ floors: [] })).toMatch(/at least one floor/);
