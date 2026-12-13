@@ -13,7 +13,7 @@
 // read the content's JSON the way Vite does; and so the walk itself holds no rules.
 
 import { writeFileSync } from 'node:fs';
-import { applyAction, createRun, legalSpots, mayTake, pathOf, placePiece, reachable, runDefs } from '../../src/rules';
+import { applyAction, createRun, fatigueOn, legalSpots, mayTake, pathOf, placePiece, reachable, runDefs } from '../../src/rules';
 import type { Action, NodeKind, Rot, Run } from '../../src/rules';
 import { content } from '../../src/rules/content';
 
@@ -41,8 +41,8 @@ export interface StartPlan {
   places: Place[];
   /** The fight at stop 1, by its index on the map. */
   fight: number;
-  /** How many rounds the fight takes. */
-  rounds: number;
+  /** How long the fight lasts, in beats (2026-12-12: a fight has no rounds; it plays to its end by itself). */
+  beats: number;
 }
 
 export interface LongPlan extends StartPlan {
@@ -122,12 +122,11 @@ function placeSpares(run: Run): { run: Run; places: Place[] } {
   return { run, places };
 }
 
-/** Travel to the fight at stop 1 and play its rounds with no changes until it ends. */
+/** Travel to the fight at stop 1 and start it: it plays to its end. */
 function firstFight(run: Run): { run: Run; fight: number } | string {
   const fight = placeOfKind(run, 'fight');
   if (fight === null) return 'no fight at stop 1';
   run = must(must(run, { kind: 'travel', index: fight }), { kind: 'beginFight' });
-  for (let i = 0; i < 40 && run.fight?.result === 'ongoing'; i++) run = must(run, { kind: 'round' });
   return { run, fight };
 }
 
@@ -156,9 +155,9 @@ function longWalk(seed: number, take: boolean): string | LongPlan {
   if (typeof fought === 'string') return fought;
   run = fought.run;
   if (run.fight?.result !== 'won') return `first fight ${run.fight?.result}`;
-  const rounds = run.fight.round;
-  // The walk checks what the last round came to by the enemy's bar, so the win must come from hits, not fatigue.
-  if (run.fight.fatigue && rounds >= run.fight.fatigue.from) return 'first fight won only once fatigue had started';
+  const beats = run.fight.beats ?? 0;
+  // The walk checks what the fight came to by the enemy's bar, so the win must come from hits, not fatigue.
+  if (fatigueOn(run.fight)) return 'first fight won only once fatigue had started';
   run = must(must(run, { kind: 'finishFight' }), { kind: 'pickReward', player: 0, choice: take ? 0 : null });
   const shopAt = placeOfKind(run, 'shop');
   if (shopAt === null) return 'no shop at stop 2';
@@ -181,7 +180,7 @@ function longWalk(seed: number, take: boolean): string | LongPlan {
     rerollAfter: 1,
     places: placed.places,
     fight: fought.fight,
-    rounds,
+    beats,
     take,
     shop: { index: shopAt, buy: shopBuy?.buy ?? null },
     event: { index: eventAt, name: event.name, label: event.choices[index].label, outcome: event.choices[index].outcome },
@@ -197,7 +196,7 @@ function losingWalk(seed: number): string | StartPlan {
   const fought = firstFight(must(placed.run, { kind: 'leave' }));
   if (typeof fought === 'string') return fought;
   if (fought.run.fight?.result !== 'lost') return `first fight ${fought.run.fight?.result}`;
-  return { seed, buys: [first.buy], rerollAfter: null, places: placed.places, fight: fought.fight, rounds: fought.run.fight.round };
+  return { seed, buys: [first.buy], rerollAfter: null, places: placed.places, fight: fought.fight, beats: fought.run.fight.beats ?? 0 };
 }
 
 /** The first seed from 1 on that goes the way the walk needs. */

@@ -116,11 +116,12 @@ These two come first when other choices conflict with them.
   - *Proposed (Claude's, not decided):* ember is shown as Red, tide as Blue and gale as Green, following the colours they already had; every chip, tooltip and spoken label uses those words ("Red socket", "Blue tab"). The ids stay `ember`, `tide` and `gale` in the content, the rules, the code and saved runs. Red is made a truer red: #e01b14 on pieces (was #f2440a) and #ff3a2a on chips (was #ff5a1f; dark text on it 5.1:1). Blue and green are unchanged. The knob shapes stay pointed (red), round (blue) and square (green), a second cue for colour blindness. Piece colours by effect are unchanged. "Red" now means both a damage piece and a connector, and "blue" both a block piece and a connector; the designer has decided that is fine (2026-12-11, "It's fine"). A refused drop now reads, for example, "Delta's blue tab does not fit Sparkler's red socket."
 
 ### Combat
-- **Fights run in rounds.**
+- ~~**Fights run in rounds.**~~ Replaced on 2026-12-12: fights have no rounds; see the next items and "Separate spark timers" under "The prototype".
+- **Each side's spark runs on its own timer** (2026-12-12). The designer: "I want the rounds to happen automatically" (22:52), then "As soon as the last spark ends, start it again until the combat ends. Your spark and your opponents trigger on separate timers" (22:53). Asked how long effects last with no rounds: "Block lasts until combat ends. Other effects last a fixed number of sparks. For example, burn ticks every time the opponents spark restarts and then loses half its stacks". Asked when the enemy's board changes: "Never during a fight". Asked about fatigue: "After a set time: after about 30 seconds of fight at normal speed, both sides start losing a growing share of their health every few seconds." How it is built is proposed; see "Separate spark timers (built 2026-12-12)".
 - **The enemy shows what it will do each round**, as in Slay the Spire. Since 2026-12-07 what it shows is its board (below), not a written move.
 - **Some of what the enemy does targets the arrangement itself.**
 - ~~**Players get a few adjustments between rounds.**~~ Replaced on 2026-12-12, see the next item.
-- **Nothing moves in a fight** (2026-12-12). The designer: "I want the rounds to happen automatically and pieces cant be moved during combat ever". Once a fight begins, no piece is put down, moved, turned or taken off, in either mode; there are no adjustments. (The designer had asked minutes before, "We need to remove the number of changes allowed per combat for the mode where changes are allowed", and replaced it with this.) **Proposed readings:** the board is still arranged before the fight, on the arranging screen where the enemy's opening board is shown (the designer said "during combat"); the enemy's board still changes between rounds; in "Pieces stay put" a piece that has been through a fight still stays where it is between fights. *The rounds happening automatically, and the designer's next words ("As soon as the last spark ends, start it again until the combat ends. Your spark and your opponents trigger on separate timers"), are a package of their own and not built yet: the "Play round" button stays for now.*
+- **Nothing moves in a fight** (2026-12-12). The designer: "I want the rounds to happen automatically and pieces cant be moved during combat ever". Once a fight begins, no piece is put down, moved, turned or taken off, in either mode; there are no adjustments. (The designer had asked minutes before, "We need to remove the number of changes allowed per combat for the mode where changes are allowed", and replaced it with this.) **Proposed readings:** the board is still arranged before the fight, on the arranging screen where the enemy's opening board is shown (the designer said "during combat"); the enemy's board still changes between rounds; in "Pieces stay put" a piece that has been through a fight still stays where it is between fights. *The rounds happening automatically and the separate timers were built the same day: see "Separate spark timers (built 2026-12-12)".*
 - **No active abilities during playback.** Nothing is pressed while the spark runs.
 - **No summary of what the round will do** (2026-12-07): the players work it out. First the designer had the line about damage to the party removed ("You take nothing", "This loses the fight"), then the whole "If the spark runs now" line, including what the enemy would lose. *(Still stands. Limited 2026-12-12: the rows or columns that an enemy's threats aim at will be marked on the party's board before the round, with no amounts; see the review's answers, question 1.)*
 - **The section "What happened last round" is called "Combat log"** (2026-12-11). The designer: "What happened last round should be called combat log". It is still a collapsed panel under the boards (proposed).
@@ -130,11 +131,11 @@ These two come first when other choices conflict with them.
 - **The enemy's board replaces its list of moves** (2026-12-07, the designer's choice from two options). A spark runs through the enemy's board and its pieces attack and block as the players' do. The written moves are gone.
 - **A cut has to be easy to understand** (2026-12-08). The designer found Wing Shear's text too confusing ("what does cut mean in this context?") and asked for an easier description or a simpler design. Claude chose the simpler design; see "Enemy boards in the prototype".
 - **The unique pieces do the jams and cuts** (2026-12-07, chosen from two options). Each enemy's special piece carries its trick: when it fires it jams or cuts the other side's board. A player who wins that piece uses it against the enemy's board in the same way. (In a run's first few fights the enemy does not use them: see 2026-12-11 below.) Not every enemy's trick is a jam or a cut: Thornling's is thorns, and four of the six enemies the designer chose on 2026-12-12 carry a stagger, piercing hits, burn or doubling at half health, as the designer saw when choosing them (see below).
-- **The enemy's board changes each round** (2026-12-07, chosen from three options): it adds or moves a piece, and the players see the new board before they adjust.
+- ~~**The enemy's board changes each round** (2026-12-07, chosen from three options): it adds or moves a piece, and the players see the new board before they adjust.~~ Replaced on 2026-12-12: the enemy's board never changes during a fight (the designer: "Never during a fight").
 - **Fight rewards come from the same pool of pieces as the enemy** that was beaten (2026-12-07). Since 2026-12-08 that is one of the three pieces offered; see "Run" above.
 - **Effects trigger as they happen in the chain, not at the end of it** (2026-12-07). The designer's reason: players who do not block early enough in their chain may take damage even if their block is high later in the chain.
 - **The two sparks fire by distance** (2026-12-09, the designer's choice from four options, after asking why the boards took turns). A piece fires when its spark has travelled as far as that piece, so long pieces and long paths fire later, and where a piece sits on its board sets when it fires against the other board. The other three are under "Considered and not chosen". How distance is counted is Claude's; see "Enemy boards in the prototype".
-- **Fatigue** (2026-12-11). The designer: "After a few rounds start a fatigue system that damages both sides equally until one side wins".
+- **Fatigue** (2026-12-11). The designer: "After a few rounds start a fatigue system that damages both sides equally until one side wins". *By time since 2026-12-12 (decided): "after about 30 seconds of fight at normal speed, both sides start losing a growing share of their health every few seconds."*
 - **No complex mechanics from enemies early in a run** (2026-12-11). The designer: "Complex Mechanics like jamming shouldn't be available for enemies until after the first few fights". What counts as complex is Claude's; see "Enemy boards in the prototype".
 - **The first few fights are the first 2** (2026-12-11). Asked whether 3 was right, the designer chose "First 2 fights: tricks arrive sooner."
 - **The first 2 fights have a big plain hit instead of tricks** (2026-12-12). Asked what a run's first 2 fights should have, now that enemies have aimed threats and those fights have no tricks, the designer chose "A big plain hit only: one heavy ordinary hit a round that block answers, with no aiming and no marked lanes until fight 3." How the prototype does it is proposed; see "Threats".
@@ -236,7 +237,7 @@ Everything below was chosen by Claude to make the prototype playable. **All of i
 - **Rare pieces:** each player has a 50% chance per deal of one extra, rare piece, marked with a star. It is generated from the deal's number: a random continuous shape of 5 to 8 cells with no holes, at most 4 by 4, with one to three sockets and up to three tabs. Its strength is worked out, not chosen. It starts at 30 per cell (6 until 2026-12-12). Then one percentage is added up: 8% for every corner in its outline beyond the 4 of a plain block, 40% for each extra socket, and by tabs +75% for none, nothing for one, -30% for two and -50% for three. The result is capped at 600 (120 until 2026-12-12), twice the strongest written piece. Those numbers are in `content/rules.json`. (At first the bonuses multiplied each other, and one piece came out near 190.)
 - **Charge:** each piece on the path adds 1 for the pieces after it on its branch. Each of the first 4 points adds 20% to a piece's amounts, each of the next 4 adds 10%, and each point after that adds 3%. So Charge 4 is +80%, Charge 8 is +120% and Charge 20 is +156%. (Until 2026-12-06 every point added 20%, which ran away on long paths.) One long path through everybody's pieces is therefore worth more than several short ones, which is the main reason for players to link their pieces together.
 - **Effects:** damage (sometimes several hits), block, weaken (for the rest of the round the other side's hits do that percent less, to a most of 75%), extra Charge, thorns (for the rest of the round the other side takes that much for every hit it lands), the jam and the cut described under "Enemy boards in the prototype", and the ones listed under "The new pieces" and "Healing and the newer effects". No piece a player can have heals. A piece means the same on either side's board: damage goes to the other side, and block to its own. Four written pieces are **anchored** (Keystone, Rivet, Mooring, Stockade), and so is Gorehorn's own piece, Gore (since 2026-12-12): they cannot be jammed or staggered.
-- **Health:** one shared pool, 200 per player (40 until 2026-12-12, when every amount was multiplied by 5; 30 until 2026-12-07, raised because an enemy board lands many small hits and some always get through). Block lasts for the round.
+- **Health:** one shared pool, 200 per player (40 until 2026-12-12, when every amount was multiplied by 5; 30 until 2026-12-07, raised because an enemy board lands many small hits and some always get through). Block lasts for the round. *(Since 2026-12-12 block lasts the whole fight: see "Separate spark timers".)*
 - ~~**Adjustments:** 2 per player per round. One adjustment moves and turns one of your own pieces, or takes it off the board.~~ None since 2026-12-12: nothing moves in a fight.
 - **Spare pieces:** every piece not on the board. There is no limit yet.
 - **Enemies:** fourteen, in three tiers, each with a board of its own: eight ordinary (Bramble Brute, Mire Toad, Thornling and Shearwing on every floor; since 2026-12-12 Hookbill and Bore Weevil on floor 2 only, Ash Moth and Gorehorn on floor 3 only), three hard (Lockjaw on every floor, Twinscale on floor 2, Hollow Mantis on floor 3) and three bosses (since 2026-12-11). Until 2026-12-12 there were eight: four ordinary, one hard and three bosses. See "Enemy boards in the prototype" below.
@@ -660,6 +661,8 @@ Health lost in each of the first three fights, alone: Stoker 8.4 / 6.7 / 5.1 →
 
 ### Fatigue (built 2026-12-11)
 
+*Changed 2026-12-12: fatigue now comes by time, from about 30 seconds into a fight and every few seconds after (decided); see "Separate spark timers".*
+
 *Measured before "Bigger numbers (built 2026-12-12)": health and every amount were a fifth of today's, and the enemies' strength percents were the older ones.*
 
 Before this, a fight in which neither board could hurt the other never ended: nothing in the rules stopped it, and the automated party gave up at 40 rounds and counted it lost. Those stalemates were nearly all the runs lost at the first stop (about 4% of the Keeper's and the Weaver's runs). Asked what should happen, the designer decided fatigue (see "Combat"): after a few rounds both sides are damaged equally until one side wins. That much is **decided**. How it works below is **proposed** (Claude's, from the brief the designer's answer came with).
@@ -987,6 +990,8 @@ The designer's answer to question 20 ("One lasting walk"). `npm run test:e2e` bu
 
 ### Threats (built 2026-12-12)
 
+*Changed 2026-12-12 ("Separate spark timers"): the enemy's board never changes in a fight, so its threats do not move; a countdown counts its own side's sparks; a guard is a block or ward piece that has fired in its side's current spark.*
+
 The designer's answers 1 and 6 of the review ("Big aimed threats, shown"; countdown blows from "Arc and shorter fights") and the build answers of the same day (the big plain hit of the first 2 fights, dots for a countdown, a missed threat costs about a quarter of the party's health): those are **decided** (see "Combat"). Everything below, how they work, the pieces and every number, is **proposed**.
 
 **The rules.**
@@ -1053,6 +1058,8 @@ The designer's answers 1 and 6 of the review ("Big aimed threats, shown"; countd
 
 ### The spark show and the arranging trace (built 2026-12-12)
 
+*Changed 2026-12-12 ("Separate spark timers"): the show plays a whole fight, both sparks looping on their own timers; the tallies and the summary are the fight's.*
+
 The designer's answers 4 ("Full show": a visible spark, effects that fly to their target, hits sized by amount, Charge shown on the spark, and a round total afterwards; numbers only where a hit lands, never on pieces; nothing before the round), 14 (the trace: a faint spark that loops through the board while arranging, showing the path and glowing brighter as Charge grows, with no numbers and no result; it shows the firing order by motion) and 13 (no sound yet) are **decided**. How it is shown below, and every number, is **proposed**. The lesson fights of answer 14 are a later piece of work.
 
 **In a round.**
@@ -1071,6 +1078,8 @@ The designer's answers 4 ("Full show": a visible spark, effects that fly to thei
 **Not done:** "hold to fast-forward" (2× and Skip stand in for it), short labels at the point of impact in place of the ticker's sentences (the ticker stays; only "Stopped" is said on the board), small events quicker and big ones with a beat of anticipation (the rules' time is kept; only the hit-stop adds to it), a countdown's dot burning down and amounts carried into a round (no carried amounts yet).
 
 ### The fight arc and shorter floors (built 2026-12-12)
+
+*Changed 2026-12-12 ("Separate spark timers"): Lasting is retired (block lasts the whole fight, and burn halves each time its side's spark starts again), and fights are measured in seconds, not rounds.*
 
 The designer's answers 6 ("Arc and shorter fights") and 16 ("Cut to 5-6 stops") of the review, the build answers "6, last is a rest or shop" and "Keep as a safety net: it stays but starts later", and the four answers asked after threats went live (block softens a smash, the big hit at about 10%, bosses keep both threats, a sever only slows): those are **decided** (see "Run" and "Combat" under "Decided so far"). Everything below, how they were built and every number, is **proposed**. The decided target that each class alone wins 30% to 40% of runs for the automated player stands.
 
@@ -1199,6 +1208,8 @@ For the Stoker, four decisions now move runs won beyond the noise (about ±17 po
 **Not known:** whether a smash that block softens still feels like a threat (for a party whose block is up it now costs little); whether a run of about an hour is long enough for the designer's 1 to 2 hours; whether Lasting reads well, and whether players notice carried burn and thorns, which show only in the log; whether the Keeper's slow early fights should be answered by its pieces rather than by enemies.
 
 ### Path-reading pieces (built 2026-12-12)
+
+*Changed 2026-12-12 ("Separate spark timers"): what these pieces read "this round" they now read in their side's current spark; Ignite adds burn stacks.*
 
 The designer's answers 2 ("Path-reading pieces") and 10 ("Signature piece each") of the review, and the answers of the same day on smashes ("Hit harder"), plain pieces ("Retire about 10"), the signature piece ("Always on the starting shelf"), sockets ("Sockets rolled side by side") and tabs (against the edge or a flat side): those are **decided** (see "Decided so far"). Everything below, how they were built, the pieces and every number, is **proposed**.
 
@@ -1338,7 +1349,7 @@ The designer's answer to question 15 of the review ("All of it": moving transiti
 The decisions are under "Decided so far" ("Nothing moves in a fight" under "Combat", "A hard fight is called an elite fight" under "Run"). How they were built, and every number below, is **proposed**.
 
 - **No adjustments.** The rules have no adjustment in a fight any more: no `adjust` action, no adjustments left per player, no `adjustmentsPerRound`. Arranging (`arrange`) is refused once the fight begins, in both modes, and a round leaves the party's board as it was. The fight no longer keeps its own list of pinned pieces; the pins shown in a fight are the run's (pieces that stay put after an earlier fight). The run's version went from 12 to 13, so saved runs from before are dropped.
-- **The fight screen.** No "Spare pieces" button or drawer, no spare pieces under the board on a wide screen, no adjustments-left line, no "Costs 1 adjustment." or "no adjustments left"; a tapped piece's card says what the piece does, with only "Close" (no "Turn" or "Take off"), and a tap on the board only opens or closes a card. Before the fight the arranging screen is as it was. The "Play round" and "Speed" buttons stay until the rounds play by themselves (a package of its own). The browser walk checks, at the first round of its fight, that there are no spare pieces and that a tapped piece's card has nothing to move it with.
+- **The fight screen.** No "Spare pieces" button or drawer, no spare pieces under the board on a wide screen, no adjustments-left line, no "Costs 1 adjustment." or "no adjustments left"; a tapped piece's card says what the piece does, with only "Close" (no "Turn" or "Take off"), and a tap on the board only opens or closes a card. Before the fight the arranging screen is as it was. The "Play round" and "Speed" buttons stay until the rounds play by themselves (a package of its own). *(Built the same day: see "Separate spark timers". There is no "Play round" any more.)* The browser walk checks, at the first round of its fight, that there are no spare pieces and that a tapped piece's card has nothing to move it with.
 - **The automated party** arranges before each fight and then only plays rounds; `npm run sim` has one party per enemy, and the choice report has no "adjusting" row.
 - **Words.** "Elite" on the map and its legend, "go to the elite fight" while waiting for the others, "Then an elite fight, with a rare piece on offer if you win." where an event sets one up. The stage's ending for one is called `elite`. Lull's words were "This round, the opponent deals -20% damage"; a weaken now reads "This round, the opponent deals 20% less damage" (and in the log "the opponent deals 20% less damage").
 
@@ -1362,6 +1373,106 @@ The decisions are under "Decided so far" ("Nothing moves in a fight" under "Comb
 ### The party's health at rests and events (built 2026-12-12)
 
 The designer (2026-12-12): "You need to be able to see your health at rest sites." **Decided.** Until then a rest, like every event, showed the party's health only as the small "106 / 200" pill in the status line at the top right, beside the coins: on a phone above the event's text, and on a wide screen across the window from the choices; for the moment the screen changed, the map still lay over it; and the choices ("Heal 60.", "+20 max health.") did not refer to it. How it is now is **proposed**: on every event, a rest included, the party's health is a bar made like the party's in a fight (the heart, a green bar, "106 / 200" in it), on a white card between the event's text and its choices, and after a choice between the text and what came of it, so a rest's heal shows at once. The status line leaves out its health pill on those screens, as it does in a fight, so the health is shown once. The map, the shops and the reward still show it in the status line, and a fight in its bar. The browser walk checks that the event shows the party's health in the window, by its choices, with what the run has, and waits for a screen's moving transition to finish before each screenshot.
+
+### Separate spark timers (built 2026-12-12)
+
+**Decided** (the designer's words, 2026-12-12):
+- 22:52: "I want the rounds to happen automatically and pieces cant be moved during combat ever" (the second half was built first: see "Nothing moves in a fight").
+- 22:53: "As soon as the last spark ends, start it again until the combat ends. Your spark and your opponents trigger on separate timers".
+- How long effects last, with no rounds: "Block lasts until combat ends. Other effects last a fixed number of sparks. For example, burn ticks every time the opponents spark restarts and then loses half its stacks".
+- When the enemy's board changes: "Never during a fight" (it lays out its board once; the party reads it before the fight and it stays).
+- Fatigue: "After a set time: after about 30 seconds of fight at normal speed, both sides start losing a growing share of their health every few seconds."
+
+Everything below, how it is built and every number, is **proposed**.
+
+**The rules** (`playFight` in `src/rules/fight.ts`).
+- A fight is one timeline in beats. Each side's spark sets off at beat 0 and runs its path as before (it spreads from the socket, splits at once, and a piece fires as it is reached). As soon as the last of its branches has crossed its last piece, that side's spark starts again from its entries. Nothing on either board changes in a fight, so a side's spark always takes as long (`sparkLength`): a side with a shorter path fires more often.
+- A spark takes at least 6 beats (`rules.fight.leastBeats`; 4 was tried first, see the tuning), so a side with little or nothing on its path does not start again at once.
+- The rules play the whole fight at once, as the fight starts: `beginFight` (the action) gives the run with the fight as it ended and every event, with its time and its side's spark number. The fight keeps the health each side began with (`Fight.start`), so it can be played again from its start (`fightAtStart`), which gives the same result on any device (a whole-run test checks it after every fight). A fight with no fatigue that has not ended by beat 2000 is lost by the party (`mostBeats`; only the tests' fights have no fatigue).
+- At one moment: sparks that start again first (the party's, then the enemy's), then pieces (the party's first, and on one board in the order of the path), then fatigue (the enemy's first).
+- **Block lasts the whole fight** (decided): it piles up and only hits use it.
+- **What a side holds for a while** lasts until that side's spark has started again once (`rules.fight.lasts`, 1 and 1): what lands on a side (weaken, expose, a jam, a cut, a sever, a stagger) until its own spark starts again; what a side gives itself (thorns, a ward, an echo) the same, by its own sparks. A ward, an echo or a stagger not used up by then is gone.
+- **Burn** (decided: "ticks every time the opponents spark restarts and then loses half its stacks"): stacks on a side. Each time that side's spark starts again it takes damage equal to its stacks, which then halve, rounded down; a side's first spark has nothing to tick. Burn is not a hit: block does not stop it (proposed, since block now piles up all fight; until now block stopped burn), and thorns, wards, weaken and expose do not touch it. Ignite adds stacks as before.
+- **What was "this round" is now "this spark"** for a side's own bookkeeping: Charge, each socket firing once, the record that path-reading payoffs read, Ignite, Prime and Barb, and the guards that stop a smash (a block or ward piece that has fired in its side's current spark). `grow` ("+N per round") is "+N per spark" of its side.
+- **Countdowns** count their own side's sparks: a countdown of 2 waits two sparks and fires in the third, then starts again; one that is due and does not fire (jammed, staggered) stays due.
+- **The enemy's board never changes in a fight** (decided): it is laid out once (`makeFoe`, its threats aimed at the party's board as it stands when the fight is met) and stays. The board changes between rounds (`changeFoe`, the threat's move, the white ring on new or moved pieces) are gone, with `foe.changesPerRound` and `foe.movePercent`. The threat marks on the party's board stand for the whole fight.
+- **Fatigue by time** (decided): from beat 62 of an ordinary fight (30 seconds at the normal speed of 480 ms a beat), 104 of an elite fight (50 s) and 125 of a boss's (60 s), and every 6 beats (about 3 s) after: 4% of each side's full health the first time and 2 points more each time after (`fatigue` in `content/run.json`). Not a hit, the enemy first, as before.
+- **Lasting is retired** (it was "half carries into the next round"): block lasts anyway and burn wears off by halving. The keyword, the flag and `Fight.carry` are gone; the pieces that had it were retuned (below).
+- **No rounds:** `fightRound`, `playRound`, `clash`, the `round` action and `Fight.round` are gone; `Fight.sparks` says how many sparks each side started, `Fight.beats` when it ended and `Fight.tired` how many times fatigue came. The run's version went from 13 to 14.
+- **Enemy health for a bigger party** (`enemyHealthExtraPlayerPercent`, which replaces `enemyHealthPerExtraPlayerPercent`): an enemy has its one-player health, and 35% of that again for every player beyond the first (it had as many times its one-player health as there were players). A bigger party's path is longer, so it fires less often, and parties won 20% to 35% of runs with the old numbers.
+
+**The screens.**
+- The arranging screen's button is "Fight". Once pressed, the fight plays to its end with no button between its sparks: both sparks loop on the stage, each on its own timer. Speed (1×, 2× and 4×; the setting has "Fastest") can be changed while it plays: the show goes on from where it was. Skip goes to the end. Then the ending and the result's dialog, as before.
+- The director makes the cues of the whole fight at once (a fight ends, by fatigue at the latest, so they are a few thousand plain objects at most) and the player starts them by index, so a long fight costs no more a frame. Hit-stops: at most 3 in each of the party's sparks. Pieces punch from softly again at each new spark.
+- The tallies by the bars count the whole fight, burn included (fatigue not). "You dealt X, took Y." is in the result's dialog (and its panel once closed) and the last line of the Combat log.
+- The Combat log is the whole fight, newest first, under a heading for each of the party's sparks ("Your spark 3"), with the enemy's events in between in time order. It is made from the fight itself (played again from its start), so it is there after a reload and for a guest who joins after the fight.
+- The Fatigue chip shows beside "Its board" from the moment fatigue first comes, while the fight plays.
+- The enemy card's one line is "It keeps this board all fight." (was "Its board changes every round.").
+- The result reads "Shearwing fell in your spark 3, with the party on 191 of 200 health." or "Shearwing won in its spark 7." (was "in round N").
+- Online: the host plays the fight and sends it with its events; guests watch; nothing waits on every player between "Fight" and the result.
+- A reload while a fight plays goes straight to its result (the run is kept as the fight ended); the browser walk checks it.
+
+**Words changed.**
+- Weaken: "This round, the opponent deals N% less damage" → "The opponent deals N% less damage until its spark starts again". Expose: "This round, the opponent takes +N% damage" → "The opponent takes +N% damage until its spark starts again". Thorns: "This round, the opponent takes N damage each time it hits you" → "The opponent takes N damage each time it hits you, until your spark starts again". Ward: "Ignore the next hit this round" → "Ignore the next hit, until your spark starts again".
+- Jam, cut, sever: "This round, the opponent's pieces in the same columns …" → "The opponent's pieces in the same columns …, until its spark starts again". Clear: "Clear the opponent's effects from your board this round" → "Clear the opponent's jams and cuts from your board".
+- Burn: "This round, the opponent takes N damage whenever one of its pieces fires" → "Burn N", with a **Burn** chip: "Each time the opponent's spark starts again, it takes damage equal to its Burn, which then halves." In the log: "N burn on the opponent", and "You take N damage from burn." / "It takes N damage from burn." as a side's spark starts again.
+- Payoffs: "… before it this round" → "… before it in this spark". Grow: "+N per round" → "+N per spark". Countdown: "Fires this round." / "Fires in 2 rounds." → "Fires in every third spark." (and "every second", "every 5th").
+- Fatigue chip: "Both sides lose health at the end of each round, more each round." → "Both sides lose health every few seconds, more each time." The Lasting chip is gone.
+- The tally's tooltip: "Dealt this round: N" → "Dealt in this fight: N". Settings: "How fast a round plays back." → "How fast a fight plays back.", with Normal, Fast and Fastest.
+- When the words say "until its spark starts again", the rule's number is 1; with another number they say "until its spark has started again twice" (`untilText`).
+
+**The automated party** scores a board by playing the first 48 beats (about 23 s) of the fight against the enemy's opening board (`LOOK_AHEAD` in `scripts/bot.ts`), and drafts by the same score; the enemy's countdown threats land within that stretch, so the old "every countdown due" trick is gone.
+
+**Tuning** (content and the proposed rule numbers only; the automated party alone, pieces free to move, seeds 2000 onwards).
+- Straight after the rules changed, with the old content: Stoker 85%, Keeper 85%, Skirmisher 55%, Weaver 50%, Stoker and Keeper 60% (20 runs each); ordinary fights 8 to 10 s at normal speed.
+- **Block**: every block amount ×0.6 (Lasting block ×0.9), and a point of block counts 5/3 in `pieceStrength` (was 1), so every piece's strength stayed where it was and the strength rules still hold. Block per-amounts of payoffs ×0.6. Generated rare pieces get 3/5 of their block share.
+- **Burn**: every burn ×2 (Lasting burn ×3), counted as 2 a point in `pieceStrength` (was 4): about twice its stacks in all. Lasting thorns ×1.5 (Plating, Thorn Mantle).
+- **Bash** (with block piling up all fight it grew without end: 1,280 damage a Keeper fight): Ram 80% → 25%, Battering Ram 40% → 13%, Citadel 40% → 13%; a point of percent counts 8/5 in `pieceStrength` (was 1/2).
+- **Ignite**: Tinder 40 → 25, Firestarter 25 → 15, Flashpoint 50 → 30 (burn did most of a Stoker's damage).
+- **Keeper Barb**: Barbed Wire 40% → 30%, Palisade 25% → 18%.
+- **Skirmisher**: plain damage ×1.25 (Cyclone 60 → 72, Crossroads 120 → 139 and Thunderhead 45 → 46, held there by the strength rules), path-reading damage ×1.5 (Flurry 8 ×3 +4 → 12 ×3 +6, Coup de Grace 45 +6 → 68 +9, Crescendo 35 +10 → 52 +15, Thousand Cuts 12 ×4 +4 → 18 ×4 +6, Duelist 40 → 60, Lunge 8 ×2 → 12 ×2).
+- **Weaver**: path-reading damage and block ×1.6 after the block cut (Spindle 45 +40 → 73 +65; Bobbin and Loom back about where they were).
+- **Enemies** (`content/run.json`): health ordinary 25% → 45% (+6% → +10% a stop), elite 35% → 60% (+6% → +10%), boss 75% → 120%; strength ordinary 18% → 20%, elite 17% → 21%, boss 28% → 33%.
+- The shortest spark 4 → 6 beats: small enemy boards (2 to 4 pieces) fired more often than a party's, and the Skirmisher, with little block, won 13%; at 6 it won 30%.
+
+**Measured after tuning** (50 runs a class alone, the same seeds):
+
+| Party | Runs won | Ordinary fights, median | Elite | Boss | Sparks a fight (party / enemy), ordinary | Fatigue dealt the last blow (ordinary / elite / boss) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stoker | 32% | 11.5 s | 20.2 s | 23.0 s | 4.5 / 5.2 | 2% / 8% / 3% |
+| Keeper | 40% | 19.7 s | 29.8 s | 35.5 s | 6.7 / 8.2 | 12% / 9% / 7% |
+| Skirmisher | 28% | 12.5 s | 19.2 s | 24.5 s | 4.8 / 5.5 | 5% / 2% / 5% |
+| Weaver | 34% | 14.4 s | 20.6 s | 26.9 s | 5.0 / 5.9 | 5% / 4% / 7% |
+| Stoker and Keeper | 36% | 14.4 s | 22.1 s | 27.4 s | 4.4 / 5.4 | 3% / 2% / 4% |
+
+Skirmisher and Weaver 33%, Keeper and Weaver 37% (30 runs, just before the last Keeper and Weaver change); one of each class 25% (12 runs). Lone runs died on every floor; no floor is a wall.
+
+**Path length** (every fight of 20 runs of each class alone; the party's spark length in beats):
+
+| Party's spark | Fights | Pieces reached | Won | Dealt a second | Taken a second |
+| --- | --- | --- | --- | --- | --- |
+| 6 (the least) | 299 | 4.0 | 90% | 107 | 3.1 |
+| 7 to 9 | 347 | 6.1 | 97% | 142 | 2.2 |
+| 10 to 12 | 87 | 7.9 | 95% | 154 | 1.9 |
+| 13 to 16 | 19 | 9.8 | 89% | 144 | 2.7 |
+
+The enemy's spark averages 6.3 beats. Damage a second rises with a longer path up to about 12 beats and then flattens: a longer path brings more Charge and more pieces but fires less often. (Longer paths are also later in a run, against stronger enemies, so this is not a clean experiment.) The strength rules (more inputs stronger, more outputs weaker, no output strongest, complex shapes stronger) still hold in the content tests, but a piece's size now costs time as well as giving it bigger numbers: a big piece slows its branch by a beat a cell. **For the designer:** whether the strength rules should price in what a piece's cells cost in speed, and whether a no-tab piece (which ends its branch) is now worth more or less than the rules say.
+
+**Which decisions matter** (`npm run sim:choices`, 30 runs, one Stoker):
+
+| Variant | Runs won | Change | Noise (2 SE) | Bosses beaten a run | Change | Noise (2 SE) | Health lost a fight | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| normal | 12 of 30 (40%) | | | 1.87 | | | 37.9 | |
+| careless start | 13 of 30 (43%) | +3 pts | ±25 pts | 1.83 | -0.03 | ±0.61 | 39.8 | empty (within noise) |
+| careless shop | 11 of 30 (37%) | -3 pts | ±25 pts | 1.77 | -0.10 | ±0.60 | 36.4 | empty (within noise) |
+| careless rewards | 9 of 30 (30%) | -10 pts | ±24 pts | 1.53 | -0.33 | ±0.59 | 40.0 | empty (within noise) |
+| careless path | 15 of 30 (50%) | +10 pts | ±26 pts | 1.93 | +0.07 | ±0.61 | 38.0 | empty (within noise) |
+| careless arrange | 0 of 30 (0%) | -40 pts | ±18 pts | 0.17 | -1.70 | ±0.45 | 68.9 | matters |
+| careless events | 13 of 30 (43%) | +3 pts | ±25 pts | 1.93 | +0.07 | ±0.59 | 38.0 | empty (within noise) |
+
+(Measured just before the last Keeper Barb and Weaver change, which do not touch a lone Stoker's pieces.)
+
+**Not met or not known.** The Keeper's fights are the longest (median 20 s) and fatigue deals the last blow in 12% of its ordinary fights: its block piles up and few enemies get through it, so it wins slowly. The Skirmisher and the Weaver are at the low end of 30% to 40%, and the noise is about ±13 points at 50 runs. Whether one spark of a jam, a weaken or a stagger is long enough to matter now that the two sides' sparks drift apart (`lasts` is a number in the rules), and whether burn that ignores block is right, are open.
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.

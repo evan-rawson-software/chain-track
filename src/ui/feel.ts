@@ -1,6 +1,6 @@
 // Screen feel (2026-12-12, the owner's "All of it": moving transitions, feedback on every action, reward cards
 // that deal in, tiered endings, and a trophy frame on the enemy's own piece). What is here is how the screens move
-// outside a round; how a round and the endings of a fight move is the stage's (stage/director.ts, stage/player.ts).
+// outside a fight; how a fight and its ending move is the stage's (stage/director.ts, stage/player.ts).
 // It holds no rules and changes nothing: it only moves what the screens have drawn. Every motion here is absent under
 // reduced motion and finished at once by a tap. How each looks and every time is proposed.
 //

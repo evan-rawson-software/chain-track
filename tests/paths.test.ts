@@ -1,10 +1,12 @@
 // Path-reading pieces (proposed, 2026-12-12): set-ups that mark the pieces after them on their branch, payoffs that
-// read what fired before them this round, and the record of the round that they read.
+// read what fired before them in this spark of their side, and the record of the spark that they read.
 import { describe, expect, it } from 'vitest';
-import { clash, effectsAt, playRound, resolveChain, startFight } from '../src/rules';
+import { effectsAt, playFight, resolveChain, startFight } from '../src/rules';
 import { effectStrength, readsPath } from '../src/rules';
 import type { Effect, Fight, FightEvent } from '../src/rules';
-import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
+import { board, testDefs as defs, firstSparks, testEnemy, testRules as rules } from './helpers';
+/** Each side's first spark: what a round was before 2026-12-12. */
+const playRound = (f: Fight, _defs = defs, _rules = rules) => firstSparks(f);
 
 type B = ReturnType<typeof board>;
 const run = (b: B) => resolveChain(b, defs, rules);
@@ -36,12 +38,12 @@ describe('Ignite', () => {
     ]);
   });
 
-  it('works on the enemy\'s board: the party burns once the enemy\'s ignited attack has fired', () => {
+  it('works on the enemy\'s board: the party burns as its spark starts again once the enemy\'s ignited attack has fired', () => {
     // The enemy's ign fires at beat 0 and its ee at beat 1 (12 damage, and burn 5 on the party: ign has no Charge).
-    // The party's pieces at beats 0 and 1 fire before it; the one at beat 2 pays 5.
-    const r = playRound(fight(['blk@0,1', 'blk#2@1,1', 'blk#3@2,1'], ['ign@0,1', 'ee@1,1']), defs, rules);
-    const party = pieceEvents(r.events).filter((ev) => ev.side === 'party');
-    expect(party.map((ev) => ev.burnTaken)).toEqual([0, 0, 5]);
+    // The party's spark starts again at beat 4 and takes the 5.
+    const r = playFight(fight(['blk@0,1', 'blk#2@1,1', 'blk#3@2,1'], ['ign@0,1', 'ee@1,1']), defs, rules, 5);
+    const ticks = r.events.filter((ev): ev is Extract<FightEvent, { type: 'spark' }> => ev.type === 'spark' && ev.side === 'party').map((ev) => ev.burnTaken);
+    expect(ticks).toEqual([0, 5]);
   });
 });
 
@@ -80,7 +82,7 @@ describe('Barb', () => {
   });
 });
 
-describe('payoffs that count what fired before them this round', () => {
+describe('payoffs that count what fired before them in this spark', () => {
   it('count burn: pieces that added burn, an ignited attack included', () => {
     // perburn: 10 + 5 for the one burn piece before it, at Charge 1.
     expect(results(board(1, ['burn@0,1', 'perburn@1,1']))[1]).toBe('perburn: damage 18');
@@ -138,19 +140,20 @@ describe('Alone', () => {
   });
 });
 
-describe('the record of a round', () => {
+describe('the record of a spark', () => {
   it('lists each side\'s firings in order, with what each landed, its branch, its hits and whether the spark looped back into it', () => {
     const LOOP = ['twin@0,1', 'bend@1,1', 'bend#2@1,2:1', 'bend#3@0,2:2'];
     const f = startFight(board(1, LOOP), testEnemy(1000), rules, defs, { foe: board(1, ['fork@0,1', 'se@0,0', 'blk@1,0', 'ne@0,2', 'ee@1,2']), party: { health: 500, maxHealth: 500 } });
-    const c = clash(f, defs, rules);
-    expect(c.record.party.map((f) => `${f.uid} ${f.branch} ${f.hits} ${f.loop}`)).toEqual(['twin 0 1 false', 'bend 0 1 false', 'bend#2 0 1 false', 'bend#3 0 1 false', 'twin 0 1 true']);
+    const c = playFight(f, defs, rules, 5);
+    expect(c.record.party[0].map((f) => `${f.uid} ${f.branch} ${f.hits} ${f.loop}`)).toEqual(['twin 0 1 false', 'bend 0 1 false', 'bend#2 0 1 false', 'bend#3 0 1 false', 'twin 0 1 true']);
     // The enemy's split starts two branches: each is named by its first stop on the path. They fire in time order.
-    expect(c.record.foe.map((f) => `${f.uid} ${f.branch} ${f.kinds.join('+')} ${f.main}`)).toEqual(['fork 0 damage damage', 'se 1 damage damage', 'ne 3 damage damage', 'blk 1 block block', 'ee 3 damage damage']);
+    expect(c.record.foe[0].map((f) => `${f.uid} ${f.branch} ${f.kinds.join('+')} ${f.main}`)).toEqual(['fork 0 damage damage', 'se 1 damage damage', 'ne 3 damage damage', 'blk 1 block block', 'ee 3 damage damage']);
   });
 
-  it('is made afresh each round', () => {
-    const one = playRound(fight(['ee@0,1'], []), defs, rules).fight;
-    expect(clash(one, defs, rules).record.party).toHaveLength(1);
+  it('is made afresh each time the side\'s spark starts again', () => {
+    const r = playFight(fight(['ee@0,1'], []), defs, rules, 12);
+    expect(r.record.party.map((spark) => spark.length)).toEqual([1, 1, 1]);
+    expect(r.record.party.map((spark) => spark[0].time)).toEqual([0, 4, 8]);
   });
 });
 

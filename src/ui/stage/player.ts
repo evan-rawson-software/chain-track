@@ -1,26 +1,23 @@
-// The player: shows a round that the rules have already played. It asks the
-// director for the round's cues and plays them against the stage in one
-// requestAnimationFrame loop: the sparks run, pieces fill and punch as they are
-// crossed, what they do flies to where it lands, the bars, numbers, block
-// counters and jams follow, and the ticker says what each piece did. Speed,
-// Skip, hit-stops and reduced motion are handled here and nowhere else. When
-// the last cue has played, the round goes into the Combat log and the screen
-// takes over again.
+// The player: shows a fight that the rules have already played (2026-12-12: fights have no rounds; each side's spark
+// starts again on its own timer until one side falls). It asks the director for the fight's cues and plays them
+// against the stage in one requestAnimationFrame loop: the sparks run, pieces fill and punch as they are crossed, what
+// they do flies to where it lands, the bars, numbers, block counters and jams follow, and the ticker says what each
+// piece did. Speed (which can change while the fight plays), Skip, hit-stops and reduced motion are handled here and
+// nowhere else. When the last cue has played, the fight goes into the Combat log and the screen takes over again.
 //
 // It also plays the arranging trace (`syncTrace`): the faint spark that loops
 // through the party's board while it can be arranged, from the director's
 // `traceOf`. It is handed to the browser as endless Web Animations, so it costs
 // no frame loop.
 
-import { bossPrize, defOf, resolveChain } from '../../rules';
+import { bossPrize, defOf, fightAtStart, playFight, resolveChain } from '../../rules';
 import type { Board, Connector, Fight, FightEvent, Run, SideName } from '../../rules';
 import { content } from '../../rules/content';
-import { storeLog } from '../appstate';
-import type { App } from '../appstate';
+import type { App, LogSpark } from '../appstate';
 import { h } from '../dom';
 import { BOARD, BOARD_CELL, CELL, INK, MARGIN } from '../draw';
-import { roundLine, roundSummary } from '../text';
-import { direct, endingOf, endState, PIECE_BEAT, traceOf } from './director';
+import { fightLine, fightSummary } from '../text';
+import { direct, endingOf, endState, PIECE_BEAT, totalsOf, traceOf } from './director';
 import type { Cue, Ending, Tone } from './director';
 import type { Stage } from './stage';
 
@@ -60,7 +57,7 @@ export function makePlayer(app: App, stage: Stage) {
 
   /** The words for an event, in the Combat log's style. */
   function line(ev: FightEvent, f: Fight): string {
-    return roundLine(
+    return fightLine(
       ev,
       (p) => {
         const ours = p.side === 'party';
@@ -74,10 +71,11 @@ export function makePlayer(app: App, stage: Stage) {
   const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /**
-   * Show a round that has been played. `fight` is the fight as it stood before the round. Both sparks run at once
-   * and keep the rules' time: pieces reached at the same moment fire together.
+   * Show a fight that has been played. `fight` is the fight at its start (`fightAtStart`). Both sparks run on their own
+   * timers and keep the rules' time: pieces reached at the same moment fire together. The speed can change while it
+   * plays: the fight is then shown on from where it had got to, at the new speed.
    */
-  async function playRound(fight: Fight, events: FightEvent[]): Promise<void> {
+  async function showFight(fight: Fight, events: FightEvent[]): Promise<void> {
     state.playing = true;
     state.skip = false;
     state.selected = null;
@@ -87,25 +85,54 @@ export function makePlayer(app: App, stage: Stage) {
     root.querySelector('.enemy')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 
     const reduced = reducedMotion();
-    const cues = direct({ fight, events, defs: app.defs, beat: PIECE_BEAT, speed: state.speed, reducedMotion: reduced, line: (ev) => line(ev, fight) });
     if (stage.on) {
       stage.busy = true;
-      // What each side loses this round counts up from nothing.
+      // What each side loses in the fight counts up from nothing.
       stage.setTally('party', null);
       stage.setTally('foe', null);
       try {
-        await play(cues, reduced);
+        /** How far into the fight the show has got, in beats, when the speed changed. */
+        let from = 0;
+        for (;;) {
+          const speed = state.speed;
+          const beat = PIECE_BEAT / speed;
+          const cues = direct({ fight, events, defs: app.defs, beat: PIECE_BEAT, speed, reducedMotion: reduced, line: (ev) => line(ev, fight) });
+          const stopped = await play(cues, reduced, Math.round(from * beat), () => state.speed !== speed);
+          if (stopped === null) break;
+          from = stopped / beat;
+        }
       } finally {
         stage.busy = false;
       }
     }
-
-    // The Combat log keeps every round of the fight, newest first, each in the order things happened, then what it came to.
-    const sum = cues.find((c): c is Extract<Cue, { kind: 'summary' }> => c.kind === 'summary');
-    const lines = events.map((ev) => line(ev, fight)).filter((l) => l !== '');
-    state.log = [{ round: fight.round, lines: sum ? [...lines, roundSummary(sum.dealt, sum.took)] : lines, ...(sum ? { dealt: sum.dealt, took: sum.took } : {}) }, ...state.log];
-    if (state.run) storeLog(state.run, state.log);
+    state.log = logOf(fight, events);
     state.playing = false;
+  }
+
+  /**
+   * The Combat log of a fight (the owner's choice: the whole fight, newest first): its events in the order they
+   * happened, under a heading for each of the party's sparks, newest first, with the enemy's in between; the last line
+   * of all says what the fight came to. `fight` is the fight at its start.
+   */
+  function logOf(fight: Fight, events: FightEvent[]): LogSpark[] {
+    const sections: LogSpark[] = [];
+    for (const ev of events) {
+      if (ev.type === 'spark' && ev.side === 'party') sections.push({ spark: ev.spark, lines: [] });
+      const text = line(ev, fight);
+      if (text === '') continue;
+      if (sections.length === 0) sections.push({ spark: 1, lines: [] });
+      sections[sections.length - 1].lines.push(text);
+    }
+    const kept = sections.filter((s) => s.lines.length > 0);
+    const { dealt, took } = totalsOf(fight, events);
+    if (kept.length > 0) Object.assign(kept[kept.length - 1], { lines: [...kept[kept.length - 1].lines, fightSummary(dealt, took)], dealt, took });
+    return kept.reverse();
+  }
+
+  /** The Combat log of a fight that has been played, without showing it: played again from its start (after a reload, or for a guest who joins after it). */
+  function logFor(f: Fight): LogSpark[] {
+    const start = fightAtStart(f);
+    return logOf(start, playFight(start, app.defs, content.rules).events);
   }
 
   /**
@@ -113,16 +140,16 @@ export function makePlayer(app: App, stage: Stage) {
    * moves smoothly in between (a spark along its track, a piece's fill, a bolt in flight) is handed to the browser as
    * a Web Animation started at the right point, so the loop itself does almost nothing between cues.
    */
-  function play(cues: Cue[], reduced: boolean): Promise<void> {
+  function play(cues: Cue[], reduced: boolean, from = 0, interrupt: () => boolean = () => false): Promise<number | null> {
     return new Promise((resolve) => {
-      let start = performance.now();
+      let start = performance.now() - from;
       let next = 0;
       let done = false;
       let frame = 0;
       let drawn = stage.drawnTimes;
       /** A hit-stop under way: when it began and ends, and the animations it has paused. */
       let hold: { from: number; until: number; paused: Animation[] } | null = null;
-      /** The heads and trails of the sparks running now, the bolts in flight and the puffs, and when each goes (round time). */
+      /** The heads and trails of the sparks running now, the bolts in flight and the puffs, and when each goes (fight time). */
       const sparks: { el: Element; until: number }[] = [];
       const lights: LightCue[] = [];
       const fizzled: { side: SideName; uid: string }[] = [];
@@ -135,7 +162,7 @@ export function makePlayer(app: App, stage: Stage) {
       /** Bolts to launch this frame: where they go is read for all of them before anything is added to the page. */
       let launching: BoltCue[] = [];
 
-      /** Where each board's points are in its spark layer: read once a round, since reading it makes the browser lay the page out. */
+      /** Where each board's points are in its spark layer: read once a fight, since reading it makes the browser lay the page out. */
       const places = new Map<SideName, Place | null>();
       const placeOf = (side: SideName): Place | null => {
         if (!places.has(side)) places.set(side, stage.inLayer(side));
@@ -334,7 +361,7 @@ export function makePlayer(app: App, stage: Stage) {
         }
       }
 
-      /** Hold the show still for a moment (a hit-stop): every animation on the stage pauses, and the round's clock stops. */
+      /** Hold the show still for a moment (a hit-stop): every animation on the stage pauses, and the fight's clock stops. */
       function holdFor(ms: number, now: number): void {
         if (hold) return;
         const paused = stage.element.getAnimations({ subtree: true }).filter((a) => a.playState === 'running');
@@ -342,7 +369,7 @@ export function makePlayer(app: App, stage: Stage) {
         hold = { from: now, until: now + ms, paused };
       }
 
-      /** Let a hit-stop go: the round's clock carries on from where it stopped. */
+      /** Let a hit-stop go: the fight's clock carries on from where it stopped. */
       function release(now: number): void {
         if (!hold) return;
         start += Math.max(0, Math.min(now, hold.until) - hold.from);
@@ -537,13 +564,16 @@ export function makePlayer(app: App, stage: Stage) {
             stage.setTally(cue.side, cue.value);
             break;
           case 'summary':
-            stage.setTicker([{ side: null, text: roundSummary(cue.dealt, cue.took) }]);
+            stage.setTicker([{ side: null, text: fightSummary(cue.dealt, cue.took) }]);
             break;
           case 'ticker':
             stage.setTicker(cue.lines);
             break;
-          // Fatigue and the result are shown by their bars and words; the cues are there for what comes later (sound, a bigger show).
+          // Fatigue has started (2026-12-12: by time): its chip shows from now on. Its bars and words come as cues of their own.
           case 'fatigue':
+            for (const chip of root.querySelectorAll<HTMLElement>('[data-fatigue]')) chip.hidden = false;
+            break;
+          // The result is shown by its bars and words; the cue is there for what comes later (sound, a bigger show).
           case 'result':
           case 'end':
             break;
@@ -587,7 +617,7 @@ export function makePlayer(app: App, stage: Stage) {
         }
       }
 
-      function finish(): void {
+      function finish(stopped: number | null = null): void {
         if (done) return;
         done = true;
         cancelAnimationFrame(frame);
@@ -601,13 +631,19 @@ export function makePlayer(app: App, stage: Stage) {
           el.classList.remove('fizzled');
         }
         for (const f of floats) f.el.remove();
-        resolve();
+        resolve(stopped);
       }
 
       function step(now: number): void {
         if (done) return;
+        // The speed changed: stop here and say how far the show had got, so it can go on from there at the new speed.
+        if (interrupt() && !state.skip) {
+          release(now);
+          finish(now - start);
+          return;
+        }
         if (state.skip) {
-          // Skip: straight to how the round left things.
+          // Skip: straight to how the fight left things.
           release(now);
           for (const cue of endState(cues.slice(next))) startCue(cue, now - start, now);
           finish();
@@ -632,32 +668,41 @@ export function makePlayer(app: App, stage: Stage) {
         frame = requestAnimationFrame(step);
       }
 
-      // A page in the background gets no frames. One timer at the end of the round makes sure it still ends.
+      // Going on from part way through (the speed changed): the stage as the show had left it, and what was moving then.
+      if (from > 0) {
+        const at = cues.findIndex((c) => c.at >= from);
+        next = at < 0 ? cues.length : at;
+        const past = cues.slice(0, next);
+        const now = performance.now();
+        for (const cue of endState(past)) if (cue.kind !== 'end' && cue.kind !== 'summary') startCue(cue, from, now);
+        for (const cue of past) if ((cue.kind === 'trail' || cue.kind === 'spark' || cue.kind === 'light') && cue.end > from) startCue(cue, from, now);
+      }
+      // A page in the background gets no frames. One timer at the end of the fight makes sure it still ends.
       const last = cues.length > 0 ? cues[cues.length - 1].at : 0;
-      const held = cues.reduce((n, c) => n + (c.kind === 'hold' ? c.ms : 0), 0);
+      const held = cues.reduce((n, c) => n + (c.kind === 'hold' && c.at >= from ? c.ms : 0), 0);
       const watchdog = setTimeout(() => {
         const now = performance.now();
         release(now);
         while (next < cues.length) startCue(cues[next++], now - start, now);
         finish();
-      }, last + held + 400);
+      }, Math.max(0, last - from) + held + 400);
       frame = requestAnimationFrame(step);
     });
   }
 
   /**
-   * The ending of a fight (2026-12-12, the owner's "tiered endings"): played on the stage after the last round of a fight
-   * and before the result, from the director's `endingOf`. `from` is the run before that round (its boards are the ones
-   * drawn), `to` the run after it. A tap anywhere, or Skip, skips it, and the tap does nothing else. Nothing under reduced motion.
+   * The ending of a fight (2026-12-12, the owner's "tiered endings"): played on the stage once the fight has been shown
+   * and before the result, from the director's `endingOf`. `to` is the run with the fight played (nothing on its boards
+   * changed in it). A tap anywhere, or Skip, skips it, and the tap does nothing else. Nothing under reduced motion.
    */
-  async function playEnding(from: Run, to: Run): Promise<void> {
+  async function playEnding(to: Run): Promise<void> {
     const f = to.fight;
-    if (!f || f.result === 'ongoing' || !stage.on || !from.fight || reducedMotion()) return;
+    if (!f || f.result === 'ongoing' || !stage.on || reducedMotion()) return;
     const tier = to.encounter?.tier;
     const prize = f.result === 'won' ? bossPrize(to, content) : null;
     const ending: Ending = f.result === 'lost' ? 'lost' : tier === 'boss' ? (prize ? 'boss' : 'last') : tier === 'elite' ? 'elite' : 'win';
     const cues = endingOf({
-      fight: { ...f, board: from.fight.board, foe: from.fight.foe },
+      fight: f,
       ending,
       defs: app.defs,
       speed: state.speed,
@@ -714,8 +759,8 @@ export function makePlayer(app: App, stage: Stage) {
 
   /**
    * Run the trace on the party's board wherever it can be arranged: on the map and in the starting shop, and on the
-   * fight's stage before the fight and between rounds. Called after every drawing of the screen; it starts again from the
-   * entries only when the board has changed. Not while a round plays or once the fight is over; hidden while a piece is
+   * fight's stage before the fight. Called after every drawing of the screen; it starts again from the
+   * entries only when the board has changed. Not while a fight plays or once it is over; hidden while a piece is
    * held (the style sheet), since the path is changing.
    */
   function syncTrace(): void {
@@ -839,7 +884,7 @@ export function makePlayer(app: App, stage: Stage) {
     resized = requestAnimationFrame(syncTrace);
   });
 
-  return { playRound, playEnding, syncTrace, replay };
+  return { showFight, logFor, playEnding, syncTrace, replay };
 }
 
 /**

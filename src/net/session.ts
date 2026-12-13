@@ -15,7 +15,7 @@ import type { Lobby, ToGuest, ToHost, Votes } from './protocol';
 export interface SessionEvents {
   /** Who is in the game has changed, or the host changed the mode. */
   lobby(lobby: Lobby, seat: number): void;
-  /** The run as it now stands. `events` is the round just played, if this change was a round. */
+  /** The run as it now stands. `events` is the fight just played, if this change started one. */
   run(run: Run, events: FightEvent[], votes: Votes): void;
   votes(votes: Votes): void;
   refused(reason: string): void;

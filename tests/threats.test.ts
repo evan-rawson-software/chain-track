@@ -2,9 +2,9 @@
 // threats at the party's board, and the big plain hit of a run's first fights. Both boards are written out in each test.
 
 import { describe, expect, it } from 'vitest';
-import { aimScore, changeFoe, defOf, effectsAt, foePool, isThreat, makeFoe, onBoard, placePiece, playRound, startFight, threatsOf } from '../src/rules';
+import { aimScore, defOf, effectsAt, isThreat, makeFoe, onBoard, playFight, startFight, threatsOf } from '../src/rules';
 import type { EnemyDef, Fight, FightEvent, Rules } from '../src/rules';
-import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
+import { board, testDefs as defs, firstSparks, testEnemy, testRules as rules } from './helpers';
 
 type PieceEvent = Extract<FightEvent, { type: 'piece' }>;
 const pieces = (events: FightEvent[]) => events.filter((ev): ev is PieceEvent => ev.type === 'piece');
@@ -16,11 +16,12 @@ function fight(party: string[], foe: string[], options: { threatPercent?: number
     foe: board(players, foe),
     foePercent: options.foePercent ?? 100,
     threatPercent: options.threatPercent,
-    // Health enough that no test fight ends before the rounds it looks at.
+    // Health enough that no test fight ends before the sparks it looks at.
     party: { health: 1000, maxHealth: 1000 },
   });
 }
-const play = (f: Fight) => playRound(f, defs, rules);
+/** Each side's first spark: what a round was before 2026-12-12. */
+const play = (f: Fight) => firstSparks(f);
 /** The event of a piece, and the party's health lost as it fired. */
 function eventOf(f: Fight, side: 'party' | 'foe', uid: string): { ev: PieceEvent; lost: number } {
   const { events } = play(f);
@@ -166,18 +167,15 @@ describe('a sever', () => {
 });
 
 describe('a countdown piece', () => {
-  const rounds = (f: Fight, n: number) => {
+  /** The pieces of one side, spark by spark, over the first `beats` of a fight. */
+  const sparks = (f: Fight, side: 'party' | 'foe', beats: number): PieceEvent[][] => {
     const out: PieceEvent[][] = [];
-    for (let i = 0; i < n; i++) {
-      const r = play(f);
-      out.push(pieces(r.events).filter((ev) => ev.side === 'foe'));
-      f = r.fight;
-    }
-    return { out, fight: f };
+    for (const ev of pieces(playFight(f, defs, rules, beats).events)) if (ev.side === side) (out[ev.spark - 1] ??= []).push(ev);
+    return out;
   };
 
-  it('waits its rounds, passing its Charge on, then fires in full and starts again', () => {
-    const { out } = rounds(fight([], ['fuse2@0,1', 'ee@1,1']), 4);
+  it('waits its sparks of its own side, passing its Charge on, then fires in full and starts again', () => {
+    const out = sparks(fight([], ['fuse2@0,1', 'ee@1,1']), 'foe', 16);
     expect(out.map((r) => [r[0].step.fired, r[0].step.skipped ?? null])).toEqual([
       [false, 'fuse'],
       [false, 'fuse'],
@@ -189,53 +187,25 @@ describe('a countdown piece', () => {
     expect(out[2][0].step.results[0].value).toBe(10);
   });
 
-  it('is carried in the fight: rounds left, by piece', () => {
-    const f = fight([], ['fuse2@0,1']);
-    expect(threatsOf(f, defs)).toEqual([]);
-    const after = rounds(f, 1).fight;
-    expect(after.carry?.fuses.foe).toEqual({ fuse2: 1 });
-  });
-
-  it('stays ready when it is jammed in the round it would fire, and fires the next round it is reached', () => {
-    const ready: Fight = { ...fight(['jamr@0,1'], ['fuse2@0,1']), carry: { fuses: { party: {}, foe: { fuse2: 0 } } } };
-    const jammed = play(ready);
-    expect(pieces(jammed.events).find((ev) => ev.side === 'foe')!.step.skipped).toBe('jam');
-    expect(jammed.fight.carry!.fuses.foe.fuse2).toBe(0);
-    // Without the jam, it fires and starts again.
-    const clear = play({ ...jammed.fight, board: board(1, ['ee@0,1']) });
-    expect(pieces(clear.events).find((ev) => ev.side === 'foe')!.step.fired).toBe(true);
-    expect(clear.fight.carry!.fuses.foe.fuse2).toBe(2);
-  });
-
-  it('keeps its count when it is moved', () => {
-    const f = rounds(fight([], ['fuse2@0,1', 'ee@1,1']), 1).fight;
-    // Move it to another place on its board, as the enemy moves a piece: its uid stays.
-    const lifted = { ...f.foe, placed: f.foe.placed.filter((p) => p.uid !== 'ee') };
-    const moved = placePiece({ ...lifted, benches: [['ee']] }, defs, 'ee', 1, 1, 0);
-    expect(moved.ok).toBe(true);
-    const next = play({ ...f, foe: moved.ok ? moved.value : f.foe });
-    expect(next.fight.carry!.fuses.foe.fuse2).toBe(0);
+  it('stays ready when it is jammed in the spark it would fire, and fires the next time it is reached', () => {
+    // The party's spark takes 8 beats; its jam lands on row 1 at beats 0 and 8, and lasts until the enemy's spark starts again.
+    const party = ['jamr@0,1', 'bar@1,1', 'bar#2@3,1', 'bar#3@5,1', 'ee@7,1'];
+    const out = sparks(fight(party, ['fuse2@0,1']), 'foe', 16);
+    expect(out.map((r) => r[0].step.skipped ?? 'fired')).toEqual(['jam', 'fuse', 'jam', 'fired']);
   });
 
   it('works on the party\'s board too', () => {
-    let f = fight(['fuse2@0,1'], []);
-    const fired: boolean[] = [];
-    for (let i = 0; i < 3; i++) {
-      const r = play(f);
-      fired.push(pieces(r.events).find((ev) => ev.side === 'party')!.step.fired);
-      f = r.fight;
-    }
-    expect(fired).toEqual([false, false, true]);
+    expect(sparks(fight(['fuse2@0,1'], []), 'party', 12).map((r) => r[0].step.fired)).toEqual([false, false, true]);
   });
 
   it('plays the same after a trip through JSON, as a saved or sent run does', () => {
-    const f = rounds(fight(['ee@0,1'], ['fuse2@0,1', 'ee@1,1']), 2).fight;
+    const f = fight(['ee@0,1'], ['fuse2@0,1', 'ee@1,1']);
     const copy = JSON.parse(JSON.stringify(f)) as Fight;
-    expect(play(copy)).toEqual(play(f));
+    expect(playFight(copy, defs, rules, 40)).toEqual(playFight(f, defs, rules, 40));
   });
 });
 
-describe('the threats shown before a round', () => {
+describe('the threats shown before a fight', () => {
   it('are the enemy\'s aimed effects, with the lines they aim at on the party\'s board', () => {
     const f = fight([], ['jamwide@0,1', 'smashr@2,1']);
     expect(threatsOf(f, defs)).toEqual([
@@ -250,7 +220,7 @@ describe('the threats shown before a round', () => {
     expect(threatsOf(narrow, defs)[0].at).toEqual([1]);
   });
 
-  it('say how many rounds a countdown threat has left', () => {
+  it('say how many sparks a countdown threat waits', () => {
     const f = fight([], [`smashc@0,1`]);
     const fused = { ...f, foe: { ...f.foe, defs: { ...f.foe.defs, smashc: { ...defs.smashc, fuse: 2 } } } };
     expect(threatsOf(fused, { ...defs, smashc: { ...defs.smashc, fuse: 2 } })[0].fuse).toBe(2);
@@ -258,47 +228,11 @@ describe('the threats shown before a round', () => {
 });
 
 describe('the enemy aims', () => {
-  const threatRules: Rules = { ...rules, foe: { ...rules.foe, changesPerRound: 1, movePercent: 50, threats: { normal: 1, elite: 2, boss: 2 }, aim: true } };
+  const threatRules: Rules = { ...rules, foe: { ...rules.foe, threats: { normal: 1, elite: 2, boss: 2 }, aim: true } };
   const enemy: EnemyDef = { ...testEnemy(1000, 2, 'threat'), unique: [defs.ownsmash], pool: ['ee', 'blk', 'fork', 'bar', 'end'] };
   // The party's pieces are on row 3: three cells there, one on row 2.
   const party = board(1, ['bend@0,1', 'ne@0,2', 'ee@1,2', 'ee#2@2,2']);
   const seeds = Array.from({ length: 12 }, (_, i) => (i + 1) * 37);
-  const threatRow = (b: ReturnType<typeof board>) => onBoard(b, defs).find((p) => isThreat(p.def))?.cells[0].y;
-
-  it('adds one of its own threats when it has fewer than it keeps', () => {
-    const foe = board(1, ['fork@0,1']);
-    const changed = changeFoe(foe, defs, foePool(enemy), threatRules, 1, 7, 1, undefined, undefined, { threats: 1, aimAt: party });
-    expect(changed.changed).toHaveLength(1);
-    const added = changed.changed[0];
-    expect(isThreat(defOf(changed.board, defs, added))).toBe(true);
-  });
-
-  it('puts a threat where its lines hold the most of the party\'s pieces', () => {
-    // fork's tabs open on row 1 and row 3: the party has nothing on row 1 and three cells on row 3.
-    for (const seed of seeds) {
-      const changed = changeFoe(board(1, ['fork@0,1']), defs, foePool(enemy), threatRules, 1, seed, 1, undefined, undefined, { threats: 1, aimAt: party });
-      expect(threatRow(changed.board)).toBe(2);
-    }
-    // Not aimed, it goes either way.
-    const rows = seeds.map((seed) => threatRow(changeFoe(board(1, ['fork@0,1']), defs, foePool(enemy), threatRules, 1, seed, 1, undefined, undefined, { threats: 1 }).board));
-    expect(new Set(rows)).toEqual(new Set([0, 2]));
-  });
-
-  it('moves a threat it already has, rather than adding another', () => {
-    const start = changeFoe(board(1, ['fork@0,1']), defs, foePool(enemy), threatRules, 1, 5, 1, undefined, undefined, { threats: 1, aimAt: party }).board;
-    const uid = start.placed.find((p) => isThreat(defOf(start, defs, p.uid)))!.uid;
-    const next = changeFoe(start, defs, foePool(enemy), threatRules, 1, 5, 2, undefined, undefined, { threats: 1, aimAt: party });
-    expect(next.changed).toEqual([uid]);
-    expect(onBoard(next.board, defs).filter((p) => isThreat(p.def))).toHaveLength(1);
-    // A moved threat never goes back where it was: here the only other place is row 1.
-    expect(threatRow(next.board)).toBe(0);
-  });
-
-  it('gives the same board for the same seed', () => {
-    const a = changeFoe(board(1, ['fork@0,1']), defs, foePool(enemy), threatRules, 1, 99, 3, undefined, undefined, { threats: 1, aimAt: party });
-    const b = changeFoe(board(1, ['fork@0,1']), defs, foePool(enemy), threatRules, 1, 99, 3, undefined, undefined, { threats: 1, aimAt: party });
-    expect(a).toEqual(b);
-  });
 
   it('lays out its opening board with the threats it keeps, aimed', () => {
     for (const seed of seeds.slice(0, 6)) {

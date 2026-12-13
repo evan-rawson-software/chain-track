@@ -26,27 +26,30 @@ export type Line = 'columns' | 'rows';
 export type Effect =
   /**
    * `pierce`: the damage ignores block. `leech`: the piece's side heals by what gets through.
-   * `grow`: this much more for each round of the fight before this one.
+   * `grow`: this much more for each spark of its side before this one in the fight.
    * `near`: this much more for each other piece touching this one.
    * `wounded`: doubled while the piece's own side is at or below half health.
    * `finish`: doubled while the other side is at or below half health.
-   * `lasting` (on block, burn and thorns): at the end of the round, half of what it left on its side carries into the
-   * next round, and what was carried halves again each round after (`Carry.lasting`).
-   * `per` (a payoff that reads the round so far, proposed 2026-12-12): this much more for each thing it counts (`Per`).
+   * `per` (a payoff that reads its side's spark so far, proposed 2026-12-12): this much more for each thing it counts (`Per`).
    * `alone` (on damage): doubled while no other piece stands in any of its columns.
    */
   | { kind: 'damage'; amount: number; hits?: number; pierce?: boolean; leech?: boolean; grow?: number; near?: number; wounded?: boolean; finish?: boolean; per?: Per; alone?: boolean }
-  | { kind: 'block'; amount: number; grow?: number; near?: number; wounded?: boolean; lasting?: boolean; per?: Per }
+  /** Block lasts until the fight ends (the owner's decision, 2026-12-12): it is used up only by hits. */
+  | { kind: 'block'; amount: number; grow?: number; near?: number; wounded?: boolean; per?: Per }
   | { kind: 'heal'; amount: number }
-  /** For the rest of the round, every hit the other side lands does this percent less. */
+  /**
+   * Every hit the other side lands does this percent less, until the other side's spark has started again
+   * (`Rules.fight.lasts.landed` times). What "until" means for the effects below is the same: what lands on a side
+   * lasts `lasts.landed` of that side's new sparks; what a side gives itself lasts `lasts.own` of its own (proposed).
+   */
   | { kind: 'weaken'; amount: number }
   /** Adds extra Charge for the pieces after this one. Not scaled. */
   | { kind: 'charge'; amount: number }
-  /** For the rest of the round, the other side takes this much for every hit it lands. */
-  | { kind: 'thorns'; amount: number; lasting?: boolean }
+  /** Until its side's spark starts again, the other side takes this much for every hit it lands. */
+  | { kind: 'thorns'; amount: number }
   /** The other side loses up to this much block. */
   | { kind: 'strip'; amount: number }
-  /** The other side's next piece does not fire: the spark passes through it with no Charge. An anchored piece shrugs it off. */
+  /** The other side's next piece does not fire (until its spark starts again): the spark passes through it with no Charge. An anchored piece shrugs it off. */
   | { kind: 'stagger' }
   /** Every jam and cut is taken off this piece's own board. */
   | { kind: 'clear' }
@@ -54,45 +57,48 @@ export type Effect =
   | { kind: 'backlash'; amount: number }
   /** Deals damage equal to this percent of the block its side has when it fires. */
   | { kind: 'bash'; amount: number }
-  /** The next `amount` hits on this piece's side, this round, do nothing. A count: not scaled. */
+  /** The next `amount` hits on this piece's side, until its spark starts again, do nothing. A count: not scaled. */
   | { kind: 'ward'; amount: number }
-  /** For the rest of the round, every hit on the other side does this percent more. */
+  /** Until the other side's spark starts again, every hit on it does this percent more. */
   | { kind: 'expose'; amount: number }
-  /** For the rest of the round, the other side takes this much each time one of its pieces fires. Block stops it. */
-  | { kind: 'burn'; amount: number; lasting?: boolean }
+  /**
+   * Burn: this many stacks on the other side (the owner's rule, 2026-12-12). Each time that side's spark starts again it
+   * takes damage equal to its stacks, which then halve, rounded down. Not a hit: block does not stop it (proposed).
+   */
+  | { kind: 'burn'; amount: number }
   /** Takes up to this much block from the other side and adds it to this piece's side. */
   | { kind: 'steal'; amount: number }
-  /** The next piece of this side to fire does everything twice. */
+  /** The next piece of this side to fire, before its spark starts again, does everything twice. */
   | { kind: 'echo' }
-  /** For the rest of the round, pieces on the other side's board in the columns or rows this piece stands in do not fire. */
+  /** Until the other side's spark starts again, its pieces in the columns or rows this piece stands in do not fire. */
   | { kind: 'jam'; line: Line }
-  /** For the rest of the round, pieces on the other side's board in the columns or rows this piece stands in take the spark with no Charge. */
+  /** Until the other side's spark starts again, its pieces in the columns or rows this piece stands in take the spark with no Charge. */
   | { kind: 'cut'; line: Line }
   /**
    * One heavy hit on the other side, aimed at the columns or rows this piece stands in: block softens it as it does
    * any hit (the owner's answer of 2026-12-12), and it is stopped entirely by a guard, a piece of the other side's in
-   * those lines with a block or ward effect that has already fired this round. Not raised by Charge. On an enemy's
+   * those lines with a block or ward effect that has already fired in that side's spark. Not raised by Charge. On an enemy's
    * board it is at the enemy's threat percent.
    */
   | { kind: 'smash'; amount: number; line: Line }
   /**
-   * This round, the first piece of the other side's still to be reached that stands in the columns or rows this
+   * Until the other side's spark starts again, the first piece of the other side's still to be reached that stands in the columns or rows this
    * piece stands in fires as usual, and every piece below it on that branch fires with no Charge (the owner's answer
    * of 2026-12-12: "Sever only slows it"). A cut drains the pieces standing in its lines; a sever, the rest of a branch.
    */
   | { kind: 'sever'; line: Line }
   /**
-   * Path-reading set-ups (proposed, 2026-12-12). Ignite: this round, each attack after this piece on its branch (the
+   * Path-reading set-ups (proposed, 2026-12-12). Ignite: in this spark, each attack after this piece on its branch (the
    * pieces the spark reaches through it) also adds this much burn to the opponent. Raised by Charge.
    */
   | { kind: 'ignite'; amount: number }
-  /** The first attack after this piece on its branch this round deals ×2. */
+  /** The first attack after this piece on its branch, in this spark, deals ×2. */
   | { kind: 'prime' }
-  /** Each block piece after this one on its branch this round also deals this percent of the block it gains as damage. A percent: not raised by Charge. */
+  /** Each block piece after this one on its branch, in this spark, also deals this percent of the block it gains as damage. A percent: not raised by Charge. */
   | { kind: 'barb'; amount: number };
 
 /**
- * What a payoff counts, at the moment it fires, on its own side this round (proposed, 2026-12-12):
+ * What a payoff counts, at the moment it fires, on its own side in this spark (proposed, 2026-12-12):
  * `burn`, `block`, `attack`, `steal`, `backlash`: pieces fired before it that added burn (an ignited attack too), gained
  * block, dealt damage, stole block, or cost their own side health; `hit`: hits its side has landed; `twice`: pieces that
  * have fired twice (the spark looped back into them through a second socket, or an echo), this firing included;
@@ -145,9 +151,9 @@ export interface PieceDef {
   /** The enemy this piece belongs to. It is won from that enemy and found nowhere else. */
   enemy?: string;
   /**
-   * A countdown: the piece fires only once every `fuse + 1` rounds. In the rounds it waits, the spark crosses it and
-   * it passes on its Charge as a piece that fired would, but it does nothing else. How many rounds it has left is
-   * kept in the fight (`Fight.carry`).
+   * A countdown: the piece fires only once every `fuse + 1` sparks of its side. In the sparks it waits, the spark crosses it and
+   * it passes on its Charge as a piece that fired would, but it does nothing else. How many it has left is kept while
+   * the fight is played (`playFight`).
    */
   fuse?: number;
   /**
@@ -170,26 +176,25 @@ export interface Rules {
   /** Shared party health is this times the number of players. */
   partyHealthPerPlayer: number;
   /**
-   * Enemy health is per player, plus this percent for every player beyond the first:
-   * a bigger party shares one longer path, so it hits harder than its size alone suggests.
+   * An enemy's health against a bigger party: its health against one player, and this percent of that again for every
+   * player beyond the first (100: as many times as there are players). Since 2026-12-12 (no rounds) a bigger party's
+   * longer path also fires less often, so it is below 100 (proposed).
    */
-  enemyHealthPerExtraPlayerPercent: number;
+  enemyHealthExtraPlayerPercent: number;
   /** How many ordinary pieces of each size (cell count) a player is dealt. */
   deal: Record<string, number>;
   /** Weaken adds up, but a side's hits never lose more than this percent. */
   weakenCap: number;
   /** Expose adds up, but a side's hits never do more than this percent extra. */
   exposeCap: number;
-  /** How an enemy builds and changes its board. */
+  /** How a fight with no rounds runs (2026-12-12, "Separate spark timers"; the numbers are proposed). */
+  fight: FightRules;
+  /** How an enemy lays out its board. It never changes it during a fight (the owner's decision, 2026-12-12). */
   foe: {
     /** Pieces it adds to its opening board for every player beyond the first. */
     piecesPerExtraPlayer: number;
     /** Its pieces are this percent stronger for every player beyond the first: a bigger party covers for itself better. */
     strengthPerExtraPlayerPercent: number;
-    /** Each round it changes its board this many times, plus one for every two players beyond the first. */
-    changesPerRound: number;
-    /** The chance, in percent, that a change moves a piece instead of adding one. */
-    movePercent: number;
     /**
      * The most of the same ordinary piece (by base piece) on its board, unless
      * nothing else fits. It never puts down two of its own or of a rare piece.
@@ -197,10 +202,10 @@ export interface Rules {
     copies: number;
     /**
      * How many threats (pieces with an aimed effect: a smash, a sever, a jam or a cut) an enemy keeps on its board,
-     * by tier. Each round its change is one new or moved threat. Unset or 0: no threats, and its board changes as before.
+     * by tier. Unset or 0: no threats.
      */
     threats?: Partial<Record<Tier, number>>;
-    /** When it places or moves a threat, it aims at the party's board (true), or puts it anywhere it fits (false). */
+    /** When it places a threat, it aims at the party's board (true), or puts it anywhere it fits (false). */
     aim?: boolean;
   };
   /** Rare pieces are generated: a random shape, with a strength worked out from what came up. */
@@ -220,6 +225,24 @@ export interface Rules {
   };
   /** How a copy of a piece rolls its connectors. */
   connectors: ConnectorRules;
+}
+
+/**
+ * How a fight runs, in beats (one beat is the time the spark takes to cross a cell). Each side's spark starts again as
+ * soon as its last one has finished (the owner's decision, 2026-12-12); these are the proposed numbers around that.
+ */
+export interface FightRules {
+  /** A spark takes at least this many beats, so a side with little or nothing on its path does not start again at once. */
+  leastBeats: number;
+  /** A fight that has not ended by this beat (one with no fatigue that has stalled) is lost by the party. */
+  mostBeats: number;
+  /**
+   * How long effects last, counted in sparks of the side that holds them: what lands on a side (weaken, expose, a jam,
+   * a cut, a sever, a stagger) until that side's spark has started again `landed` times; what a side gives itself
+   * (thorns, a ward, an echo) until its own has started again `own` times. Block lasts the whole fight, and burn wears
+   * off by halving.
+   */
+  lasts: { landed: number; own: number };
 }
 
 /** How likely each connector shape is, as weights. */
@@ -292,7 +315,7 @@ export interface EnemyDef {
   name: string;
   tier?: Tier;
   healthPerPlayer: number;
-  /** How many pieces are on its board in round 1, against one player. */
+  /** How many pieces are on its board, against one player. */
   pieces: number;
   /** Pieces only this enemy has. At least one is always on its board. */
   unique: PieceDef[];
@@ -314,9 +337,8 @@ export interface SimpleRule {
   flagged: boolean;
 }
 
-/** A line between two columns ('v') or two rows ('h'): after column or row `after`. */
 /**
- * What the other side has done to a board so far this round. A piece with a
+ * The jams and cuts the other side has on a board just now. A piece with a
  * cell in a jammed column or row does not fire. A piece with a cell in a cut
  * column or row takes the spark with no Charge.
  */
@@ -327,27 +349,6 @@ export interface Marks {
   cutRows: number[];
 }
 
-/**
- * What a fight carries from one round to the next. Each side's countdowns: for each fused piece that has been on
- * its board, the rounds it has left before it fires (0: it fires this round). A piece not listed starts full.
- * And what Lasting effects left (`lasting`), by side; unset when nothing is carried.
- */
-export interface Carry {
-  fuses: Record<SideName, Record<string, number>>;
-  lasting?: Record<SideName, Lasting>;
-}
-
-/**
- * What Lasting effects carry into a side's next round: the block it starts with, the burn on it (it takes this
- * whenever one of its pieces fires) and its thorns. Each is half of what Lasting effects left on that side at the end
- * of the round before, rounded down, so it wears off unless it is raised again.
- */
-export interface Lasting {
-  block: number;
-  burn: number;
-  thorns: number;
-}
-
 /** One of the enemy's threats as the screens mark it: an aimed effect of a piece on its board, and the lines it aims at on the party's board. */
 export interface Threat {
   uid: string;
@@ -355,37 +356,36 @@ export interface Threat {
   line: Line;
   /** The columns or rows it aims at, on the party's board. */
   at: number[];
-  /** A countdown piece: the rounds it has left before it fires (0: this round). Unset for a piece with no countdown. */
+  /** A countdown piece: the sparks of the enemy's it waits before it fires, as the fight begins. Unset for a piece with no countdown. */
   fuse?: number;
 }
 
 export type FightResult = 'ongoing' | 'won' | 'lost';
 
 /**
- * Fatigue: from round `from` of a fight, at the end of every round that the
- * fight is still going, each side loses a share of its full health: `percent`
- * in the first such round, and `percentPerRound` more in each round after it.
- * It is not a hit. Decided when the fight starts, by the enemy's tier.
+ * Fatigue, by time (the owner's decision, 2026-12-12: "after about 30 seconds of fight at normal speed, both sides start
+ * losing a growing share of their health every few seconds"): from beat `from` of a fight, and every `every` beats after
+ * it, each side loses a share of its full health: `percent` the first time, and `percentPerTick` more each time after.
+ * It is not a hit. Decided when the fight starts, by the enemy's tier. The numbers are proposed.
  */
 export interface Fatigue {
   from: number;
+  every: number;
   percent: number;
-  percentPerRound: number;
+  percentPerTick: number;
 }
 
 export interface Fight {
   board: Board;
   /** The enemy's board. Its pieces all belong to seat 0 and it keeps no spares. */
   foe: Board;
-  /** The pieces the enemy added or moved before this round. */
-  foeChanged: string[];
   /** The enemy's pieces are this percent as strong as written. */
   foePercent: number;
   /** The pieces the enemy builds from. */
   foePool: string[];
-  /** How likely the enemy is to reach for a piece of each size when it adds one. Unset: every size alike. */
+  /** How likely the enemy was to reach for a piece of each size as it laid out its board. Unset: every size alike. */
   foeSizes?: Record<string, number>;
-  /** Set early in a run: the enemy builds and changes its board only with pieces simple by this rule, and none of its own. */
+  /** Set early in a run: the enemy laid out its board only with pieces simple by this rule, and none of its own. */
   foeSimple?: SimpleRule;
   /** Set when the fight has fatigue: when it starts and how much it takes. Unset: none (as in a fight saved before it existed). */
   fatigue?: Fatigue;
@@ -393,15 +393,21 @@ export interface Fight {
   foeThreats?: number;
   /** The enemy's smashes and heavy pieces are this percent as strong as written. Unset: its strength percent. */
   threatPercent?: number;
-  /** What is carried from round to round: countdowns. Unset: nothing yet. */
-  carry?: Carry;
-  /** Decides how the enemy changes its board each round. */
+  /** Decided the enemy's opening board, when the fight laid it out itself. */
   seed: number;
   enemyId: string;
-  round: number;
+  /**
+   * Each side's health: as the fight begins, and once it has been played (`playFight`), as it ended. `start` keeps the
+   * health each side began with, so the fight can be played again from its start (`fightAtStart`) for the screens.
+   */
   party: { health: number; maxHealth: number };
   enemy: { health: number; maxHealth: number };
+  start: { party: number; enemy: number };
   result: FightResult;
+  /** Once played: the beat it ended at, how many sparks each side had started by then, and how many times fatigue had come (unset: none). */
+  beats?: number;
+  sparks?: Record<SideName, number>;
+  tired?: number;
 }
 
 /** What one effect of a piece came to once Charge was applied. */
@@ -416,8 +422,6 @@ export interface EffectResult {
   /** Damage that ignores block, and damage that heals its own side by what gets through. */
   pierce?: boolean;
   leech?: boolean;
-  /** Block, burn or thorns that is Lasting: half of what it leaves carries into the next round. */
-  lasting?: boolean;
   /** Doubled while its own side is at or below half health, or while the other side is. */
   wounded?: boolean;
   finish?: boolean;
@@ -435,8 +439,8 @@ export interface EffectResult {
 }
 
 /**
- * The record of a round (proposed, 2026-12-12): one entry for each firing on a side, in the order they fired. Pure
- * data, made afresh each round. Path-reading payoffs read it.
+ * The record of a spark (proposed, 2026-12-12): one entry for each firing on a side, in the order they fired. Pure
+ * data, made afresh each time the side's spark starts. Path-reading payoffs read it.
  */
 export interface Fired {
   /** Its stop on the path. */
@@ -463,7 +467,7 @@ export interface ChainStep {
   fired: boolean;
   /** Why it did not fire. 'fuse': a countdown piece waiting; it passed its Charge on. */
   skipped?: 'jam' | 'stagger' | 'fuse';
-  /** Set when a sever landed here: the piece fired as usual, and every piece below it on its branch fires with no Charge this round. */
+  /** Set when a sever landed here: the piece fired as usual, and every piece below it on its branch fires with no Charge in this spark. */
   severed?: boolean;
   /** Charge the piece fired with. */
   charge: number;
@@ -481,8 +485,10 @@ export type FightEvent =
   | {
       type: 'piece';
       side: SideName;
+      /** Which of its side's sparks this is, from 1. */
+      spark: number;
       step: ChainStep;
-      /** When in the round the spark reached this piece, in beats: one beat for each cell it had crossed on its way. */
+      /** When in the fight the spark reached this piece, in beats from the start of the fight. */
       time: number;
       /** How many beats the spark takes to cross this piece: one for each of its cells. What follows it fires then. */
       takes: number;
@@ -492,8 +498,6 @@ export type FightEvent =
       thornsTaken: number;
       /** How many of this piece's hits a ward stopped. */
       warded: number;
-      /** What this piece's side took from burn when the piece fired. */
-      burnTaken: number;
       enemyHealth: number;
       enemyBlock: number;
       partyHealth: number;
@@ -503,12 +507,29 @@ export type FightEvent =
       foeMarks: Marks;
     }
   | {
-      /** Fatigue at the end of a round: one event for each side, the enemy's first. */
+      /**
+       * A side's spark starts (again): its spark number `spark` from 1, at `time` in beats. What that side held for a
+       * spark ends, its burn ticks (`burnTaken`, then halves), and its countdowns move on. Spark 1 of each side is at 0.
+       */
+      type: 'spark';
+      side: SideName;
+      spark: number;
+      time: number;
+      burnTaken: number;
+      enemyHealth: number;
+      enemyBlock: number;
+      partyHealth: number;
+      partyBlock: number;
+      partyMarks: Marks;
+      foeMarks: Marks;
+    }
+  | {
+      /** Fatigue: one event for each side, the enemy's first, every few beats once it has started. */
       type: 'fatigue';
       side: SideName;
       /** What fatigue took from this side: its share of its full health. */
       amount: number;
-      /** When it lands, in beats: once both sparks have finished. */
+      /** When it lands, in beats from the start of the fight. */
       time: number;
       enemyHealth: number;
       partyHealth: number;

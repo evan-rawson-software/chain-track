@@ -1,6 +1,6 @@
 // A rough check of a whole run. An automated party (scripts/play.ts) climbs the three floors,
 // taking a random path up each floor's map (but resting when it is hurt),
-// arranging before each fight, then playing its rounds. It shows
+// arranging before each fight, which then plays to its end. It shows
 // how often a run is won, how many runs reach and beat each boss, where runs
 // end, how long fights last along the run and how full the board gets.
 //
@@ -13,7 +13,9 @@
 import { floorCount } from '../src/rules';
 import type { Mode } from '../src/rules';
 import { content } from '../src/rules/content';
+import { PIECE_BEAT } from '../src/ui/stage/director';
 import { playRun } from './play';
+import type { FightNote } from './play';
 
 const runs = Number(process.argv[2] ?? 30);
 const players = Number(process.argv[3] ?? 2);
@@ -23,6 +25,7 @@ const classes = (extra.find((arg) => arg !== 'fixed') ?? '').split(',').filter(B
 for (const id of classes) if (!content.classes.some((c) => c.id === id)) throw new Error(`No class called "${id}". The classes are: ${content.classes.map((c) => c.id).join(', ')}.`);
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0).toFixed(1);
+const median = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : 0);
 const results = Array.from({ length: runs }, (_, i) => playRun(content, { players, mode, classes }, 2000 + i));
 const won = results.filter((r) => r.won);
 const floors = floorCount(content);
@@ -60,7 +63,8 @@ console.log(
   `Pieces the spark reaches as a fight begins: first fight ${avg(firsts.map((f) => f.connected))} of ${avg(firsts.map((f) => f.owned))} owned, last fight ${avg(lasts.map((f) => f.connected))} of ${avg(lasts.map((f) => f.owned))}`,
 );
 console.log(`At the end: ${avg(results.map((r) => r.pieces / players))} pieces a player, ${avg(results.map((r) => r.cells))} cells owned for a board of ${avg(results.map((r) => r.boardCells))}, board ${avg(results.map((r) => r.fill))}% full in the last fight, ${avg(results.map((r) => r.coins))} coins unspent\n`);
-console.log('floor  stops  fights  won   rounds  health lost');
+const secs = (f: FightNote) => (f.beats * PIECE_BEAT) / 1000;
+console.log('floor  stops  fights  won   seconds  health lost');
 // Each floor in three parts: stops 1-4, stops 5-8 and its boss.
 const parts: [string, number, number][] = [['1-4', 1, 4], [`5-${stops}`, 5, stops], ['boss', stops + 1, stops + 1]];
 for (let floor = 1; floor <= floors; floor++) for (const [name, from, to] of parts) {
@@ -71,15 +75,20 @@ for (let floor = 1; floor <= floors; floor++) for (const [name, from, to] of par
     name.padStart(6),
     String(here.length).padStart(7),
     `${Math.round((here.filter((f) => f.won).length * 100) / here.length)}%`.padStart(5),
-    avg(here.map((f) => f.rounds)).padStart(7),
+    avg(here.map(secs)).padStart(8),
     avg(here.map((f) => f.lost)).padStart(11),
   );
 }
 for (const kind of ['fight', 'elite', 'boss']) {
   const here = results.flatMap((r) => r.fights.filter((f) => f.kind === kind));
-  if (here.length > 0) console.log(`${kind}: ${here.length} fights, ${Math.round((here.filter((f) => f.won).length * 100) / here.length)}% won, ${avg(here.map((f) => f.rounds))} rounds`);
+  if (here.length === 0) continue;
+  const share = (n: number) => `${Math.round((n * 100) / here.length)}%`;
+  console.log(
+    `${kind}: ${here.length} fights, ${share(here.filter((f) => f.won).length)} won, ${avg(here.map(secs))} s (median ${median(here.map(secs)).toFixed(1)}), ` +
+      `${avg(here.map((f) => f.sparks))} party sparks and ${avg(here.map((f) => f.foeSparks))} enemy sparks, fatigue started in ${share(here.filter((f) => f.fatigue).length)} and dealt the last blow in ${share(here.filter((f) => f.fatigueDecided).length)}`,
+  );
 }
-console.log('\nenemy            fights  won   rounds  health lost  its pieces at the end');
+console.log('\nenemy            fights  won   seconds  health lost  its pieces');
 for (const enemy of content.enemies) {
   const here = results.flatMap((r) => r.fights.filter((f) => f.enemy === enemy.id));
   if (here.length === 0) continue;
@@ -87,7 +96,7 @@ for (const enemy of content.enemies) {
     enemy.name.padEnd(16),
     String(here.length).padStart(6),
     `${Math.round((here.filter((f) => f.won).length * 100) / here.length)}%`.padStart(5),
-    avg(here.map((f) => f.rounds)).padStart(7),
+    avg(here.map(secs)).padStart(8),
     avg(here.map((f) => f.lost)).padStart(11),
     avg(here.map((f) => f.foe)).padStart(8),
   );

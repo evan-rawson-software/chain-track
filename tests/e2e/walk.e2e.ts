@@ -30,7 +30,7 @@ import type { Buy, LongPlan, Place, WalkPlan } from './plan';
 
  * - `.aim` (a threat's lines on the party's board) and `.threat-ring` (an enemy's threat): none in a run's first fights
  * - `.spark.trace` (the arranging trace, in the `.spark-layer` over the party's board) and `#party-tally`, `#enemy-tally`
- *   (what each side has lost this round), for the spark show (2026-12-12)
+ *   (what each side has lost in the fight), for the spark show (2026-12-12)
  * - screen feel (2026-12-12): `.strip-coins` (the coin counter, which counts to its new amount), `.reward .piece-card` and
  *   `.piece-card.trophy` (the beaten enemy's own piece, last, in its trophy frame), and the end of a fight's ending (`.end-flash`)
  * - the screens' moving transitions (feel.ts) are View Transitions, whose animations are on `::view-transition` pseudo-elements
@@ -123,7 +123,7 @@ async function healthShown(page: Page, name: string): Promise<void> {
 }
 
 /**
- * The one-screen phone fight (the owner's choice, 2026-12-12): while a round plays, the page does not
+ * The one-screen phone fight (the owner's choice, 2026-12-12): while the fight plays, the page does not
  * scroll, and both boards, both health bars and every piece of the party's board are inside the window, the
  * party's board above the buttons.
  */
@@ -244,7 +244,7 @@ async function buy(page: Page, card: Buy, player = 0): Promise<void> {
   await expect(page.locator('.strip-coins').first(), 'the coin counter counts to what is left').toContainText(String(card.coinsAfter));
 }
 
-/** Nothing on the page is moving: for less motion, outside a round (where the spark still runs, as decided). */
+/** Nothing on the page is moving: for less motion, outside a fight (where the spark still runs, as decided). */
 async function still(page: Page, name: string): Promise<void> {
   const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').map((a) => (a as CSSAnimation).animationName ?? a.constructor.name));
   expect(moving, `nothing moves with less motion on "${name}"`).toEqual([]);
@@ -271,64 +271,69 @@ async function travelTo(page: Page, index: number, kind: string): Promise<void> 
 }
 
 /**
- * Play the fight's rounds until the dialog with its result shows. The first round is watched to the
- * end (at the fast speed); later ones are skipped. While a round plays and between rounds the party's
- * health and block are on the screen.
+ * Start the fight from the arranging screen, and see it play to its end by itself (2026-12-12: no rounds, and no button
+ * between its sparks). Before it starts nothing is shown (the owner's rule): no tally, no number, nothing flying. While it
+ * plays: the party's health and block, Speed and Skip, no spare pieces, no trace. With `watch`, it is watched to its end,
+ * the speed raised as it plays; otherwise it is skipped. Then the result's dialog shows.
  */
-async function fightToTheEnd(page: Page, info: TestInfo): Promise<void> {
+async function fightToTheEnd(page: Page, info: TestInfo, watch = true): Promise<void> {
   const dialog = page.getByRole('dialog');
-  for (let round = 1; round <= 40; round++) {
-    await expect(page.locator('#party-health')).toBeVisible();
-    await expect(page.locator('#party-block')).toBeVisible();
-    if (round === 1) {
-      await look(page, info, 'fight');
-      // Nothing is shown before the round (the owner's rule): no tally, no number, nothing flying.
-      await expect(page.locator('#party-tally')).toBeHidden();
-      await expect(page.locator('#enemy-tally')).toBeHidden();
-      await expect(page.locator('.float, .bolt')).toHaveCount(0);
-      await traced(page, 'fight');
-      // Once a fight begins nothing on the board can be moved (the owner's decision of 2026-12-12): no spare pieces,
-      // and a tapped piece's card has nothing to move it with.
-      await expect(page.getByRole('button', { name: /^Spare pieces/ })).toHaveCount(0);
-      await expect(page.locator('.benches')).toHaveCount(0);
-      const inside = await page.locator('.party-board .board-svg [data-uid]').first().evaluate((g) => {
-        // A point that is on the piece itself (its box may hold empty cells).
-        const r = g.getBoundingClientRect();
-        for (let i = 1; i < 8; i++)
-          for (let j = 1; j < 8; j++) {
-            const x = r.left + (r.width * i) / 8;
-            const y = r.top + (r.height * j) / 8;
-            if (document.elementFromPoint(x, y)?.closest('[data-uid]') === g) return { x, y };
-          }
-        return null;
-      });
-      expect(inside, 'a piece of the party\'s board can be tapped').not.toBeNull();
-      await page.mouse.click(inside!.x, inside!.y);
-      await expect(page.locator('.detail')).toBeVisible();
-      await expect(page.locator('.detail').getByRole('button', { name: /^(Turn|Take off)/ })).toHaveCount(0);
-      await page.locator('.detail').getByRole('button', { name: 'Close' }).click();
-    }
-    // The owner's rule (2026-12-12): no aimed threat and no marked lines in a run's first 2 fights, only a big plain hit.
-    if ((await runOf(page)).encounter?.early) {
-      await expect(page.locator('.board-svg .aim'), 'no marked lines in the first fights').toHaveCount(0);
-      await expect(page.locator('.board-svg .threat-ring'), 'no threat in the first fights').toHaveCount(0);
-    }
-    await page.getByRole('button', { name: 'Play round' }).click();
-    if (round === 1) {
-      await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
-      if (phone(info)) await oneScreen(page, 'round-playing');
-      await expect(page.locator('#party-health')).toBeVisible();
-      await expect(page.locator('#party-block')).toBeVisible();
-      // While a round plays the trace is gone: the round's own sparks run.
-      await expect(page.locator('.spark.trace')).toHaveCount(0);
-      await look(page, info, 'round-playing');
-    } else {
-      await page.getByRole('button', { name: 'Skip' }).click({ timeout: 2000 }).catch(() => undefined);
-    }
-    await expect(page.getByRole('button', { name: 'Play round' }).or(dialog)).toBeVisible({ timeout: 30_000 });
-    if (await dialog.isVisible()) return;
+  await expect(page.locator('#party-health')).toBeVisible();
+  await expect(page.locator('#party-block')).toBeVisible();
+  await expect(page.locator('#party-tally')).toBeHidden();
+  await expect(page.locator('#enemy-tally')).toBeHidden();
+  await expect(page.locator('.float, .bolt')).toHaveCount(0);
+  // The owner's rule (2026-12-12): no aimed threat and no marked lines in a run's first 2 fights, only a big plain hit.
+  if ((await runOf(page)).encounter?.early) {
+    await expect(page.locator('.board-svg .aim'), 'no marked lines in the first fights').toHaveCount(0);
+    await expect(page.locator('.board-svg .threat-ring'), 'no threat in the first fights').toHaveCount(0);
   }
-  throw new Error('the fight did not end in 40 rounds');
+  await expect(page.getByRole('heading', { name: 'Arrange the board' })).toBeVisible();
+  await settled(page);
+  await page.getByRole('button', { name: 'Fight', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Fight', exact: true })).toBeVisible();
+  const skip = page.getByRole('button', { name: 'Skip' });
+  await expect(skip).toBeVisible();
+  await expect(page.locator('#party-health')).toBeVisible();
+  await expect(page.locator('#party-block')).toBeVisible();
+  // Once a fight begins nothing on the board can be moved (the owner's decision of 2026-12-12): no spare pieces.
+  await expect(page.getByRole('button', { name: /^Spare pieces/ })).toHaveCount(0);
+  await expect(page.locator('.benches')).toHaveCount(0);
+  // While the fight plays the trace is gone: the fight's own sparks run.
+  await expect(page.locator('.spark.trace')).toHaveCount(0);
+  if (watch) {
+    if (phone(info)) await oneScreen(page, 'fight-playing');
+    await look(page, info, 'fight-playing');
+    // The speed can change while the fight plays: the show goes on, faster.
+    const speed = page.getByRole('button', { name: /^Speed / });
+    await speed.click();
+    await expect(speed).toHaveText('Speed 4×');
+    // It plays to its end by itself: no button to press between its sparks.
+    await expect(dialog).toBeVisible({ timeout: 60_000 });
+  } else {
+    await skip.click();
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+  }
+}
+
+/** After a fight, with its result closed ("See the board"): a tapped piece of the party's only says what it does. */
+async function tapAfterFight(page: Page): Promise<void> {
+  const inside = await page.locator('.party-board .board-svg [data-uid]').first().evaluate((g) => {
+    // A point that is on the piece itself (its box may hold empty cells).
+    const r = g.getBoundingClientRect();
+    for (let i = 1; i < 8; i++)
+      for (let j = 1; j < 8; j++) {
+        const x = r.left + (r.width * i) / 8;
+        const y = r.top + (r.height * j) / 8;
+        if (document.elementFromPoint(x, y)?.closest('[data-uid]') === g) return { x, y };
+      }
+    return null;
+  });
+  expect(inside, 'a piece of the party\'s board can be tapped').not.toBeNull();
+  await page.mouse.click(inside!.x, inside!.y);
+  await expect(page.locator('.detail')).toBeVisible();
+  await expect(page.locator('.detail').getByRole('button', { name: /^(Turn|Take off)/ })).toHaveCount(0);
+  await page.locator('.detail').getByRole('button', { name: 'Close' }).click();
 }
 
 test('the long walk: menu, starting shop, fight, reward, shop, event, leave and carry on', async ({ page }, info) => {
@@ -343,8 +348,8 @@ test('the long walk: menu, starting shop, fight, reward, shop, event, leave and 
 
   // Settings: the fastest playback.
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: 'Fast' }).click();
-  await expect(page.getByRole('button', { name: 'Fast' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Fast', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Fast', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await look(page, info, 'settings');
   await page.getByRole('button', { name: 'Back' }).click();
 
@@ -373,19 +378,22 @@ test('the long walk: menu, starting shop, fight, reward, shop, event, leave and 
   await expect(page.locator('#party-health')).toBeVisible();
   await look(page, info, 'arrange');
   await traced(page, 'arrange');
-  await page.getByRole('button', { name: 'Start fight' }).click();
-  await expect(page.getByRole('heading', { name: 'Fight', exact: true })).toBeVisible();
   await fightToTheEnd(page, info);
 
   // The result: a dialog; "See the board" closes it and the result stays on the screen.
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Victory' })).toBeVisible();
-  // What the last round came to stays by the enemy's bar, after the fact.
+  // What the fight came to stays by the enemy's bar, after the fact, and the dialog says it.
   await expect(page.locator('#enemy-tally')).toBeVisible();
+  await expect(dialog.getByText(/^You dealt \d+, took \d+\.$/)).toBeVisible();
   await look(page, info, 'victory');
   await dialog.getByRole('button', { name: 'See the board' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Victory' })).toBeVisible();
+  await tapAfterFight(page);
+  // The Combat log has the whole fight, under a heading for each of the party's sparks.
+  await page.getByText('Combat log').click();
+  await expect(page.getByRole('heading', { name: /^Your spark \d+$/ }).first()).toBeVisible();
   await look(page, info, 'victory-closed');
   await page.getByRole('button', { name: 'Rewards' }).click();
 
@@ -502,15 +510,21 @@ test('a lost run: the end screen, and the run is not offered again', async ({ pa
   const walk = plan(info).losing;
   await page.goto(`./?run=${walk.seed}`);
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: 'Fast' }).click();
+  await page.getByRole('button', { name: 'Fast', exact: true }).click();
   await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Single player' }).click();
   await page.getByRole('button', { name: 'Start the run' }).click();
   await startingShop(page, walk);
   await page.getByRole('button', { name: 'Set out' }).click();
   await travelTo(page, walk.fight, 'Fight');
-  await page.getByRole('button', { name: 'Start fight' }).click();
-  await fightToTheEnd(page, info);
+  // A reload while the fight plays goes straight to its result (proposed, 2026-12-12): the run keeps the fight as it ended.
+  await expect(page.getByRole('heading', { name: 'Arrange the board' })).toBeVisible();
+  await settled(page);
+  await page.getByRole('button', { name: 'Fight', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Single player' }).click();
+  await page.getByRole('button', { name: 'Carry on' }).click();
 
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Defeat' })).toBeVisible();
@@ -536,7 +550,7 @@ test('a lost run: the end screen, and the run is not offered again', async ({ pa
 test.describe('with less motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('nothing moves outside a round: no transition, no reveal, no ending, no celebration', async ({ page }, info) => {
+  test('nothing moves outside a fight: no transition, no reveal, no ending, no celebration', async ({ page }, info) => {
     test.skip(!phone(info), 'one width is enough');
     watch(page);
     const walk = plan(info).losing;
@@ -552,9 +566,8 @@ test.describe('with less motion', () => {
     await expect(page.getByRole('heading', { name: 'The map' })).toBeVisible();
     await still(page, 'map');
     await travelTo(page, walk.fight, 'Fight');
-    await page.getByRole('button', { name: 'Start fight' }).click();
-    await fightToTheEnd(page, info);
-    // No ending is played: the result opens as the last round ends, and nothing was flashed or dropped.
+    await fightToTheEnd(page, info, false);
+    // No ending is played: the result opens as the fight ends, and nothing was flashed or dropped.
     await expect(page.getByRole('dialog').getByRole('heading', { name: 'Defeat' })).toBeVisible();
     await expect(page.locator('.end-flash, .stage-banner, .new-row, .board-wrap.greyed')).toHaveCount(0);
     await still(page, 'defeat');

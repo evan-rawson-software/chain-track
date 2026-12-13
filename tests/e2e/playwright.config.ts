@@ -20,7 +20,7 @@ export default defineConfig({
   testMatch: '*.e2e.ts',
   globalSetup: './setup.ts',
   outputDir: 'out/results',
-  // The machine is small and the walk is mostly waiting for rounds to play: one browser at a time.
+  // The machine is small and the walk is mostly waiting for fights to play: one browser at a time.
   workers: Number(process.env.E2E_WORKERS ?? 1),
   fullyParallel: true,
   timeout: 90_000,

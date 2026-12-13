@@ -281,10 +281,10 @@ describe('steps that move the whole party on', () => {
     const mine = Object.values(run.board.pieces).find((p) => p.owner === 0 && p.def === 'ee')!.uid;
     expect(core.act(0, { kind: 'arrange', op: { kind: 'place', uid: mine, x: 0, y: run.board.sources[0].y, rot: 0 } }).kind).toBe('done');
     expect(core.act(0, { kind: 'beginFight' }).kind).toBe('waiting');
-    expect(core.act(1, { kind: 'beginFight' }).kind).toBe('done');
-    expect(core.act(0, { kind: 'round' }).kind).toBe('waiting');
-    const played = core.act(1, { kind: 'round' });
+    // The fight plays to its end as it starts, and the host sends what happened in it (2026-12-12): nothing more waits on everyone until its result.
+    const played = core.act(1, { kind: 'beginFight' });
     expect(played.kind === 'done' && played.events.length).toBeGreaterThan(0);
+    expect(core.run!.fight!.result).not.toBe('ongoing');
   });
 });
 

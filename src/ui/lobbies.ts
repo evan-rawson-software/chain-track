@@ -7,7 +7,7 @@ import type { Mode } from '../rules';
 import { forgetHost, savedHost, saveName } from '../net/session';
 import { CODE_LENGTH, tidyCode } from '../net/protocol';
 import { content } from '../rules/content';
-import type { App } from './appstate';
+import type { App, Speed } from './appstate';
 import { h } from './dom';
 import { OWNER_COLOR } from './draw';
 import { whereShort } from './text';
@@ -314,7 +314,7 @@ export function makeLobbies(app: App) {
 
   /** Settings, in the three sections the owner asked for. Only the first has anything in it yet. */
   function settingsScreen(): HTMLElement[] {
-    const speed = (value: 1 | 2, name: string) =>
+    const speed = (value: Speed, name: string) =>
       h(
         'button',
         {
@@ -331,7 +331,7 @@ export function makeLobbies(app: App) {
       );
     return [
       h('header', { class: 'top' }, h('h1', {}, 'Settings'), h('span', { class: 'fine' }, 'Prototype')),
-      h('section', { class: 'panel settings' }, h('h2', {}, 'Gameplay'), h('p', { class: 'fine' }, 'How fast a round plays back.'), h('div', { class: 'row pick' }, speed(1, 'Normal'), speed(2, 'Fast'))),
+      h('section', { class: 'panel settings' }, h('h2', {}, 'Gameplay'), h('p', { class: 'fine' }, 'How fast a fight plays back.'), h('div', { class: 'row pick' }, speed(1, 'Normal'), speed(2, 'Fast'), speed(4, 'Fastest'))),
       h('section', { class: 'panel settings' }, h('h2', {}, 'Audio'), h('p', { class: 'fine' }, 'The game has no sound yet. Volume settings will go here.')),
       h('section', { class: 'panel settings' }, h('h2', {}, 'Video'), h('p', { class: 'fine' }, 'Nothing to set yet. Display settings will go here.')),
       h('div', { class: 'dock' }, h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', onclick: toMenu }, 'Back'))),

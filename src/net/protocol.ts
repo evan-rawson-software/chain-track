@@ -30,7 +30,7 @@ export type ToHost = { t: 'hello'; id: string; name: string; classId?: string } 
 
 export type ToGuest =
   | { t: 'lobby'; lobby: Lobby; you: number }
-  /** The run as it now stands, and the round that was just played if there was one. */
+  /** The run as it now stands, and what happened in the fight that was just played, if there was one. */
   | { t: 'run'; run: Run; events: FightEvent[]; votes: Votes }
   | { t: 'votes'; votes: Votes }
   | { t: 'refused'; reason: string }

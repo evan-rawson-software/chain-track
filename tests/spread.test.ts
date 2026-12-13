@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { crossing, pathOf, playRound, spreadFrom, spreadOf, startFight } from '../src/rules';
+import { crossing, pathOf, spreadFrom, spreadOf, startFight } from '../src/rules';
 import type { FightEvent } from '../src/rules';
-import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
+import { board, testDefs as defs, firstSparks, testEnemy, testRules as rules } from './helpers';
 
 // The spark spreads through a piece from the socket that took it (the owner's decision of 2026-12-12, "Spread from the
 // socket"): a beat a cell, by the shortest way through the piece's own cells, counting the cell it starts in and the one
@@ -41,7 +41,7 @@ describe('the spread through a piece', () => {
 describe('when the spark reaches a piece', () => {
   const times = (entries: string[]) => {
     const fight = startFight(board(1, entries), testEnemy(1000), rules, defs, { foe: board(1, []) });
-    return playRound(fight, defs, rules)
+    return firstSparks(fight)
       .events.filter((e): e is Extract<FightEvent, { type: 'piece' }> => e.type === 'piece')
       .map((e) => `${e.step.uid} at ${e.time}, takes ${e.takes}`);
   };

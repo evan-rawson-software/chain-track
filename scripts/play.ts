@@ -9,15 +9,16 @@
 
 import {
   applyAction,
-  beginFight,
   enemiesFor,
+  fatigueOn,
+  fightAtStart,
+  openingFight,
   placePiece,
   startFight,
   cannotPay,
   classOfPiece,
   createRun,
   currentNode,
-  defOf,
   handleOf,
   healCost,
   locate,
@@ -65,16 +66,20 @@ export interface PlayOptions {
 /** A run the automated party could not go on with: an action the rules refused, or a board it could not reach by actions. */
 export class PlayError extends Error {}
 
-/** The most actions in one run, and the most rounds in one fight, before the run counts as stuck. */
+/** The most actions in one run before the run counts as stuck. (A fight always ends: fatigue, or `rules.fight.mostBeats`.) */
 export const STEP_LIMIT = 50000;
-const ROUND_LIMIT = 200;
 
 /** A fight along the run, for the simulator's tables. */
 export interface FightNote {
   floor: number;
   stop: number;
   kind: string;
-  rounds: number;
+  /** How long it lasted in beats (2026-12-12: fights have no rounds), how many sparks each side started, and whether fatigue had started, and dealt the last blow. */
+  beats: number;
+  sparks: number;
+  foeSparks: number;
+  fatigue: boolean;
+  fatigueDecided: boolean;
   won: boolean;
   /** Health the party lost in the fight. */
   lost: number;
@@ -142,7 +147,7 @@ function firstFoe(content: Content, run: Run): Fight {
  * What a piece adds to the party's board, found by trying it (the bot drafts by trying, proposed 2026-12-12): on the
  * party's arrangement as it stands, hung from each open tab, and at the head of a quick rebuild with the party's other
  * pieces hung after it (so a set-up has pieces after it to set up); each board is scored by one round against a
- * typical enemy board, as the bot scores its arrangements. Spare pieces are laid out quickly first, so a starting shelf
+ * typical enemy board, as the bot scores its arrangements (a stretch of the fight, `LOOK_AHEAD`). Spare pieces are laid out quickly first, so a starting shelf
  * is judged against the pieces already bought. A piece that fits nowhere is worth a third of its strength, since the
  * party rearranges before each fight.
  */
@@ -154,9 +159,8 @@ function tried(content: Content, run: Run, def: PieceDef): number {
   const bot = makeBot(defs, content.rules);
   const probe = 'want-probe';
   const foe = typical ?? firstFoe(content, run);
-  // Every countdown threat on it is due, so a piece is judged against the enemy's big blows too, not only its first round.
-  const due = Object.fromEntries(foe.foe.placed.filter((p) => (defOf(foe.foe, defs, p.uid).fuse ?? 0) > 0).map((p) => [p.uid, 0]));
-  const value = (board: Board) => bot.score(board, { ...foe, board, round: 1, party: { health: run.maxHealth, maxHealth: run.maxHealth }, carry: { fuses: { party: {}, foe: due } } });
+  // A stretch of the fight long enough for the enemy's countdown threats to land, from full health.
+  const value = (board: Board) => bot.score(board, { ...foe, board, party: { health: run.maxHealth, maxHealth: run.maxHealth } });
   /** Hang pieces one after another from the first opening each fits, in this order. */
   const lay = (from: Board, uids: string[]): Board => {
     let b = from;
@@ -281,12 +285,14 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
       act({ kind: 'travel', index });
     } else if (run.phase === 'arrange') {
       const bot = makeBot(defs, content.rules);
-      const fresh = beginFight(run, content);
-      if (!fresh.ok) throw new PlayError(`Seed ${seed}: ${fresh.reason}`);
-      const board = bot.arrange(fresh.value.fight!, seed + guard, run.locked, run.mode === 'fixed', careless === 'arrange');
+      const fresh = openingFight(run, content);
+      if (!fresh) throw new PlayError(`Seed ${seed}: there is no fight to arrange for.`);
+      const board = bot.arrange(fresh, seed + guard, run.locked, run.mode === 'fixed', careless === 'arrange');
       arrangeTo(board);
-      act({ kind: 'beginFight' });
-      typical = run.fight;
+      const before = run.health;
+      const started = attempt({ kind: 'beginFight' });
+      if (!started.ok) throw new PlayError(`Seed ${seed}: ${started.reason}`);
+      typical = fightAtStart(run.fight!);
       typicalDefs = runDefs(run, content);
       linked = { owned: Object.keys(board.pieces).length, connected: new Set(pathOf(board, defs).map((v) => v.uid)).size };
       if (run.encounter!.tier === 'boss' && currentNode(run)?.kind === 'boss') {
@@ -294,18 +300,28 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
         const placed = board.placed.reduce((n, p) => n + defs[board.pieces[p.uid].def].cells.length, 0);
         bosses.push({ rows: board.height, boardCells: board.width * board.height, owned, placed, won: false });
       }
-    } else if (run.phase === 'fight') {
-      // Once a fight begins nothing on the board can change (2026-12-12): the party only plays its rounds.
-      const before = run.health;
-      while (run.fight!.result === 'ongoing') {
-        if (run.fight!.round > ROUND_LIMIT) throw new PlayError(`Seed ${seed}: a fight went past ${ROUND_LIMIT} rounds.`);
-        act({ kind: 'round' });
-      }
+      // The fight plays to its end at once (2026-12-12: no rounds, and nothing on the board changes once it begins).
       const f = run.fight!;
+      const last = started.events.filter((ev) => ev.type !== 'result').pop();
       if (currentNode(run)!.kind === 'boss' && f.result === 'won') bosses[bosses.length - 1].won = true;
-      fights.push({ floor: run.floor, stop: run.path.length, kind: currentNode(run)!.kind, rounds: f.round, won: f.result === 'won', lost: before - f.party.health, enemy: f.enemyId, foe: f.foe.placed.length, ...linked });
+      fights.push({
+        floor: run.floor,
+        stop: run.path.length,
+        kind: currentNode(run)!.kind,
+        beats: f.beats ?? 0,
+        sparks: f.sparks?.party ?? 0,
+        foeSparks: f.sparks?.foe ?? 0,
+        fatigue: fatigueOn(f),
+        fatigueDecided: last?.type === 'fatigue',
+        won: f.result === 'won',
+        lost: before - f.party.health,
+        enemy: f.enemyId,
+        foe: f.foe.placed.length,
+        ...linked,
+      });
       const cells = f.board.placed.reduce((n, p) => n + shapeOf(defs[f.board.pieces[p.uid].def], p.rot).cells.length, 0);
       fill = Math.round((cells * 100) / (f.board.width * f.board.height));
+    } else if (run.phase === 'fight') {
       act({ kind: 'finishFight' });
     } else if (run.phase === 'reward') {
       const player = run.offers!.findIndex((o) => o !== null);

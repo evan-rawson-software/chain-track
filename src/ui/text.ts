@@ -2,6 +2,16 @@
 
 import { raisedByCharge } from '../rules';
 import type { Effect, EffectResult, FightEvent, PerCount, PieceDef, Run } from '../rules';
+import { rules } from '../rules/content';
+
+/**
+ * How long what a side holds lasts, in words (2026-12-12: fights have no rounds; what lands on a side lasts until its
+ * spark has started again `rules.fight.lasts.landed` times, what a side gives itself `lasts.own` times). `whose` is
+ * the side that holds it: "its" for the opponent, "your" for you.
+ */
+export function untilText(whose: 'its' | 'your', times: number = whose === 'its' ? rules.fight.lasts.landed : rules.fight.lasts.own): string {
+  return times <= 1 ? `until ${whose} spark starts again` : `until ${whose} spark has started again ${times === 2 ? 'twice' : `${times} times`}`;
+}
 
 /**
  * A keyword is one word on a piece that stands for a rule. A piece's facts show
@@ -17,12 +27,12 @@ export const KEYWORDS = {
   anchored: { name: 'Anchored', about: 'Cannot be jammed or staggered.' },
   piercing: { name: 'Piercing', about: 'Its damage ignores block.' },
   fixed: { name: 'Fixed', about: 'It has been through a fight on the board, and stays where it is.' },
-  // A rule of the fight, not of a piece: shown beside the round from the round fatigue starts.
-  fatigue: { name: 'Fatigue', about: 'Both sides lose health at the end of each round, more each round.' },
-  // A piece that fires only every few rounds (2026-12-12): the dots on it are the rounds it has left.
+  // A rule of the fight, not of a piece: shown from the moment fatigue starts (2026-12-12: by time, not by round).
+  fatigue: { name: 'Fatigue', about: 'Both sides lose health every few seconds, more each time.' },
+  // A piece that fires only every few sparks (2026-12-12): the dots on it are the sparks it waits.
   countdown: { name: 'Countdown', about: 'Fires only when its dots run out, then starts again.' },
-  // Block, burn or thorns that carries on (2026-12-12, proposed).
-  lasting: { name: 'Lasting', about: 'Half carries into the next round.' },
+  // Burn as stacks (the owner's rule of 2026-12-12, in the owner's example's words).
+  burn: { name: 'Burn', about: "Each time the opponent's spark starts again, it takes damage equal to its Burn, which then halves." },
   // Path-reading pieces (2026-12-12, proposed): set-ups for the pieces after them, and a payoff that stands alone.
   ignite: { name: 'Ignite', about: 'Your attacks after it on its branch also add this much burn.' },
   prime: { name: 'Prime', about: 'Your next attack after it on its branch deals ×2.' },
@@ -36,7 +46,7 @@ export function keywordsOf(def: PieceDef): Keyword[] {
   if (def.anchor) out.push(KEYWORDS.anchored);
   if (def.effects.some((e) => e.kind === 'damage' && e.pierce)) out.push(KEYWORDS.piercing);
   if ((def.fuse ?? 0) > 0) out.push(KEYWORDS.countdown);
-  if (def.effects.some((e) => (e.kind === 'block' || e.kind === 'burn' || e.kind === 'thorns') && e.lasting)) out.push(KEYWORDS.lasting);
+  if (def.effects.some((e) => e.kind === 'burn')) out.push(KEYWORDS.burn);
   if (def.effects.some((e) => e.kind === 'ignite')) out.push(KEYWORDS.ignite);
   if (def.effects.some((e) => e.kind === 'prime')) out.push(KEYWORDS.prime);
   if (def.effects.some((e) => e.kind === 'barb')) out.push(KEYWORDS.barb);
@@ -44,15 +54,15 @@ export function keywordsOf(def: PieceDef): Keyword[] {
   return out;
 }
 
-/** What a payoff counts, after "+N per" (proposed, 2026-12-12). "This round" and "before it" say when. */
+/** What a payoff counts, after "+N per" (proposed, 2026-12-12). "In this spark" and "before it" say when. */
 export const PER_WORDS: Record<PerCount, string> = {
-  burn: 'piece that burned before it this round',
-  block: 'block piece before it this round',
-  attack: 'attack before it this round',
-  steal: 'piece that stole before it this round',
-  backlash: 'piece that hurt you before it this round',
-  hit: 'hit you have landed this round',
-  twice: 'piece that has fired twice this round',
+  burn: 'piece that burned before it in this spark',
+  block: 'block piece before it in this spark',
+  attack: 'attack before it in this spark',
+  steal: 'piece that stole before it in this spark',
+  backlash: 'piece that hurt you before it in this spark',
+  hit: 'hit you have landed in this spark',
+  twice: 'piece that has fired twice in this spark',
   wall: 'block piece touching it',
 };
 
@@ -66,7 +76,7 @@ const hitsWord = (n: number): string => (n === 1 ? 'the next hit' : `the next ${
 export function effectText(e: Effect): string {
   // What a piece gains from a long fight or a crowded board, said after its amount as "+N" (the owner's wording).
   const more = (x: { grow?: number; near?: number; per?: { count: PerCount; amount: number } }) =>
-    `${x.grow ? `, +${x.grow} per round` : ''}${x.near ? `, +${x.near} per piece touching it` : ''}${x.per ? `, +${x.per.amount} per ${PER_WORDS[x.per.count]}` : ''}`;
+    `${x.grow ? `, +${x.grow} per spark` : ''}${x.near ? `, +${x.near} per piece touching it` : ''}${x.per ? `, +${x.per.amount} per ${PER_WORDS[x.per.count]}` : ''}`;
   switch (e.kind) {
     case 'damage': {
       // Damage that ignores block is not said here: the piece has the Piercing chip.
@@ -78,46 +88,46 @@ export function effectText(e: Effect): string {
     case 'block':
       return `Gain ${e.amount} block${more(e)}${e.wounded ? WOUNDED : ''}`;
     case 'ward':
-      return `Ignore ${hitsWord(e.amount)} this round`;
+      return `Ignore ${hitsWord(e.amount)}, ${untilText('your')}`;
     case 'expose':
-      return `This round, the opponent takes +${e.amount}% damage`;
+      return `The opponent takes +${e.amount}% damage ${untilText('its')}`;
     case 'burn':
-      // The owner chose "whenever one of its pieces fires".
-      return `This round, the opponent takes ${e.amount} damage whenever one of its pieces fires`;
+      // Burn is stacks (2026-12-12): the Burn chip says what they do.
+      return `Burn ${e.amount}`;
     case 'steal':
-      // The owner's wording. It takes no more than the other side has; the round's log says what it got.
+      // The owner's wording. It takes no more than the other side has; the fight's log says what it got.
       return `Steal ${e.amount} block`;
     case 'echo':
       return 'Your next piece fires twice';
     case 'heal':
       return `Heal ${e.amount}`;
     case 'weaken':
-      return `This round, the opponent deals ${e.amount}% less damage`;
+      return `The opponent deals ${e.amount}% less damage ${untilText('its')}`;
     case 'charge':
       return `+${e.amount} Charge for the pieces after it`;
     case 'thorns':
       // The owner chose "each time it hits you".
-      return `This round, the opponent takes ${e.amount} damage each time it hits you`;
+      return `The opponent takes ${e.amount} damage each time it hits you, ${untilText('your')}`;
     case 'strip':
       return `The opponent loses ${e.amount} block`;
     case 'stagger':
       return "The opponent's next piece does not fire";
     case 'clear':
-      return "Clear the opponent's effects from your board this round";
+      return "Clear the opponent's jams and cuts from your board";
     case 'backlash':
       return `You take ${e.amount} damage`;
     case 'bash':
       return e.amount === 100 ? 'Deal damage equal to your block' : `Deal damage equal to ${e.amount}% of your block`;
     case 'jam':
-      return `This round, the opponent's pieces in the same ${e.line} do not fire`;
+      return `The opponent's pieces in the same ${e.line} do not fire, ${untilText('its')}`;
     case 'cut':
-      return `This round, the opponent's pieces in the same ${e.line} lose their Charge`;
+      return `The opponent's pieces in the same ${e.line} lose their Charge, ${untilText('its')}`;
     // Block softens it as any hit (2026-12-12); a guard in its lines stops it.
     case 'smash':
       return `Deal ${e.amount} damage, unless the opponent has fired a block piece in the same ${e.line}`;
     // A sever drains the rest of a branch, where a cut drains the pieces in its lines (2026-12-12).
     case 'sever':
-      return `This round, the opponent's pieces after its first piece in the same ${e.line} lose their Charge`;
+      return `The opponent's pieces after its first piece in the same ${e.line} lose their Charge, ${untilText('its')}`;
     // Set-ups are keywords (chips): the line names it and its amount, the chip says what it does.
     case 'ignite':
       return `Ignite ${e.amount}`;
@@ -128,9 +138,10 @@ export function effectText(e: Effect): string {
   }
 }
 
-/** When a countdown piece fires, from the rounds it has left: "Fires this round.", "Fires next round.", "Fires in 2 rounds." */
-export function countdownText(left: number): string {
-  return left <= 0 ? 'Fires this round.' : left === 1 ? 'Fires next round.' : `Fires in ${left} rounds.`;
+/** When a countdown piece fires, from the sparks of its side it waits each time: "Fires in every second spark.", "Fires in every third spark." */
+export function countdownText(wait: number): string {
+  const nth = (n: number) => (n === 2 ? 'second' : n === 3 ? 'third' : `${n}th`);
+  return wait <= 0 ? 'Fires in every spark.' : `Fires in every ${nth(wait + 1)} spark.`;
 }
 
 /** "4", "4 and 5", "4, 5 and 6" */
@@ -142,7 +153,7 @@ export function list(items: (string | number)[]): string {
 
 /**
  * What one effect comes to, in a few words. With `fired` false it is the Charge line on a piece's facts, in the
- * same voice as the description above it ("you", "the opponent"). With `fired` true it is the round's log, which
+ * same voice as the description above it ("you", "the opponent"). With `fired` true it is the fight's log, which
  * is third person ("its side") and has no chips, so it says when damage ignores block. Lines on a board are
  * counted from 1, as the board numbers them.
  */
@@ -163,7 +174,7 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'expose':
       return `the opponent takes +${r.value}% damage`;
     case 'burn':
-      return `${fired && r.ignited ? 'ignited: ' : ''}the opponent takes ${r.value} damage whenever one of its pieces fires`;
+      return fired ? `${r.ignited ? 'ignited: ' : ''}${r.value} burn on the opponent` : `Burn ${r.value}`;
     case 'steal':
       return fired && r.value === 0 ? 'finds no block to steal' : `steals ${r.value} block`;
     case 'echo':
@@ -232,10 +243,11 @@ export function whereShort(run: Run): string {
 }
 
 /**
- * One line of a round, for the ticker and the Combat log, in the log's third person ("its side"). `pieceName`
- * names the piece of an event (the enemy's with the enemy's name before it).
+ * One line of a fight, for the ticker and the Combat log, in the log's third person ("its side"). `pieceName`
+ * names the piece of an event (the enemy's with the enemy's name before it). A spark that starts again says only
+ * what its burn took, and nothing (an empty line) when there was none.
  */
-export function roundLine(
+export function fightLine(
   ev: FightEvent,
   pieceName: (ev: Extract<FightEvent, { type: 'piece' }>) => string,
   /** The name of a piece of a side's, for the guard that stopped a smash. */
@@ -255,17 +267,17 @@ export function roundLine(
     // A Charge that raised nothing it did (a bash's) is not named.
     const charge = ev.step.charge > 0 && ev.step.results.some((r) => raisedByCharge(r.kind)) ? ` (Charge ${ev.step.charge})` : '';
     const thorns = ev.thornsTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.thornsTaken} damage from thorns.` : '';
-    const burn = ev.burnTaken > 0 ? ` ${ours ? 'You take' : 'It takes'} ${ev.burnTaken} damage from burn.` : '';
     const wards = ev.warded === 1 ? ' A ward stops one hit.' : ev.warded > 1 ? ` Wards stop ${ev.warded} hits.` : '';
-    return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${rest.map((r) => resultText(r, true)).join(', ')}.${stopped}${wards}${thorns}${burn}${stops}`;
+    return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${rest.map((r) => resultText(r, true)).join(', ')}.${stopped}${wards}${thorns}${stops}`;
   }
+  if (ev.type === 'spark') return ev.burnTaken > 0 ? `${ev.side === 'party' ? 'You take' : 'It takes'} ${ev.burnTaken} damage from burn.` : '';
   // In the log's third person, as thorns and burn are.
   if (ev.type === 'fatigue') return `${ev.side === 'party' ? 'You take' : 'It takes'} ${ev.amount} damage from fatigue.`;
   if (ev.type === 'result') return ev.result === 'won' ? 'The enemy is defeated.' : 'The party is defeated.';
   return '';
 }
 
-/** What a round came to, said after it: what the party dealt and took in hits (not fatigue). Never said before a round. */
-export function roundSummary(dealt: number, took: number): string {
+/** What a fight came to, said after it: what the party dealt and took in hits and burn (not fatigue). Never said before. */
+export function fightSummary(dealt: number, took: number): string {
   return `You dealt ${dealt}, took ${took}.`;
 }

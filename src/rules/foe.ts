@@ -1,20 +1,20 @@
 // The enemy's board. An enemy has a board of its own, the same size as the
 // party's, built from its own set of pieces: some ordinary ones and at least
-// one that only it has. Each round it adds a piece or moves one.
+// one that only it has. It lays the board out once, before the fight, and never
+// changes it during the fight (the owner's decision, 2026-12-12: "Never during a fight").
 //
 // Every piece it adds is a copy (see copies.ts) rolled to fit where it goes: the
 // socket that takes the spark has the shape of the tab it hangs from (any shape
 // at an entry), and the rest of its connectors are rolled as any copy's are,
 // leaning by its effect only, since an enemy has no class. The copies are kept
-// on the board itself (`Board.defs`), so they go when the fight ends. A piece
-// that is moved keeps its connectors. A rare piece made for the fight is put
-// down as it is.
+// on the board itself (`Board.defs`), so they go when the fight ends. A rare
+// piece made for the fight is put down as it is.
 //
 // Early in a run (`SimpleRule`, set by the run) the enemy builds only from its
 // simple pieces: none of its own, and nothing but plain damage and block by
-// the run's data. That holds for its opening board and every change it makes.
+// the run's data.
 
-import { boardFrame, defOf, findProblem, linksOf, occupancy, onBoard, OPPOSITE, pathOf, placePiece, shapeOf, STEP } from './board';
+import { boardFrame, defOf, occupancy, onBoard, OPPOSITE, placePiece, shapeOf, STEP } from './board';
 import { baseOf, copyId, drawType, effectLeaning, rollPlaces, turnsBetween } from './copies';
 import { makeRng } from './rng';
 import { isSimple, isThreat } from './strength';
@@ -23,10 +23,10 @@ import type { Board, Connector, Defs, EnemyDef, PieceDef, Placed, Rot, Rules, Si
 
 /**
  * Threats (proposed, 2026-12-12): how many the enemy keeps on its board, and the party's board it aims them at.
- * With `threats` 0 or unset an enemy builds and changes its board as it always has.
+ * With `threats` 0 or unset an enemy builds its board as it always has.
  */
 export interface FoeAim {
-  /** How many threats (pieces with an aimed effect) it keeps on its board. Each round its change is one new or moved threat. */
+  /** How many threats (pieces with an aimed effect) it keeps on its board. */
   threats?: number;
   /** The party's board: a threat is put where its lines hold the most of the party's pieces (a smash: the fewest guards first). Unset: anywhere it fits. */
   aimAt?: Board;
@@ -281,108 +281,6 @@ function grow(
   return closing ? { board: closing, uid } : null;
 }
 
-/** The pieces nothing hangs from: taking one away leaves the rest of the path as it was. */
-function looseEnds(board: Board, defs: Defs): Placed[] {
-  const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
-  // A link is listed from both ends. The end that passes the spark on is the one with the tab.
-  const feeds = new Set(
-    linksOf(board, defs)
-      .filter((l) => pieces.get(l.from)!.ports.some((port) => port.kind === 'tab' && port.x === l.x && port.y === l.y && port.side === l.side))
-      .map((l) => l.from),
-  );
-  const loose = board.placed.filter((p) => !feeds.has(p.uid));
-  if (loose.length > 0 || board.placed.length === 0) return loose;
-  // A board that is all one loop has no loose end: the piece the spark reaches last stands in for one.
-  const order = [...new Set(pathOf(board, defs).map((v) => v.uid))];
-  return board.placed.filter((p) => p.uid === order[order.length - 1]);
-}
-
-/**
- * Move one piece that nothing hangs from to another spot. Null when nothing can move. With `only`, just those pieces
- * may move; with `aim`, a threat goes where it aims best at the party's board (never back to where it was).
- */
-function move(board: Board, defs: Defs, rng: Rng, skip: string[], only?: string[], aim?: Board): { board: Board; uid: string } | null {
-  for (const was of shuffled(looseEnds(board, defs).filter((p) => !skip.includes(p.uid) && (!only || only.includes(p.uid))), rng)) {
-    const lifted: Board = { ...board, placed: board.placed.filter((p) => p.uid !== was.uid), benches: [[...board.benches[0], was.uid]] };
-    const moved = attach(lifted, defs, was.uid, rng, 1, was, aim);
-    if (moved) return { board: moved.board, uid: was.uid };
-  }
-  return null;
-}
-
-/** The threats on a board: its pieces with an aimed effect. */
-const threatsOn = (board: Board, defs: Defs): string[] => board.placed.filter((p) => isThreat(defOf(board, defs, p.uid))).map((p) => p.uid);
-
-/**
- * The enemy's change for its threats before a round: with fewer on its board than it keeps, it adds one of its own
- * threat pieces (a new copy rolled to fit); otherwise it moves one of those on its board that nothing hangs from.
- * Either way the threat is aimed at the party's board when `aim` is given. Null when it can do neither.
- */
-function threatChange(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rng, most: number, aim?: Board): { board: Board; uid: string } | null {
-  const on = threatsOn(board, defs);
-  if (on.length < most) {
-    const own = shuffled(pool.filter((id) => defs[id]?.enemy && isThreat(defs[id]) && countOf(board, id) === 0), rng);
-    for (const id of own) {
-      const added = grow(board, defs, rules, [id], rng, [id], false, [], undefined, false, aim);
-      if (added) return added;
-    }
-  }
-  return move(board, defs, rng, [], on, aim);
-}
-
-/** The same pieces in the same places with the same connectors, whatever they are called. */
-const layout = (board: Board, defs: Defs): string =>
-  JSON.stringify(onBoard(board, defs).map((p) => JSON.stringify([baseOf(p.def.id), p.cells, p.ports])).sort());
-
-/**
- * Take the last piece or few off the end of a branch and build that end again
- * differently. This is what an enemy does when its board has nowhere left to
- * grow. It keeps at least one of its own pieces, except early in a run, when it has none.
- */
-function rebuild(board: Board, defs: Defs, rules: Rules, pool: string[], rng: Rng, sizes?: SizeWeights, early = false, aim?: Board): { board: Board; changed: string[] } | null {
-  // Early in a run the enemy keeps its heavy piece (the big plain hit) where it has one; otherwise one of its own.
-  const own = pool.filter((id) => (early ? defs[id]?.heavy : defs[id]?.enemy));
-  const keeps = (b: Board) => own.length === 0 || b.placed.some((p) => own.includes(baseOf(b.pieces[p.uid].def)) || (!early && defOf(b, defs, p.uid).enemy));
-  for (const depth of [1, 2, 3, 4]) {
-    for (const start of shuffled(looseEnds(board, defs), rng)) {
-      let cut: Board = { ...board, pieces: { ...board.pieces } };
-      const gone: string[] = [];
-      let next: Placed | undefined = start;
-      while (next && gone.length < depth) {
-        const uid: string = next.uid;
-        // The piece that fed this one is the next to go, if nothing else hangs from it.
-        const feeder = linksOf(cut, defs).find((l) => l.to === uid)?.from;
-        gone.push(baseOf(cut.pieces[uid].def));
-        cut = { ...cut, placed: cut.placed.filter((p) => p.uid !== uid) };
-        // Failing that, another loose end: two dead ends on one piece have to go before that piece can.
-        const loose = looseEnds(cut, defs);
-        next = loose.find((p) => p.uid === feeder) ?? loose[0];
-      }
-      if (gone.length < depth) continue;
-      const changed: string[] = [];
-      let grown: Board = cut;
-      for (let i = 0; i < depth; i++) {
-        // If its last own piece came off, one of its own goes back first.
-        const lacking = !keeps(grown);
-        // The first piece back must not be the one that came off that spot, or the branch would grow back the same.
-        const step = grow(grown, defs, rules, pool, rng, lacking ? shuffled(own, rng) : [], false, i === 0 ? [gone[gone.length - 1]] : [], sizes, false, aim);
-        // A shorter branch than before will do, so long as it is a different one.
-        if (!step) break;
-        grown = step.board;
-        changed.push(step.uid);
-      }
-      if (changed.length === 0 || layout(grown, defs) === layout(board, defs)) continue;
-      if (!keeps(grown)) continue;
-      // Forget the pieces that came off, and their copies.
-      const pieces = Object.fromEntries(Object.entries(grown.pieces).filter(([uid]) => grown.placed.some((p) => p.uid === uid)));
-      const kept = new Set(Object.values(pieces).map((p) => p.def));
-      const copies = Object.fromEntries(Object.entries(grown.defs ?? {}).filter(([id]) => kept.has(id)));
-      return { board: { ...grown, pieces, benches: [[]], defs: copies }, changed };
-    }
-  }
-  return null;
-}
-
 /**
  * An enemy's opening board. It holds `enemy.pieces` pieces, and more for a
  * bigger party, every one of them on the spark's path, and at least one of the
@@ -444,61 +342,4 @@ export function makeFoe(
     if (hasOwn && board.placed.length === want) break;
   }
   return best!;
-}
-
-/**
- * What the enemy does to its board before the next round: it adds a piece, or
- * moves one that nothing hangs from, or, when it can do neither, builds the end
- * of a branch again. A bigger party faces more changes. The board keeps its
- * size, whatever it is: it was made the size of the party's. With `simple`,
- * early in a run, it adds only pieces simple by that rule and none of its own.
- */
-export function changeFoe(
-  foe: Board,
-  defs: Defs,
-  pool: string[],
-  rules: Rules,
-  players: number,
-  seed: number,
-  round: number,
-  sizes?: SizeWeights,
-  simple?: SimpleRule,
-  aim: FoeAim = {},
-): { board: Board; changed: string[] } {
-  const all = simplePool(pool, defs, simple);
-  const rng = makeRng(mix(seed ^ 0x51ed, round));
-  const most = simple ? 0 : aim.threats ?? 0;
-  // With threats, the change before each round is one new or moved threat, and only a bigger party's extra changes
-  // add or move other pieces (proposed, 2026-12-12). Those draw from no threat, and leave the threats where they are.
-  const threats = most > 0 && all.some((id) => defs[id]?.enemy && isThreat(defs[id]));
-  const from = threats ? all.filter((id) => !isThreat(defs[id])) : all;
-  let times = (threats ? 0 : rules.foe.changesPerRound) + Math.floor((players - 1) / 2);
-  let board = foe;
-  const changed: string[] = [];
-  if (threats) {
-    const done = threatChange(board, defs, rules, all, rng, most, aim.aimAt);
-    if (done) {
-      board = done.board;
-      changed.push(done.uid);
-    } else times += 1; // nothing to add and nothing loose to move: an ordinary change instead
-  }
-  const still = () => (threats ? threatsOn(board, defs) : []);
-  for (let i = 0; i < times; i++) {
-    const wantsMove = rng.int(100) < rules.foe.movePercent;
-    const done =
-      (wantsMove ? move(board, defs, rng, [...changed, ...still()]) : null) ??
-      grow(board, defs, rules, from, rng, [], false, [], sizes) ??
-      move(board, defs, rng, [...changed, ...still()]);
-    if (done) {
-      board = done.board;
-      changed.push(done.uid);
-      continue;
-    }
-    const rebuilt = rebuild(board, defs, rules, from, rng, sizes, simple !== undefined, threats ? aim.aimAt : undefined);
-    if (!rebuilt) break;
-    board = rebuilt.board;
-    changed.push(...rebuilt.changed);
-  }
-  if (findProblem(board, defs)) return { board: foe, changed: [] };
-  return { board, changed };
 }

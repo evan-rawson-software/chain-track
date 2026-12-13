@@ -71,10 +71,10 @@
   },
   "tiers": {
     "normal": {
-      "healthPercent": 25,
-      "healthPercentPerStop": 6,
+      "healthPercent": 45,
+      "healthPercentPerStop": 10,
       "healthPercentPerFloor": 80,
-      "strengthPercent": 18,
+      "strengthPercent": 20,
       "strengthPercentPerStop": 1,
       "strengthPercentPerFloor": 3,
       "coinsPerPlayer": 10,
@@ -83,10 +83,10 @@
       "threatPercentPerFloor": 0
     },
     "elite": {
-      "healthPercent": 35,
-      "healthPercentPerStop": 6,
+      "healthPercent": 60,
+      "healthPercentPerStop": 10,
       "healthPercentPerFloor": 85,
-      "strengthPercent": 17,
+      "strengthPercent": 21,
       "strengthPercentPerStop": 1,
       "strengthPercentPerFloor": 2,
       "coinsPerPlayer": 20,
@@ -95,10 +95,10 @@
       "threatPercentPerFloor": 0
     },
     "boss": {
-      "healthPercent": 75,
+      "healthPercent": 120,
       "healthPercentPerStop": 0,
       "healthPercentPerFloor": 90,
-      "strengthPercent": 28,
+      "strengthPercent": 33,
       "strengthPercentPerStop": 0,
       "strengthPercentPerFloor": 2,
       "coinsPerPlayer": 20,
@@ -210,13 +210,14 @@
     }
   },
   "fatigue": {
-    "fromRound": {
-      "normal": 10,
-      "elite": 12,
-      "boss": 14
+    "fromBeat": {
+      "normal": 62,
+      "elite": 104,
+      "boss": 125
     },
-    "percent": 5,
-    "percentPerRound": 5
+    "everyBeats": 6,
+    "percent": 4,
+    "percentPerTick": 2
   },
   "modes": {
     "free": {

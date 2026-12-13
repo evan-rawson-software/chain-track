@@ -204,7 +204,7 @@ export interface Visit {
  * piece there, then leaves through that piece's tabs, in the order they are
  * written, following each branch to its end before starting the next.
  *
- * Each socket takes the spark once a round, and a piece fires every time one of
+ * Each socket takes the spark once a spark, and a piece fires every time one of
  * its sockets takes it. So a piece with one socket fires once, and a piece with
  * two sockets fires twice if the spark finds its way back round to the second:
  * that is a loop. The loop then ends, because the sockets beyond it are used up.
@@ -216,7 +216,7 @@ export function pathOf(board: Board, defs: Defs): Visit[] {
   const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
   const links = linksOf(board, defs);
   const path: Visit[] = [];
-  /** Sockets that have taken the spark this round, as "uid|x,y,side". */
+  /** Sockets that have taken the spark in this spark, as "uid|x,y,side". */
   const used = new Set<string>();
 
   const enter = (uid: string, socket: string, parent: number, exit?: { x: number; y: number }): void => {

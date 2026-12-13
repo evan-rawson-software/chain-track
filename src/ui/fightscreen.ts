@@ -3,9 +3,10 @@
 // was tapped. It holds no rules: a tap or a drop goes to the rules through
 // `change` and `dispatch`.
 
-import { applyAction, bossPrize, carriedOf, chargeBonus, defOf, effectsAt, fatigueOn, fuseLeft, fusesOf, handleOf, linksOf, locate, NO_MARKS, occupancy, resolveChain, threatsOf } from '../rules';
+import { bossPrize, chargeBonus, defOf, effectsAt, fatigueOn, fuseLeft, handleOf, linksOf, locate, NO_MARKS, occupancy, openingFight, resolveChain, threatsOf } from '../rules';
 import type { Board, ChainStep, Fight, Rot } from '../rules';
 import { content, rules } from '../rules/content';
+import { SPEEDS } from './appstate';
 import type { App } from './appstate';
 import { h, isWide } from './dom';
 import type { Dragging } from './drag';
@@ -14,20 +15,23 @@ import type { BoardView } from './draw';
 import { connChips, icon, keywordChip, menuButton, pieceName } from './parts';
 import { makeStage } from './stage/stage';
 import { climbList, KIND_NAME, statusStrip } from './runscreens';
-import { chargeLine, countdownText, effectText, KEYWORDS, keywordsOf, roundSummary } from './text';
+import { chargeLine, countdownText, effectText, fightSummary, KEYWORDS, keywordsOf } from './text';
 import type { Keyword } from './text';
 
 export type FightScreen = ReturnType<typeof makeFightScreen>;
 
-/** The enemy card's one line. On a phone it is in the enemy's board shown full size, not on the fight screen. */
-const FOE_NOTE = 'Its board changes every round.';
+/**
+ * The enemy card's one line. On a phone it is in the enemy's board shown full size, not on the fight screen. Its board
+ * never changes in a fight (the owner's decision, 2026-12-12); the words are proposed.
+ */
+const FOE_NOTE = 'It keeps this board all fight.';
 
 export function makeFightScreen(app: App, drag: Dragging) {
   const { state, render, dispatch, change, toMenu, saveChoices, enemy, board, lockedNow, mine, canAct, nameOf, asked, waitingLine, seatStrip, message } = app;
 
   /**
    * On a phone (the one-screen fight): whether the spare pieces' drawer is open, and whether the enemy's board is shown
-   * full size. Screen state of this device only; both close when a round starts or another fight begins.
+   * full size. Screen state of this device only; both close when the fight starts or another fight begins.
    */
   let drawerOpen = false;
   let zoomOpen = false;
@@ -88,7 +92,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       .map((step) => chargeLine(step.charge, chargeBonus(step.charge, rules), step.results))
       .flatMap((line) => (line ? [h('li', {}, line)] : []));
     // A countdown piece says when it fires; its smashes and a heavy piece are at the threat percent.
-    const when = def.fuse ? [h('li', {}, countdownText(fuseLeft(foe.fuses, uid, def)))] : [];
+    const when = def.fuse ? [h('li', {}, countdownText(def.fuse))] : [];
     return {
       name: pieceName(def),
       keywords: keywordsOf(def),
@@ -96,18 +100,22 @@ export function makeFightScreen(app: App, drag: Dragging) {
     };
   }
 
-  /** Threats (2026-12-12): what the boards are told about the enemy's threats and the countdowns. The rules work it out (`threatsOf`); nothing adds up the round. */
+  /**
+   * Threats (2026-12-12): what the boards are told about the enemy's threats and the countdowns, as the fight begins.
+   * The enemy's board never changes in a fight, so they stand for all of it. The rules work it out (`threatsOf`);
+   * nothing adds up the fight.
+   */
   function threatViews(f: Fight): { foe: Pick<BoardView, 'threats' | 'pips'>; party: Pick<BoardView, 'aims' | 'pips'> } {
     if (f.result !== 'ongoing') return { foe: {}, party: {} };
     const threats = threatsOf(f, app.defs);
-    const pipsOf = (b: Board, fuses: Record<string, number>): BoardView['pips'] =>
+    const pipsOf = (b: Board): BoardView['pips'] =>
       Object.fromEntries(b.placed.flatMap((p) => {
         const def = defOf(b, app.defs, p.uid);
-        return def.fuse ? [[p.uid, { left: fuseLeft(fuses, p.uid, def), of: def.fuse }]] : [];
+        return def.fuse ? [[p.uid, { left: fuseLeft({}, p.uid, def), of: def.fuse }]] : [];
       }));
     return {
-      foe: { threats: [...new Map(threats.map((t) => [t.uid, { uid: t.uid, waiting: (t.fuse ?? 0) > 0 }])).values()], pips: pipsOf(f.foe, fusesOf(f, 'foe')) },
-      party: { aims: threats.map((t) => ({ kind: t.kind, line: t.line, at: t.at, waiting: (t.fuse ?? 0) > 0 })), pips: pipsOf(f.board, fusesOf(f, 'party')) },
+      foe: { threats: [...new Map(threats.map((t) => [t.uid, { uid: t.uid, waiting: (t.fuse ?? 0) > 0 }])).values()], pips: pipsOf(f.foe) },
+      party: { aims: threats.map((t) => ({ kind: t.kind, line: t.line, at: t.at, waiting: (t.fuse ?? 0) > 0 })), pips: pipsOf(f.board) },
     };
   }
 
@@ -163,24 +171,29 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const e = enemy();
     const foe = f.foe;
     const inFight = state.screen === 'fight';
-    // The pieces that are new or have moved are ringed on the board. The owner had the sentence naming them removed.
     const note = FOE_NOTE;
-    // While a round is being shown the player draws the board and its jams; the screen leaves it alone.
+    // While the fight is being shown the player draws the board and its jams; the screen leaves it alone.
     const wrap = stage.busy
       ? stage.sparkLayer('foe').parentElement!
-      : stage.showBoard('foe', { board: foe, defs: app.defs, view: { steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged, ...threatViews(f).foe } }, NO_MARKS);
+      : stage.showBoard('foe', { board: foe, defs: app.defs, view: { steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, ...threatViews(f).foe } }, NO_MARKS);
     if (!stage.busy) {
       stage.setBar('foe', f.enemy.health, f.enemy.maxHealth);
-      // Block that Lasting effects carried into the round is on the chip from its start (nothing forecasts the rest).
-      stage.setBlock('foe', f.result === 'ongoing' ? carriedOf(f, 'foe').block : 0);
+      // Block starts at nothing and lasts the whole fight; once it is over the chip is cleared.
+      stage.setBlock('foe', 0);
+    }
+    // From the moment fatigue starts, its keyword sits beside the board's name: it names the rule and works out nothing.
+    // While the fight plays, the player shows it when fatigue first comes (`data-fatigue`).
+    const tired = inFight && f.fatigue ? keywordChip(KEYWORDS.fatigue) : null;
+    if (tired) {
+      tired.setAttribute('data-fatigue', '');
+      tired.hidden = !fatigueOn(f);
     }
     return stage.enemyCard(
       e.name,
       h(
         'div',
         { class: 'foe-note' },
-        // From the round fatigue starts, its keyword sits beside the round: it names the rule and works out nothing.
-        h('div', { class: 'foe-note-name' }, inFight ? `Round ${f.round}: its board` : 'Its board', inFight && fatigueOn(f) ? keywordChip(KEYWORDS.fatigue) : null),
+        h('div', { class: 'foe-note-name' }, 'Its board', tired),
         h('p', { class: 'fine' }, note),
       ),
       wrap,
@@ -197,7 +210,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
   /**
    * On a phone the enemy's board is drawn small in the fight; a tap on it or on the enemy's name opens it full size
    * over the screen, with the line that the wide screen has on the enemy's card and the card of a tapped piece.
-   * Only between rounds. The style sheet hides it on a wide screen.
+   * Only while the fight is not playing. The style sheet hides it on a wide screen.
    */
   function zoomView(f: Fight, steps: ChainStep[]): HTMLElement | null {
     if (!zoomOpen || state.playing) return null;
@@ -205,7 +218,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const wrap = h('div', {
       class: 'board-wrap foe-board zoom-board',
       style: `--ratio:${ratioOf(foe)}`,
-      html: boardSvg(foe, app.defs, { marks: NO_MARKS, steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, fresh: f.foeChanged }),
+      html: boardSvg(foe, app.defs, { marks: NO_MARKS, steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true }),
       onclick: (e: Event) => {
         const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid') ?? null;
         state.foeSelected = uid === state.foeSelected ? null : uid;
@@ -257,7 +270,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
 
   /**
    * The party's board on the stage, with the party's name, block and health at its top as the enemy's are at the top
-   * of its own (`head`). Nothing here says what the round will do: the owner wants players to work that out.
+   * of its own (`head`). Nothing here says what the fight will do: the owner wants players to work that out.
    */
   function stageBoardView(b: Board, steps: ChainStep[], f: Fight, head: boolean): HTMLElement {
     const wrap = stage.busy
@@ -267,7 +280,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       // A floor's boss beaten: while its result is open, the bar shows the party healed, as its ending refilled it.
       const prize = f.result === 'won' && !state.resultClosed ? bossPrize(state.run!, content) : null;
       stage.setBar('party', prize ? Math.min(f.party.maxHealth, f.party.health + prize.healed) : f.party.health, f.party.maxHealth);
-      stage.setBlock('party', f.result === 'ongoing' ? carriedOf(f, 'party').block : 0);
+      stage.setBlock('party', 0);
     }
     return stage.partyCard(head, boardLines(b, steps), wrap);
   }
@@ -405,7 +418,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       }
       if (firings.length > 1) notes.push(h('li', { class: 'good' }, 'The spark reaches both of its sockets, so it fires twice.'));
       // A countdown piece of the party's says when it fires, in a fight.
-      if (def.fuse && state.screen === 'fight') notes.push(h('li', {}, countdownText(fuseLeft(app.shown.fuses, uid, def))));
+      if (def.fuse && state.screen === 'fight') notes.push(h('li', {}, countdownText(def.fuse)));
     } else if (placed) notes.push(h('li', { class: 'bad' }, 'Not connected.'));
     return notes;
   }
@@ -472,7 +485,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
   }
 
   /**
-   * How the fight ended: a dialog over the fight screen once the last round has been shown, or, after
+   * How the fight ended: a dialog over the fight screen once the fight has been shown, or, after
    * "See the board" has closed it, a panel at the top of the screen with the same buttons.
    */
   function resultView(f: Fight, dialog: boolean): HTMLElement {
@@ -494,7 +507,9 @@ export function makeFightScreen(app: App, drag: Dragging) {
         ? { class: `result panel ${won ? 'won' : 'lost'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'result-title', tabindex: '-1' }
         : { class: `result panel ${won ? 'won' : 'lost'}` },
       h('h2', { id: dialog ? 'result-title' : null }, won ? 'Victory' : 'Defeat'),
-      h('p', {}, won ? `${enemy().name} fell in round ${f.round} with the party on ${f.party.health} of ${f.party.maxHealth} health.` : `${enemy().name} won in round ${f.round}.`),
+      h('p', {}, won ? `${enemy().name} fell in your spark ${f.sparks?.party ?? 1}, with the party on ${f.party.health} of ${f.party.maxHealth} health.` : `${enemy().name} won in its spark ${f.sparks?.foe ?? 1}.`),
+      // What the fight came to, after the fact (the round total of 2026-12-12, now for the whole fight).
+      totals() ? h('p', { class: 'fine' }, totals()) : null,
       won ? (prize ? climbList(prize.healed + f.party.health >= f.party.maxHealth, prize.healed, prize.rows, prize.floor) : null) : lost,
       dialog ? message() : null,
       dialog ? waitingLine() : null,
@@ -512,7 +527,13 @@ export function makeFightScreen(app: App, drag: Dragging) {
     );
   }
 
-  /** True while the result of the fight is shown as a dialog: the fight is over, its last round has been shown, and it has not been closed. */
+  /** "You dealt 87, took 12.": what the fight came to, from its log. Empty when there is none. */
+  function totals(): string {
+    const newest = state.log[0];
+    return newest && newest.dealt !== undefined ? fightSummary(newest.dealt, newest.took ?? 0) : '';
+  }
+
+  /** True while the result of the fight is shown as a dialog: the fight is over, it has been shown, and it has not been closed. */
   const resultOpen = (): boolean => state.screen === 'fight' && !state.playing && !state.resultClosed && state.fight !== null && state.fight.result !== 'ongoing';
 
   function closeResult(): void {
@@ -560,19 +581,17 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const inFight = state.screen === 'fight';
     const run = state.run!;
     // Before the fight starts, show the fight as it would begin: the enemy's opening board and its health.
-    const opening = inFight ? null : applyAction(run, content, { kind: 'beginFight' });
-    const f = inFight ? state.fight! : opening && opening.ok ? opening.value.run.fight! : null;
+    const f = inFight ? state.fight : openingFight(run, content);
     if (!f) return [h('section', { class: 'panel' }, h('p', {}, 'There is no fight here.'), h('button', { type: 'button', onclick: toMenu }, 'Main menu'))];
     const over = f.result !== 'ongoing';
-    // Nothing is jammed or cut until a piece does it in the round, so the board is drawn clear.
-    // Some pieces grow as a fight goes on, so the numbers on both boards are for this round.
-    const steps = resolveChain(b, app.defs, rules, NO_MARKS, 100, f.round, 100, fusesOf(f, 'party'));
-    const foeSteps = resolveChain(f.foe, app.defs, rules, NO_MARKS, f.foePercent, f.round, f.threatPercent ?? f.foePercent, fusesOf(f, 'foe'));
+    // Nothing is jammed or cut until a piece does it in the fight, so the board is drawn clear.
+    // Some pieces grow as a fight goes on: the numbers on both boards are for each side's first spark.
+    const steps = resolveChain(b, app.defs, rules, NO_MARKS, 100, 1, 100);
+    const foeSteps = resolveChain(f.foe, app.defs, rules, NO_MARKS, f.foePercent, 1, f.threatPercent ?? f.foePercent);
     app.shown.steps = steps;
-    app.shown.fuses = fusesOf(f, 'party');
-    app.shown.foe = { board: f.foe, steps: foeSteps, percent: f.foePercent, threat: f.threatPercent, fuses: fusesOf(f, 'foe') };
+    app.shown.foe = { board: f.foe, steps: foeSteps, percent: f.foePercent, threat: f.threatPercent };
 
-    // The sheets of the one-screen phone fight close when a round starts and when another fight begins.
+    // The sheets of the one-screen phone fight close when the fight starts and when another fight begins.
     const sheetKey = `${run.seed}:${run.floor}:${run.path.length}:${run.encounter?.enemyId ?? ''}`;
     if (state.playing || sheetKey !== sheetsFor) {
       drawerOpen = false;
@@ -595,40 +614,37 @@ export function makeFightScreen(app: App, drag: Dragging) {
       'Spare pieces',
       h('span', { class: 'count' }, String(spareCount)),
     );
+    // How fast the fight plays back: it can be changed while the fight plays, and the show goes on from where it was.
+    const speedButton = h(
+      'button',
+      {
+        type: 'button',
+        class: 'speed-button',
+        title: 'Playback speed',
+        onclick: () => {
+          state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+          saveChoices();
+          render();
+        },
+      },
+      `Speed ${state.speed}×`,
+    );
+    // The fight plays by itself to its end once it starts (2026-12-12): no button between its sparks.
     const actions = state.playing
-      ? [h('button', { type: 'button', onclick: () => (state.skip = true) }, 'Skip')]
+      ? [speedButton, h('button', { type: 'button', onclick: () => (state.skip = true) }, 'Skip')]
       : inFight
-        ? over
-          ? []
-          : [
-              h(
-                'button',
-                {
-                  type: 'button',
-                  title: 'Playback speed',
-                  onclick: () => {
-                    state.speed = state.speed === 1 ? 2 : 1;
-                    saveChoices();
-                    render();
-                  },
-                },
-                `Speed ${state.speed}×`,
-              ),
-              h('button', { type: 'button', class: `primary${asked({ kind: 'round' }) ? ' asked' : ''}`, onclick: play }, 'Play round'),
-            ]
-        : [sparesButton, h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Start fight')];
+        ? []
+        : [sparesButton, h('button', { type: 'button', class: `primary${asked({ kind: 'beginFight' }) ? ' asked' : ''}`, disabled: b.placed.length === 0, onclick: beginFight }, 'Fight')];
 
     // One stage for the whole fight, from arranging against the enemy's opening board to leaving the fight.
     stage.open(sheetKey);
-    // Between rounds the line says what the last round came to, after the fact (on a phone the tallies by the bars say it).
-    const lastRound = state.log[0];
-    const summary = inFight && lastRound && lastRound.round === f.round - 1 && lastRound.dealt !== undefined ? roundSummary(lastRound.dealt, lastRound.took ?? 0) : '';
-    if (!stage.busy) stage.setTicker(state.playing ? 'The sparks run…' : summary);
+    // Once the fight is over its result says what it came to, after the fact, and the tallies by the bars stay.
+    if (!stage.busy) stage.setTicker(state.playing ? 'The sparks run…' : '');
     const above = [
       h(
         'header',
         { class: 'top' },
-        // Not while a round is playing back: leaving then would cut the playback short.
+        // Not while the fight is playing back: leaving then would cut the playback short.
         menuButton(toMenu, app.session !== null, state.playing),
         h('h1', {}, inFight ? 'Fight' : 'Arrange the board'),
         h('span', { class: 'fine' }, KIND_NAME[run.encounter?.tier === 'boss' ? 'boss' : run.encounter?.tier === 'elite' ? 'elite' : 'fight']),
@@ -660,7 +676,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     return stage.frame(above, side, main);
   }
 
-  /** The Combat log: every round of the fight, newest first, each under its heading. It stays open if the player opened it. */
+  /** The Combat log: the whole fight, newest first, under a heading for each of the party's sparks. It stays open if the player opened it. */
   function logView(): HTMLElement {
     return h(
       'details',
@@ -672,13 +688,8 @@ export function makeFightScreen(app: App, drag: Dragging) {
         },
       },
       h('summary', {}, 'Combat log'),
-      state.log.map((r) => h('section', { class: 'log-round' }, h('h3', {}, `Round ${r.round}`), h('ol', {}, r.lines.map((l) => h('li', {}, l))))),
+      state.log.map((r) => h('section', { class: 'log-round' }, h('h3', {}, `Your spark ${r.spark}`), h('ol', {}, r.lines.map((l) => h('li', {}, l))))),
     );
-  }
-
-  function play(): void {
-    if (state.playing || !state.fight || state.fight.result !== 'ongoing') return;
-    dispatch({ kind: 'round' });
   }
 
   return { playScreen, resultDialog, boardView, benchesView, detailView, pieceFacts, foeFacts, stage };

@@ -3,19 +3,19 @@
 // state, the run and the one way to change it (`dispatch`), playing together,
 // and `render`, which picks the screen. The screens themselves are in
 // lobbies.ts, fightscreen.ts and runscreens.ts. A fight is a stage that stays
-// on screen (stage/stage.ts), and a round is shown on it by the player
+// on screen (stage/stage.ts), and a fight is shown on it by the player
 // (stage/player.ts) from the director's cues (stage/director.ts); drag.ts and
 // tooltip.ts handle the pointer. The screens hold no rules: they
 // ask src/rules what is legal and what happens, and draw the answer.
 
-import { actionKey, applyAction, canArrange, createRun, encounterEnemy, resolveChain, runDefs } from '../rules';
-import type { Action, Adjustment, Board, Defs, EnemyDef, FightEvent, Run } from '../rules';
+import { actionKey, applyAction, canArrange, createRun, encounterEnemy, fightAtStart, resolveChain, runDefs } from '../rules';
+import type { Action, Adjustment, Board, Defs, EnemyDef, Fight, FightEvent, Run } from '../rules';
 import { hostSession, joinSession, savedGuest, savedHost, savedName, saveName } from '../net/session';
 import type { Session, SessionEvents } from '../net/session';
 import { tidyCode } from '../net/protocol';
 import type { Votes } from '../net/protocol';
 import { content, defs as writtenDefs, rules } from '../rules/content';
-import { CHOICES_KEY, loadChoices, loadLog, loadRun, newSeed, storeRun } from './appstate';
+import { CHOICES_KEY, loadChoices, loadRun, newSeed, storeRun } from './appstate';
 import type { App, Outcome, State } from './appstate';
 import { columns, h, place } from './dom';
 import { celebrate, deal, flip, nudge, pop, snap, tickCoins, transition } from './feel';
@@ -91,7 +91,7 @@ export function startApp(root: HTMLElement): void {
   let session: Session | null = null;
   /** The steps that need everyone, and who has asked for each. */
   let votes: Votes = {};
-  /** Runs that arrived while a round was still being shown. */
+  /** Runs that arrived while a fight was still being shown. */
   const queued: { run: Run; events: FightEvent[] }[] = [];
 
   const seat = (): number | null => (session ? session.seat() : null);
@@ -112,7 +112,7 @@ export function startApp(root: HTMLElement): void {
       const choice = content.events.find((e) => e.id === run.event!.id)?.choices[Number(n)];
       return choice ? `choose "${choice.label}"` : 'choose';
     }
-    return kind === 'beginFight' ? 'start the fight' : kind === 'round' ? 'play the round' : 'move on';
+    return kind === 'beginFight' ? 'start the fight' : 'move on';
   }
 
   /** Who has asked for what, and who is still to agree. Null when nothing is waiting. */
@@ -157,13 +157,13 @@ export function startApp(root: HTMLElement): void {
     },
   };
 
-  /** Take a run from the host: show the round first if one was played. */
+  /** Take a run from the host: show the fight first if one was played. */
   function receive(run: Run, events: FightEvent[]): void {
     if (state.playing) {
       queued.push({ run, events });
       return;
     }
-    if (events.length > 0 && state.run?.fight) void playBack(state.run, run, events);
+    if (events.length > 0 && run.fight) void playBack(run, events);
     else setRun(run);
   }
 
@@ -216,15 +216,18 @@ export function startApp(root: HTMLElement): void {
 
   // ---- a run -------------------------------------------------------------
 
-  /** Take a new state of the run: mirror its board and fight, pick the screen, and save it. */
-  function setRun(run: Run): void {
+  /**
+   * Take a new state of the run: mirror its board and fight, pick the screen, and save it. `shown` is the fight the
+   * screen draws: the run's own, or, while a fight is about to be shown, that fight at its start.
+   */
+  function setRun(run: Run, shown: Fight | null = run.fight): void {
     const before = state.run ? `${state.run.phase}:${state.run.path.length}` : '';
     const old = state.run;
     const oldScreen = state.screen;
     state.run = run;
     defs = runDefs(run, content);
     state.board = run.board;
-    state.fight = run.fight;
+    state.fight = shown;
     state.screen = run.phase === 'arrange' ? 'arrange' : run.phase === 'fight' ? 'fight' : 'run';
     state.selected = null;
     state.foeSelected = null;
@@ -234,10 +237,12 @@ export function startApp(root: HTMLElement): void {
       saved = null;
     }
     const moved = before !== `${run.phase}:${run.path.length}`;
-    // A new fight starts with an empty log. A fight taken up again after a reload gets back the log kept for it.
-    if (moved) state.log = loadLog(run);
+    // A new fight starts with an empty log. A fight that is over and was not shown here (after a reload, or for a guest
+    // who joined after it) gets its log from the rules, played again from its start.
+    if (moved) state.log = [];
+    if (shown && shown.result !== 'ongoing' && state.log.length === 0) state.log = player.logFor(shown);
     // The dialog with a fight's result opens when that fight ends, even if the last one's was closed.
-    if (run.fight?.result !== 'won' && run.fight?.result !== 'lost') state.resultClosed = false;
+    if (shown?.result !== 'won' && shown?.result !== 'lost') state.resultClosed = false;
     const show = (): void => {
       render();
       if (!moved) return;
@@ -277,7 +282,7 @@ export function startApp(root: HTMLElement): void {
     return { transition: false, flip: old.phase === 'shop' && run.phase === 'shop' && stock(old) !== stock(run), placed, benched };
   }
 
-  /** Do something to the run. A refusal is shown as a message. A round that was played is shown piece by piece first. */
+  /** Do something to the run. A refusal is shown as a message. A fight that was played is shown first. */
   function dispatch(action: Action): Outcome {
     if (!state.run || state.playing) return 'busy';
     if (session) {
@@ -293,7 +298,7 @@ export function startApp(root: HTMLElement): void {
       return 'refused';
     }
     state.message = null;
-    if (done.value.events.length > 0) void playBack(state.run, done.value.run, done.value.events);
+    if (done.value.events.length > 0 && done.value.run.fight) void playBack(done.value.run, done.value.events);
     else setRun(done.value.run);
     return 'done';
   }
@@ -380,11 +385,17 @@ export function startApp(root: HTMLElement): void {
 
   const message = (): HTMLElement | null => messageLine(state.message);
 
-  /** Show a round that has been played, then move on to the run as it now stands and to anything that arrived meanwhile. */
-  async function playBack(from: Run, to: Run, events: FightEvent[]): Promise<void> {
-    await player.playRound(from.fight!, events);
+  /**
+   * Show a fight that has been played (2026-12-12: it plays to its end by itself once it starts), then move on to the
+   * run as it now stands and to anything that arrived meanwhile. The run is kept as it ended at once, so a reload while
+   * the fight is being shown goes straight to its result (proposed).
+   */
+  async function playBack(to: Run, events: FightEvent[]): Promise<void> {
+    const start = fightAtStart(to.fight!);
+    setRun(to, start);
+    await player.showFight(start, events);
     // A fight that ends has its ending on the stage first (a win, an elite fight, a boss, a defeat), then its result.
-    if (to.phase === 'fight' && to.fight && to.fight.result !== 'ongoing') await player.playEnding(from, to);
+    if (to.phase === 'fight' && to.fight && to.fight.result !== 'ongoing') await player.playEnding(to);
     setRun(to);
     const next = queued.shift();
     if (next) receive(next.run, next.events);
@@ -491,7 +502,7 @@ export function startApp(root: HTMLElement): void {
             : fight.playScreen();
     // The fight's stage lasts while the party is arranging for the fight or in it.
     if (state.screen !== 'arrange' && state.screen !== 'fight') fight.stage.close();
-    // The result of a fight, over the fight screen, once its last round has been shown.
+    // The result of a fight, over the fight screen, once it has been shown.
     const dialog = state.screen === 'fight' ? fight.resultDialog() : null;
     // The stage's parts stay where they are; everything else is put round them.
     place(root, [...screen, ...(dialog ? [dialog] : [])]);

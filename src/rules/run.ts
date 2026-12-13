@@ -12,7 +12,7 @@
 
 import { benchPiece, growBoard, makeBoard, placePiece } from './board';
 import { baseOf, canLinkAll, copyId, makeCopy } from './copies';
-import { playRound, startFight } from './fight';
+import { playFight, startFight } from './fight';
 import { makeFoe } from './foe';
 import type { Adjustment } from './fight';
 import { generateRare } from './generate';
@@ -185,18 +185,18 @@ export interface RunRules {
     fights: number;
     simple: SimpleRule;
     /**
-     * The owner's answer (2026-12-12): in those fights the enemy has one big plain hit a round, which block answers,
+     * The owner's answer (2026-12-12): in those fights the enemy has one big plain hit, which block answers,
      * and no aimed threat. This heavy piece goes on every enemy's board in those fights (unset: none). It is in the
      * content's pieces but never dealt, sold, given or offered.
      */
     bigHit?: PieceDef;
   };
   /**
-   * Fatigue (proposed numbers): the round of a fight it starts in, by the
-   * enemy's tier (0: none in fights of that tier), and the share of full health
-   * each side loses at the end of its first round and how much more each round after.
+   * Fatigue by time (the owner's decision of 2026-12-12; the numbers are proposed): the beat of a fight it starts at, by
+   * the enemy's tier (0: none in fights of that tier), how many beats apart it comes after that, the share of full health
+   * each side loses the first time and how much more each time after.
    */
-  fatigue: { fromRound: Record<Tier, number>; percent: number; percentPerRound: number };
+  fatigue: { fromBeat: Record<Tier, number>; everyBeats: number; percent: number; percentPerTick: number };
   /**
    * Fewer repeats (proposed): a player is not offered a piece they already own
    * while there is another to offer, and a reroll does not bring back what it
@@ -246,7 +246,7 @@ export interface Shop {
  * The version of a run's shape, saved with it and sent between players: a saved or sent run of another version is
  * dropped. Bump it whenever the shape of `Run` (or of anything it holds) changes. Read it here, nowhere else.
  */
-export const RUN_VERSION = 13;
+export const RUN_VERSION = 14;
 
 export interface Run {
   version: typeof RUN_VERSION;
@@ -842,14 +842,15 @@ export function arrange(run: Run, content: Content, op: Adjustment): OpResult<Ru
 /** Fatigue in a fight against an enemy of this tier, as the run's rules set it; undefined where that tier has none. Kept in the fight. */
 export function fatigueFor(content: Content, tier: Tier): Fatigue | undefined {
   const f = content.run.fatigue;
-  const from = f?.fromRound?.[tier] ?? 0;
-  return from > 0 ? { from, percent: f.percent, percentPerRound: f.percentPerRound } : undefined;
+  const from = f?.fromBeat?.[tier] ?? 0;
+  return from > 0 ? { from, every: f.everyBeats, percent: f.percent, percentPerTick: f.percentPerTick } : undefined;
 }
 
-export function beginFight(run: Run, content: Content): OpResult<Run> {
+/** The fight the party is arranging for, as it would begin, not yet played: the enemy's opening board, both sides' health. Null when there is none. */
+export function openingFight(run: Run, content: Content): Fight | null {
   const enemy = encounterEnemy(run, content);
-  if (run.phase !== 'arrange' || !enemy) return fail('There is no fight to start.');
-  const fight = startFight(run.board, enemy, content.rules, runDefs(run, content), {
+  if (run.phase !== 'arrange' || !enemy) return null;
+  return startFight(run.board, enemy, content.rules, runDefs(run, content), {
     party: { health: run.health, maxHealth: run.maxHealth },
     seed: run.encounter!.seed,
     foe: run.encounter!.foe,
@@ -862,13 +863,24 @@ export function beginFight(run: Run, content: Content): OpResult<Run> {
     // By the tier it is met at: a boss let in as a hard fight keeps a hard enemy's number.
     threats: content.rules.foe.threats?.[run.encounter!.tier] ?? 0,
   });
-  return { ok: true, value: { ...run, fight, phase: 'fight' } };
 }
 
-export function fightRound(run: Run, content: Content): { run: Run; events: FightEvent[] } {
-  if (run.phase !== 'fight' || !run.fight) return { run, events: [] };
-  const { fight, events } = playRound(run.fight, runDefs(run, content), content.rules);
-  return { run: { ...run, fight }, events };
+/**
+ * Start the fight and play it to its end (2026-12-12, "Separate spark timers"): nothing on either board changes once it
+ * begins, so the rules play it all at once (`playFight`). The run holds the fight as it ended; the screens show it from
+ * its start with the events (`fightAtStart`). Then `finishFight` moves on.
+ */
+export function startTheFight(run: Run, content: Content): OpResult<{ run: Run; events: FightEvent[] }> {
+  const opening = openingFight(run, content);
+  if (!opening) return fail('There is no fight to start.');
+  const { fight, events } = playFight(opening, runDefs(run, content), content.rules);
+  return { ok: true, value: { run: { ...run, fight, phase: 'fight' }, events } };
+}
+
+/** `startTheFight`, for the run alone. */
+export function beginFight(run: Run, content: Content): OpResult<Run> {
+  const r = startTheFight(run, content);
+  return r.ok ? { ok: true, value: r.value.run } : r;
 }
 
 /** Where the party goes when it is done with a place. */

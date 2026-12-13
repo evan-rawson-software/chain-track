@@ -1,12 +1,12 @@
-// The director: it turns a round that the rules have played into cues, plain
+// The director: it turns a fight that the rules have played into cues, plain
 // data with a time in milliseconds, which the player (player.ts) then plays
 // against the stage (stage.ts). It holds no DOM and no rules of its own: what
-// happens and when comes from the round's events (`time` and `takes`, in
+// happens and when comes from the fight's events (`time` and `takes`, in
 // beats), and where the spark goes comes from the rules' path (`pathOf`). So
 // the cues keep the rules' time exactly, and another front end (a Godot port,
 // a sound layer) could replay them.
 //
-// To show something new in a round, add a kind of cue here, make it in
+// To show something new in a fight, add a kind of cue here, make it in
 // `direct`, and give it a case in the player's `startCue`. A kind of event the
 // director does not know is passed over.
 //
@@ -15,12 +15,15 @@
 // a moment later (`FLIGHT`), where the number appears, sized by the share of
 // health it took; big hits shake their side (`shake`) and hold the show for a
 // moment (`hold`); each piece punches as it fires, a little harder than the
-// last (`punch`); what each side has lost this round counts up (`tally`) and is
-// summed when the round ends (`summary`). Nothing is shown before the round.
+// last (`punch`); what each side has lost in the fight counts up (`tally`) and is
+// summed when the fight ends (`summary`). Nothing is shown before the fight.
+// Since 2026-12-12 a fight has no rounds: each side's spark starts again on its own
+// timer, and the cues of every spark of both sides are made at once (a fight ends,
+// by fatigue at the latest, so they are a few thousand plain objects at most).
 // The arranging trace (`traceOf`) is the same spark run through a board on its
 // own, with no amounts and nothing about the enemy.
 
-import { carriedOf, crossing, onBoard, pathOf, spreadFrom, spreadOf, STEP } from '../../rules';
+import { crossing, onBoard, pathOf, spreadFrom, spreadOf, STEP } from '../../rules';
 import type { Board, ChainStep, Connector, Defs, EffectResult, Fight, FightEvent, FightResult, Line, Marks, OnBoard, SideName, Visit } from '../../rules';
 
 /** How long the spark takes to cross one cell of a piece at normal speed, in milliseconds. */
@@ -48,7 +51,7 @@ export const BIG = 0.12;
 /** How long a hit-stop lasts at normal speed, in milliseconds: from the least for a big hit to the most for a hit of `FULL`. */
 export const HOLD = { least: 40, most: 80 };
 
-/** At most this many hit-stops in a round, so that a round is never much longer than the rules' time. */
+/** At most this many hit-stops in each of the party's sparks, so that a fight is never much longer than the rules' time. */
 export const HOLDS = 3;
 
 /** The Charge at which a spark is as big and bright as it gets. */
@@ -69,8 +72,9 @@ export interface TrackPoint {
 }
 
 export type PieceEvent = Extract<FightEvent, { type: 'piece' }>;
+export type SparkEvent = Extract<FightEvent, { type: 'spark' }>;
 
-/** One moment of the show. `at` is milliseconds from the start of the round, at the speed the round is played. */
+/** One moment of the show. `at` is milliseconds from the start of the fight, at the speed the fight is played. */
 export type Cue =
   /**
    * A spark head runs along `track`: from the piece before, along the link, into this piece's socket, then on the
@@ -147,9 +151,9 @@ export type Cue =
   | { kind: 'hold'; at: number; ms: number }
   /** Burn or thorns cost a side: its bar flickers. */
   | { kind: 'sting'; at: number; side: SideName; what: 'burn' | 'thorns' }
-  /** What a side has lost to hits so far this round (not to fatigue), counting up beside its bar. */
+  /** What a side has lost to hits and burn so far in the fight (not to fatigue), counting up beside its bar. */
   | { kind: 'tally'; at: number; side: SideName; value: number }
-  /** The round is over: what the party dealt and took in it, said once, after the fact. Just before the end. */
+  /** The fight is over: what the party dealt and took in it, said once, after the fact. Just before the end. */
   | { kind: 'summary'; at: number; dealt: number; took: number }
   /** What the ticker says from now on: one line for each thing that happened at this moment. */
   | { kind: 'ticker'; at: number; lines: { side: SideName | null; text: string }[] }
@@ -157,7 +161,7 @@ export type Cue =
   | { kind: 'fatigue'; at: number; side: SideName; amount: number }
   /** The fight is over. */
   | { kind: 'result'; at: number; result: FightResult }
-  // ---- the endings (2026-12-12, screen feel: `endingOf`), played after the last round and before the result ----
+  // ---- the endings (2026-12-12, screen feel: `endingOf`), played after the fight and before the result ----
   /** A side's board flashes white as the last hit lands (`power`, 0 to 1). */
   | { kind: 'flash'; at: number; side: SideName; power: number }
   /**
@@ -175,16 +179,16 @@ export type Cue =
   | { kind: 'fade'; at: number; side: SideName; uid: string }
   /** A side's board greys, once its last spark has gone out. */
   | { kind: 'grey'; at: number; side: SideName }
-  /** The round is over: everything stops. Always the last cue. */
+  /** The fight is over: everything stops. Always the last cue. */
   | { kind: 'end'; at: number };
 
 /** The colour of something flying: a hit, block, healing, what hinders the opponent, burn and thorns. */
 export type Tone = 'damage' | 'block' | 'heal' | 'hinder' | 'burn';
 
 export interface DirectorInput {
-  /** The fight as it stood before the round. */
+  /** The fight at its start (`fightAtStart`). */
   fight: Fight;
-  /** The round's events, as the rules gave them. */
+  /** The fight's events, as the rules gave them (`playFight`). */
   events: FightEvent[];
   defs: Defs;
   /** Milliseconds a beat takes at normal speed. */
@@ -193,13 +197,13 @@ export interface DirectorInput {
   speed?: number;
   /** Someone has asked for less motion: no trails, nothing flies, shakes, holds or punches; everything lands as its piece fires. */
   reducedMotion?: boolean;
-  /** Only the end state: the cues that leave the stage as the round left it, all at once. */
+  /** Only the end state: the cues that leave the stage as the fight left it, all at once. */
   skip?: boolean;
   /** The words for an event, for the ticker. Without it the ticker cues carry no lines. */
   line?: (ev: FightEvent) => string;
 }
 
-/** The cues for a round, in time order. */
+/** The cues for a fight, in time order. */
 export function direct(input: DirectorInput): Cue[] {
   const speed = input.speed ?? 1;
   const beat = (input.beat ?? PIECE_BEAT) / speed;
@@ -211,42 +215,51 @@ export function direct(input: DirectorInput): Cue[] {
   /** How long after a piece fires what it does lands: the time it flies. Nothing flies under reduced motion. */
   const flight = calm ? 0 : ms(FLIGHT);
 
-  // ---- the sparks: where each piece event sits on its board's path ----
+  // ---- the sparks: where each piece event sits on its board's path, spark by spark ----
   /** Where each piece's fill spreads from: the edge the spark came in across, in cells from the piece's top-left corner. */
   const fillFrom = new Map<PieceEvent, { x: number; y: number }>();
   for (const side of ['party', 'foe'] as SideName[]) {
     const board = side === 'party' ? fight.board : fight.foe;
-    const mine = events.filter((ev): ev is PieceEvent => ev.type === 'piece' && ev.side === side);
-    cues.push(...sparksFor(board, input.defs, mine, side, ms, cues.filter((c) => c.kind === 'spark').length, calm ? 0 : Math.round(TRAIL / speed), !calm));
-    const { path, times, entries, pieces } = visitsOf(board, input.defs);
-    claim(mine, path, times).forEach((n, e) => {
-      const piece = pieces.get(mine[e].step.uid);
-      if (n < 0 || !piece) return;
-      const at = entries[n].point ?? { x: path[n].entry.x + 0.5, y: path[n].entry.y + 0.5 };
-      fillFrom.set(mine[e], { x: at.x - piece.placed.x, y: at.y - piece.placed.y });
-    });
+    const visits = visitsOf(board, input.defs);
+    const { path, times, entries, pieces } = visits;
+    /** When each of this side's sparks began (2026-12-12: each side's spark starts again on its own timer). */
+    const began = new Map<number, number>();
+    for (const ev of events) if (ev.type === 'spark' && ev.side === side) began.set(ev.spark, ev.time);
+    const bySpark = new Map<number, PieceEvent[]>();
+    for (const ev of events) if (ev.type === 'piece' && ev.side === side) bySpark.set(ev.spark, [...(bySpark.get(ev.spark) ?? []), ev]);
+    for (const [n, mine] of bySpark) {
+      const offset = began.get(n) ?? 0;
+      cues.push(...sparksFor(visits, mine, side, ms, cues.filter((c) => c.kind === 'spark').length, calm ? 0 : Math.round(TRAIL / speed), !calm, offset));
+      claim(mine, path, times, offset).forEach((k, e) => {
+        const piece = pieces.get(mine[e].step.uid);
+        if (k < 0 || !piece) return;
+        const at = entries[k].point ?? { x: path[k].entry.x + 0.5, y: path[k].entry.y + 0.5 };
+        fillFrom.set(mine[e], { x: at.x - piece.placed.x, y: at.y - piece.placed.y });
+      });
+    }
   }
 
-  // ---- the moments: what is shown together, at the times the playback has always kept ----
+  // ---- the moments: what is shown together, at the times the rules gave ----
   const before = {
     health: { party: fight.party.health, foe: fight.enemy.health } as Record<SideName, number>,
-    // A side starts the round with the block Lasting effects carried into it.
-    block: { party: carriedOf(fight, 'party').block, foe: carriedOf(fight, 'foe').block } as Record<SideName, number>,
+    // Block lasts the whole fight; it starts at nothing.
+    block: { party: 0, foe: 0 } as Record<SideName, number>,
     marks: { party: JSON.stringify(EMPTY), foe: JSON.stringify(EMPTY) } as Record<SideName, string>,
   };
   const max: Record<SideName, number> = { party: fight.party.maxHealth, foe: fight.enemy.maxHealth };
   const boards: Record<SideName, Board> = { party: fight.board, foe: fight.foe };
   const middles: Record<SideName, Map<string, { x: number; y: number }>> = { party: middlesOf(fight.board, input.defs), foe: middlesOf(fight.foe, input.defs) };
-  /** What each side has lost to hits this round, and how many pieces have fired on each board. */
+  /** What each side has lost to hits and burn in the fight so far, and how many pieces have fired on each board in its spark. */
   const lost: Record<SideName, number> = { party: 0, foe: 0 };
   const fired: Record<SideName, number> = { party: 0, foe: 0 };
+  /** Hit-stops in the party's spark so far: a few a spark at most, so the fight is never much longer than the rules' time. */
   let holds = 0;
   let t = 0;
   let i = 0;
   let ends = 0;
-  /** The latest moment anything lands: the round does not end before it. */
+  /** The latest moment anything lands: the fight does not end before it. */
   let latest = 0;
-  /** The bars, block counters, numbers and their weight for a moment. `hit`: it came from pieces, not fatigue. */
+  /** The bars, block counters, numbers and their weight for a moment. `hit`: it came from pieces or burn, not fatigue. */
   const state = (at: number, health: Record<SideName, number>, block: Record<SideName, number> | null, hit: boolean) => {
     latest = Math.max(latest, at);
     let held = false;
@@ -261,7 +274,7 @@ export function direct(input: DirectorInput): Cue[] {
           lost[side] += -change;
           cues.push({ kind: 'tally', at, side, value: lost[side] });
           if (!calm && share >= SHAKES) cues.push({ kind: 'shake', at, side, power: Math.min(1, share / FULL) });
-          // One hit-stop a moment, for the biggest hits only, and a few a round at most.
+          // One hit-stop a moment, for the biggest hits only, and a few a spark of the party's at most.
           if (!calm && share >= BIG && !held && holds < HOLDS) {
             const weight = Math.min(1, (share - BIG) / (FULL - BIG));
             cues.push({ kind: 'hold', at, ms: Math.round((HOLD.least + (HOLD.most - HOLD.least) * weight) / speed) });
@@ -277,26 +290,38 @@ export function direct(input: DirectorInput): Cue[] {
       }
     }
   };
-  const words = (moment: FightEvent[]) => moment.map((ev) => ({ side: ev.type === 'result' ? null : ev.side, text: line ? line(ev) : '' }));
+  /** The jams and cuts on each board, drawn from the moment they land or end. */
+  const marksAt = (at: number, ev: { partyMarks: Marks; foeMarks: Marks }) => {
+    for (const side of ['party', 'foe'] as SideName[]) {
+      const marks = side === 'party' ? ev.partyMarks : ev.foeMarks;
+      const key = JSON.stringify(marks);
+      if (key !== before.marks[side]) cues.push({ kind: 'marks', at, side, marks });
+      before.marks[side] = key;
+    }
+  };
+  // A spark starting again says nothing unless burn ticked on it.
+  const words = (moment: FightEvent[]) =>
+    moment.filter((ev) => ev.type !== 'spark' || ev.burnTaken > 0).map((ev) => ({ side: ev.type === 'result' ? null : ev.side, text: line ? line(ev) : '' }));
 
   while (i < events.length) {
     const first = events[i];
     if (first.type === 'fatigue') {
-      // Both sides' fatigue lands at once, once the last piece has been crossed.
+      // Both sides' fatigue lands at once.
       const moment: Extract<FightEvent, { type: 'fatigue' }>[] = [];
-      for (let ev = events[i]; ev && ev.type === 'fatigue'; ev = events[i]) {
+      for (let ev = events[i]; ev && ev.type === 'fatigue' && ev.time === first.time; ev = events[i]) {
         moment.push(ev);
         i += 1;
       }
-      t = Math.max(t, ms(first.time), latest);
+      t = Math.max(t, ms(first.time));
       cues.push({ kind: 'ticker', at: t, lines: words(moment) });
       for (const ev of moment) cues.push({ kind: 'fatigue', at: t, side: ev.side, amount: ev.amount });
       const last = moment[moment.length - 1];
       state(t, { party: last.partyHealth, foe: last.enemyHealth }, null, false);
-      t += Math.round(LINGER / speed);
+      const next = events[i];
+      t = next && next.type !== 'result' ? ms(next.time) : Math.max(t + Math.round(LINGER / speed), latest);
       continue;
     }
-    if (first.type !== 'piece') {
+    if (first.type !== 'piece' && first.type !== 'spark') {
       if (first.type === 'result') {
         t = Math.max(t, latest);
         cues.push({ kind: 'ticker', at: t, lines: words([first]) });
@@ -307,21 +332,31 @@ export function direct(input: DirectorInput): Cue[] {
       i += 1;
       continue;
     }
-    const moment: PieceEvent[] = [];
-    for (let ev = events[i]; ev && ev.type === 'piece' && ev.time === first.time; ev = events[i]) {
+    // A moment: the sparks that start again and the pieces reached at one time, on both boards.
+    const moment: (PieceEvent | SparkEvent)[] = [];
+    for (let ev = events[i]; ev && (ev.type === 'piece' || ev.type === 'spark') && ev.time === first.time; ev = events[i]) {
       moment.push(ev);
       i += 1;
     }
     t = ms(first.time);
     /** When what the moment's pieces do lands. */
     const lands = t + flight;
-    cues.push({ kind: 'ticker', at: t, lines: words(moment) });
-    // Each piece fills as its spark crosses it. One that does not fire gets no fill.
+    const said = words(moment);
+    if (said.length > 0 || moment.some((ev) => ev.type === 'piece')) cues.push({ kind: 'ticker', at: t, lines: said });
     for (const ev of moment) {
+      if (ev.type === 'spark') {
+        // A side's spark starts again: its pieces punch from the start again, and the party's spark allows a few more hit-stops.
+        fired[ev.side] = 0;
+        if (ev.side === 'party') holds = 0;
+        // Burn ticks on the side whose spark starts again: its bar flickers.
+        if (ev.burnTaken > 0) cues.push({ kind: 'sting', at: t, side: ev.side, what: 'burn' });
+        continue;
+      }
       const target: SideName = ev.side === 'party' ? 'foe' : 'party';
+      // Each piece fills as its spark crosses it. One that does not fire gets no fill.
       if (ev.step.fired) {
         cues.push({ kind: 'light', at: t, end: ms(ev.time + ev.takes), side: ev.side, uid: ev.step.uid, from: fillFrom.get(ev) ?? { x: 0, y: 0.5 } });
-        // Each piece punches a little harder than the one before it on its board.
+        // Each piece punches a little harder than the one before it on its board, in its spark.
         if (!calm) cues.push({ kind: 'punch', at: t, side: ev.side, uid: ev.step.uid, power: Math.min(1, 0.15 + 0.085 * fired[ev.side]) });
         fired[ev.side] += 1;
         const from = middles[ev.side].get(ev.step.uid);
@@ -340,33 +375,52 @@ export function direct(input: DirectorInput): Cue[] {
           cues.push({ kind: 'sweep', at: lands, side: target, line: r.line, lines: r.at ?? [], what: r.kind, width: onto.width, height: onto.height });
         }
       }
-      // Burn and thorns cost the side of the piece that fired: its bar flickers.
-      if (ev.burnTaken > 0) cues.push({ kind: 'sting', at: lands, side: ev.side, what: 'burn' });
+      // Thorns cost the side of the piece that fired: its bar flickers.
       if (ev.thornsTaken > 0) cues.push({ kind: 'sting', at: lands, side: ev.side, what: 'thorns' });
+      ends = Math.max(ends, ev.time + ev.takes);
     }
     const last = moment[moment.length - 1];
-    // A jam or a cut shows on the board it lands on from the moment it lands.
-    for (const side of ['party', 'foe'] as SideName[]) {
-      const marks = side === 'party' ? last.partyMarks : last.foeMarks;
-      const key = JSON.stringify(marks);
-      if (key !== before.marks[side]) cues.push({ kind: 'marks', at: lands, side, marks });
-      before.marks[side] = key;
+    const pieces = moment.some((ev) => ev.type === 'piece');
+    // A jam or a cut shows on the board it lands on from the moment it lands, and goes when the spark it lasts for is over.
+    marksAt(pieces ? lands : t, last);
+    // What burn takes shows at once as the spark starts; what pieces do, as it lands.
+    const burned = moment.filter((ev): ev is SparkEvent => ev.type === 'spark' && ev.burnTaken > 0);
+    if (burned.length > 0 && pieces) {
+      const spark = burned[burned.length - 1];
+      state(t, { party: spark.partyHealth, foe: spark.enemyHealth }, null, true);
     }
-    state(lands, { party: last.partyHealth, foe: last.enemyHealth }, { party: last.partyBlock, foe: last.enemyBlock }, true);
-    ends = Math.max(ends, ...moment.map((ev) => ev.time + ev.takes));
-    // Wait for the next pieces to be reached; after the last ones, for the sparks to finish crossing them.
+    state(pieces ? lands : t, { party: last.partyHealth, foe: last.enemyHealth }, { party: last.partyBlock, foe: last.enemyBlock }, true);
+    // Wait for the next moment; after the last one, for the sparks to finish crossing their pieces.
     const next = events[i];
-    t = next?.type === 'piece' || next?.type === 'fatigue' ? ms(next.time) : next ? ms(first.time + 1) : ms(ends);
+    t = next && next.type !== 'result' ? ms(next.time) : next ? Math.max(ms(first.time + 1), latest) : ms(ends);
   }
   t = Math.max(t, latest);
-  // What the round came to, after the fact: what the party dealt and took.
+  // What the fight came to, after the fact: what the party dealt and took.
   cues.push({ kind: 'summary', at: t, dealt: lost.foe, took: lost.party });
   cues.push({ kind: 'end', at: t });
 
-  // Nothing runs past the end of the round.
+  // Nothing runs past the end of the fight.
   for (const cue of cues) if ('end' in cue) cue.end = Math.min(cue.end, t);
   const sorted = cues.map((cue, n) => ({ cue, n })).sort((a, b) => a.cue.at - b.cue.at || a.n - b.n).map((x) => x.cue);
   return input.skip ? endState(sorted) : sorted;
+}
+
+/**
+ * What the party dealt and took in a fight, after the fact: the health each side lost to hits and burn, not to
+ * fatigue (the tallies by the bars and "You dealt 87, took 12."). `fight` is the fight at its start.
+ */
+export function totalsOf(fight: Fight, events: FightEvent[]): { dealt: number; took: number } {
+  const was: Record<SideName, number> = { party: fight.party.health, foe: fight.enemy.health };
+  const lost: Record<SideName, number> = { party: 0, foe: 0 };
+  for (const ev of events) {
+    if (ev.type === 'result') continue;
+    for (const side of ['party', 'foe'] as SideName[]) {
+      const now = side === 'party' ? ev.partyHealth : ev.enemyHealth;
+      if (ev.type !== 'fatigue' && now < was[side]) lost[side] += was[side] - now;
+      was[side] = now;
+    }
+  }
+  return { dealt: lost.foe, took: lost.party };
 }
 
 /** The middle of each piece on a board, in cells: where what it does flies from. */
@@ -442,7 +496,7 @@ function boltsOf(ev: PieceEvent, onto: Board, max: Record<SideName, number>): Pi
 }
 
 /**
- * The arranging trace: the spark run through one board on its own, as it would go in a round, over and over. It shows
+ * The arranging trace: the spark run through one board on its own, as it would go in a spark, over and over. It shows
  * the path and the order by motion, and each spark's power is the Charge it brings into its piece. No amounts, no jams,
  * nothing about the enemy: every piece is crossed as if it fires. `steps` are the board's steps from the rules
  * (`resolveChain`), one for each stop on its path. The trace lasts `period` milliseconds, then starts again.
@@ -462,13 +516,13 @@ export function traceOf(
     return {
       type: 'piece',
       side: 'party',
+      spark: 1,
       step: { uid: visit.uid, fired: true, charge: step?.charge ?? 0, results: [] },
       time: at[n],
       takes: spreadOf(pieces.get(visit.uid)!.cells, visit.entry),
       dealt: 0,
       thornsTaken: 0,
       warded: 0,
-      burnTaken: 0,
       enemyHealth: 0,
       enemyBlock: 0,
       partyHealth: 0,
@@ -477,7 +531,7 @@ export function traceOf(
       foeMarks: EMPTY,
     };
   });
-  const sparks = sparksFor(board, defs, events, 'party', (beats) => Math.round(beats * beat), 0, 0, false).filter((c): c is Extract<Cue, { kind: 'spark' }> => c.kind === 'spark');
+  const sparks = sparksFor(visitsOf(board, defs), events, 'party', (beats) => Math.round(beats * beat), 0, 0, false, 0).filter((c): c is Extract<Cue, { kind: 'spark' }> => c.kind === 'spark');
   const last = Math.max(0, ...sparks.map((s) => s.end));
   // The still path: for each stop, from the middle of the piece before, across the link, to its own middle.
   const middles = middlesOf(board, defs);
@@ -492,7 +546,7 @@ export function traceOf(
 // ---- the endings ----
 
 /**
- * How a fight ended, for the short show after its last round and before its result (2026-12-12, the owner's "tiered
+ * How a fight ended, for the short show after it and before its result (2026-12-12, the owner's "tiered
  * endings"; how each looks is proposed): an ordinary fight won, an elite one, a floor's boss, the last boss, or a defeat.
  */
 export type Ending = 'win' | 'elite' | 'boss' | 'last' | 'lost';
@@ -521,7 +575,7 @@ export const ENDING = {
 };
 
 export interface EndingInput {
-  /** The fight after its last round. */
+  /** The fight once played. */
   fight: Fight;
   ending: Ending;
   defs: Defs;
@@ -614,7 +668,7 @@ export function endingOf(input: EndingInput): Cue[] {
 const EMPTY: Marks = { jamColumns: [], jamRows: [], cutColumns: [], cutRows: [] };
 
 /**
- * The cues that leave the stage as the round left it, all at time 0: for each side the last bar, block counter, marks
+ * The cues that leave the stage as the fight left it, all at time 0: for each side the last bar, block counter, marks
  * and tally (and, for an ending, an emptied or greyed board and its new rows), the last words, the summary, and the end. What only moves (sparks, fills, numbers, bolts) is left out. For Skip.
  */
 export function endState(cues: Cue[]): Cue[] {
@@ -662,27 +716,28 @@ export function visitsOf(board: Board, defs: Defs): { path: Visit[]; times: numb
   return { path, times, entries, pieces };
 }
 
-/** Which stop on the path each event is: the first one not yet claimed of that piece, reached at the event's time. */
-function claim(events: PieceEvent[], path: Visit[], times: number[]): number[] {
+/** Which stop on the path each event of one spark is: the first one not yet claimed of that piece, reached at the event's time. `offset`: when the spark began. */
+function claim(events: PieceEvent[], path: Visit[], times: number[], offset: number): number[] {
   const claimed = new Set<number>();
   return events.map((ev) => {
-    const n = path.findIndex((visit, k) => visit.uid === ev.step.uid && !claimed.has(k) && times[k] === ev.time);
+    const n = path.findIndex((visit, k) => visit.uid === ev.step.uid && !claimed.has(k) && times[k] + offset === ev.time);
     if (n >= 0) claimed.add(n);
     return n;
   });
 }
 
 /**
- * The spark cues for one board (the owner's decision of 2026-12-12, "Spread from the socket"). The spark comes into a
+ * The spark cues for one spark of one board, whose events are `events` and which began at beat `offset` (the owner's
+ * decision of 2026-12-12, "Spread from the socket"). The spark comes into a
  * piece across the edge of the socket that took it and spreads through the piece from that cell: towards each tab that
  * leads on, a spark of its own, all at once, cell by cell by the shortest way (`route`), a beat a cell, leaving across
  * the tab's edge as the next piece is reached, where that piece's sparks carry on. Into a piece that leads nowhere it
  * runs to the piece's farthest cell. So at a split one spark becomes two, and none runs back.
  */
-function sparksFor(board: Board, defs: Defs, events: PieceEvent[], side: SideName, ms: (beats: number) => number, firstId: number, trail: number, puffs: boolean): Cue[] {
+function sparksFor(visits: ReturnType<typeof visitsOf>, events: PieceEvent[], side: SideName, ms: (beats: number) => number, firstId: number, trail: number, puffs: boolean, offset: number): Cue[] {
   if (events.length === 0) return [];
-  const { path, times, entries, pieces } = visitsOf(board, defs);
-  const visitOf = claim(events, path, times);
+  const { path, times, entries, pieces } = visits;
+  const visitOf = claim(events, path, times, offset);
   const reached = new Set(visitOf.filter((n) => n >= 0));
   const cues: Cue[] = [];
   let id = firstId;
@@ -695,9 +750,9 @@ function sparksFor(board: Board, defs: Defs, events: PieceEvent[], side: SideNam
     const entry = entries[n];
     const spread = spreadFrom(piece.cells, visit.entry);
     const farthest = piece.cells[spread.indexOf(Math.max(...spread))];
-    // One way for each piece this one leads on to (that is reached this round), or to its farthest cell.
+    // One way for each piece this one leads on to (that is reached in this spark), or to its farthest cell.
     const kids = path.map((v, m) => ({ v, m })).filter(({ v, m }) => v.parent === n && reached.has(m) && v.exit);
-    const ways = kids.length > 0 ? kids.map(({ v, m }) => ({ to: v.exit!, out: entries[m].point, end: times[m] })) : [{ to: farthest, out: null, end: at + ev.takes }];
+    const ways = kids.length > 0 ? kids.map(({ v, m }) => ({ to: v.exit!, out: entries[m].point, end: times[m] + offset })) : [{ to: farthest, out: null, end: at + ev.takes }];
     for (const way of ways) {
       const cells = route(piece.cells, visit.entry, way.to);
       const track: TrackPoint[] = [];

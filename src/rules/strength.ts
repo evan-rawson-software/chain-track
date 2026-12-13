@@ -16,7 +16,7 @@ export function pieceStrength(p: PieceDef): number {
 
 /** What one effect adds to a piece's strength. */
 export function effectStrength(e: Effect): number {
-  // A piece that grows is counted as three rounds in, and one that likes a crowd as having two neighbours.
+  // A piece that grows is counted as three sparks in, and one that likes a crowd as having two neighbours.
   // A payoff that counts what fired before it (proposed, 2026-12-12) is priced by what it does alone, which is little:
   // its count is taken as one.
   const extra = (x: { grow?: number; near?: number; per?: { amount: number } }) => (x.grow ?? 0) * 3 + (x.near ?? 0) * 2 + (x.per?.amount ?? 0);
@@ -34,20 +34,22 @@ export function effectStrength(e: Effect): number {
       return 40;
     case 'barb':
       return Math.floor(e.amount / 10) * 5;
-    // Lasting (proposed, 2026-12-12): block, burn and thorns count half as much again, since half of what they leave
-    // carries into the next round, and half of that into the round after.
+    // Block lasts the whole fight (the owner's decision, 2026-12-12), so a point of it is worth more than it was when it
+    // ended with the round: counted as 5/3 (proposed; every block amount was multiplied by 0.6 with it, so a piece's
+    // strength stayed where it was).
     case 'block':
-      return Math.floor((e.amount * (e.wounded ? 3 : 2) * (e.lasting ? 6 : 4)) / 8) + extra(e);
+      return Math.floor((e.amount * (e.wounded ? 3 : 2) * 5) / 6) + extra(e);
     case 'charge':
       return e.amount * 20;
     // Weaken is a percent: three points of it count as five.
     case 'weaken':
       return Math.floor(e.amount / 3) * 5;
     case 'thorns':
-      return e.amount * (e.lasting ? 6 : 4);
-    // Burn lands once for each piece the other side has yet to fire: counted as four.
+      return e.amount * 4;
+    // Burn is stacks that tick as the other side's spark starts again and then halve (2026-12-12): about twice its
+    // stacks in all, so counted as two.
     case 'burn':
-      return e.amount * (e.lasting ? 6 : 4);
+      return e.amount * 2;
     // A ward stops one hit, whatever its size.
     case 'ward':
       return e.amount * 25;
@@ -78,9 +80,10 @@ export function effectStrength(e: Effect): number {
     // What a piece costs its own side counts against it.
     case 'backlash':
       return -Math.floor(e.amount / 2);
-    // A percent of the side's block: ten points of it count as five.
+    // A percent of the side's block. Block lasts the whole fight (2026-12-12), so a bash reads all that has piled up:
+    // a point of percent counts as 8/5 (proposed; it was 1/2, and the bash pieces' percents were cut to match).
     case 'bash':
-      return Math.floor(e.amount / 10) * 5;
+      return Math.floor((e.amount * 8) / 5);
     case 'heal':
       return e.amount;
   }

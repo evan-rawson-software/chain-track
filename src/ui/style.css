@@ -244,7 +244,7 @@ details ol {
   color: var(--dim);
 }
 
-/* The Combat log keeps every round, newest first, each under its own heading. */
+/* The Combat log keeps the whole fight, newest first, under a heading for each of the party's sparks. */
 .log-round h3 {
   font-size: 14px;
   color: var(--text);
@@ -508,7 +508,7 @@ button:disabled {
   }
 }
 
-/* What a side has lost to hits this round, beside its block counter: from its first hit until the next round starts. */
+/* What a side has lost to hits and burn in the fight, beside its block counter: from its first hit until the next fight starts. */
 .tally {
   display: inline-flex;
   align-items: center;
@@ -525,6 +525,8 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* The Fatigue chip waits hidden while a fight plays, until fatigue first comes (the player shows it). */
+.conn.keyword[hidden],
 .tally[hidden] {
   display: none;
 }
@@ -576,7 +578,7 @@ button:disabled {
 }
 
 .foe-note-name {
-  /* The Fatigue chip sits beside the round; what it means opens under this line, from its left edge. */
+  /* The Fatigue chip sits beside the board's name once fatigue starts; what it means opens under this line, from its left edge. */
   position: relative;
   display: flex;
   align-items: center;
@@ -604,7 +606,7 @@ button:disabled {
 }
 
 /*
- * While a round plays the ticker is always two lines high, so the party's board below it stays put. Both boards
+ * While a fight plays the ticker is always two lines high, so the party's board below it stays put. Both boards
  * fire at once, so there is usually a line for each: each takes one line, cut short if it is longer. A line on its
  * own may take both. The Combat log has every line in full.
  */

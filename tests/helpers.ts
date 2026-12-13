@@ -1,5 +1,5 @@
-import { makeBoard, placePiece } from '../src/rules';
-import type { Board, Defs, Effect, EnemyDef, PieceDef, PieceInstance, Port, Rot, Rules, Side } from '../src/rules';
+import { makeBoard, placePiece, playFight, sparkLength } from '../src/rules';
+import type { Board, Defs, Effect, EnemyDef, Fight, PieceDef, PieceInstance, Port, Rot, Rules, Side } from '../src/rules';
 
 export const testRules: Rules = {
   boardWidth: 8,
@@ -8,12 +8,15 @@ export const testRules: Rules = {
   // A flat 20% a point, so the tests' sums stay simple. The real curve is tested on its own.
   chargeSteps: [{ upTo: null, percent: 20 }],
   partyHealthPerPlayer: 30,
-  enemyHealthPerExtraPlayerPercent: 0,
+  // Each player beyond the first adds the enemy's whole one-player health, as before 2026-12-12.
+  enemyHealthExtraPlayerPercent: 100,
   weakenCap: 75,
   exposeCap: 100,
-  // The enemy's board stays as it is unless a test asks for changes, so the sums stay simple.
+  // Fights with no rounds (2026-12-12): a spark takes at least 4 beats, a stalled fight ends at beat 400, and what a side
+  // holds lasts until its spark starts again.
+  fight: { leastBeats: 4, mostBeats: 400, lasts: { landed: 1, own: 1 } },
   // Two of the same ordinary piece, as before 2026-12-11, so the older tests mean what they meant. Tests of the one-copy rule set 1.
-  foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, changesPerRound: 0, movePercent: 0, copies: 2 },
+  foe: { piecesPerExtraPlayer: 2, strengthPerExtraPlayerPercent: 0, copies: 2 },
   deal: { '1': 3, '2': 2, '3': 1, '4': 1 },
   rare: { percent: 0, perCell: 6, cornerPercent: 8, socketPercent: 40, tabBonusPercent: { '0': 75, '1': 0, '2': -30, '3': -50 }, cap: 120 },
   connectors: {
@@ -28,8 +31,8 @@ export const testRules: Rules = {
   },
 };
 
-/** No fatigue in any tier, so the older tests mean what they meant. Tests of fatigue set the rounds it starts in. */
-export const noFatigue = { fromRound: { normal: 0, elite: 0, boss: 0 }, percent: 5, percentPerRound: 5 };
+/** No fatigue in any tier, so the older tests mean what they meant. Tests of fatigue set the beat it starts at. */
+export const noFatigue = { fromBeat: { normal: 0, elite: 0, boss: 0 }, everyBeats: 6, percent: 5, percentPerTick: 5 };
 
 const port = (x: number, y: number, side: Side, type: string, kind: 'tab' | 'socket'): Port => ({ x, y, side, type, kind }) as Port;
 const piece = (id: string, cells: [number, number][], ports: Port[], effects: Effect[], anchor = false): PieceDef => ({
@@ -113,10 +116,6 @@ export const testDefs: Defs = Object.fromEntries(
     piece('sevc', ONE, straight(E, E), [{ kind: 'sever', line: 'columns' }]),
     piece('sevr', ONE, straight(E, E), [{ kind: 'sever', line: 'rows' }]),
     { ...piece('fuse2', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }]), fuse: 2 },
-    // Lasting (2026-12-12): block, burn and thorns of which half carries into the next round.
-    piece('lblk', ONE, straight(E, E), [{ kind: 'block', amount: 20, lasting: true }]),
-    piece('lburn', ONE, straight(E, E), [{ kind: 'burn', amount: 8, lasting: true }]),
-    piece('lthorn', ONE, straight(E, E), [{ kind: 'thorns', amount: 8, lasting: true }]),
     { ...piece('big', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }]), heavy: true },
     // Path-reading pieces (2026-12-12): three set-ups, payoffs that count each thing, and a piece that wants its columns alone.
     piece('ign', ONE, straight(E, E), [{ kind: 'ignite', amount: 5 }]),
@@ -139,8 +138,8 @@ export const testDefs: Defs = Object.fromEntries(
   ].map((p) => [p.id, p]),
 );
 
-/** The test pieces for threats, Lasting and the spark's spread, left out of test runs so the older run tests deal and sell what they always did. */
-const THREAT_PIECES = ['tee', 'cross', 'smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big', 'lblk', 'lburn', 'lthorn',
+/** The test pieces for threats, the spark timers and the spark's spread, left out of test runs so the older run tests deal and sell what they always did. */
+const THREAT_PIECES = ['tee', 'cross', 'smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big',
   // And the path-reading pieces (2026-12-12), for the same reason.
   'ign', 'prm', 'barbp', 'perburn', 'perblk', 'peratk', 'persteal', 'perback', 'perhit', 'pertwice', 'pertwin', 'perwall', 'alone'];
 
@@ -189,4 +188,13 @@ export function board(players: number, entries: string[], defs: Defs = testDefs)
     b = r.value;
   }
   return b;
+}
+
+/**
+ * The first spark of each side of a fight (2026-12-12: fights have no rounds; each side's spark starts again on its
+ * own timer): the fight played until the longer of the two first sparks has finished. With both boards' paths at most
+ * `leastBeats` long (4), as in most tests, each side fires once, as in a round before.
+ */
+export function firstSparks(f: Fight, defs: Defs = testDefs, rules: Rules = testRules) {
+  return playFight(f, defs, rules, Math.max(sparkLength(f.board, defs, rules), sparkLength(f.foe, defs, rules)));
 }

@@ -44,14 +44,15 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 
 - **The browser walk checks the screens** (the owner's choice, 2026-12-12): `tests/e2e/walk.e2e.ts`
   plays through the real screens at 390 and 1280 wide (menu, lobby, starting shop with a drag, a tap
-  and a turn, map, a fight to its result dialog, reward, shop, event, leaving and carrying on, a
-  reload, `?seats=3`, `?net=local` with two pages, a lost run's end screen, and a lost run again with
+  and a turn, map, a fight that plays by itself to its result dialog (its speed changed as it plays),
+  reward, shop, event, leaving and carrying on, a reload, `?seats=3`, `?net=local` with two pages, a
+  lost run's end screen after a reload in the middle of its fight, and a lost run again with
   reduced motion emulated) and checks the owner's
   screen rules at every screen: no console errors, no sideways scroll at 390, four menu options, no
   digit inside a piece or over a board, `#party-health` and `#party-block` in a fight, the arranging
-  trace where the board can be arranged, no tally, number or bolt before a round, the run kept and carried on,
-  the coin counter landing on what is left, the reward's trophy last, and nothing moving outside a
-  round under reduced motion (screen feel).
+  trace where the board can be arranged, no tally, number or bolt before a fight, no spare pieces and
+  nothing to move a piece with in a fight, the run kept and carried on, the coin counter landing on what
+  is left, the reward's trophy last, and nothing moving outside a fight under reduced motion (screen feel).
   It finds its way by words and roles; the few selectors it needs are listed at its top. Its moves
   are planned with the rules before it starts (`tests/e2e/plan.ts`, which picks the first seed that
   goes the way the walk needs, so content changes do not strand it). **A change to the screens updates
@@ -73,17 +74,19 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   (`tests/*.full.test.ts`; `vitest.config.ts` sorts them). The whole-run tests
   (`tests/runs*.test.ts`, with the checks in `tests/runcheck.ts`) play the real content with the
   automated party of `scripts/play.ts` (which drafts by trying: `want` puts a piece on the party's board,
-  at its open tabs and at the head of a quick rebuild, and scores a round against the last enemy board
-  met, its countdown threats due; not by `pieceStrength`) and check every rule after every action; when a new rule
+  at its open tabs and at the head of a quick rebuild, and scores the first 48 beats of a fight against the
+  last enemy board met, `LOOK_AHEAD` in `scripts/bot.ts`; not by `pieceStrength`) and check every rule after
+  every action (a played fight among them: played again from its start it must come out the same); when a new rule
   holds for every run, add its check to `runProblem` there. `contentProblems('quick')` is for the
-  fast set only: the game and the full set use the full sweep. In the tests an enemy's board does not change between
-  rounds unless the test's rules say so, and fights are set up with both boards written out.
+  fast set only: the game and the full set use the full sweep. In the tests fights are set up with both
+  boards written out; `firstSparks` in `tests/helpers.ts` plays each side's first spark (what a round was),
+  and `playFight(fight, defs, rules, until)` a stretch of a fight up to a beat.
 - **The screens hold no rules.** `src/ui/` asks `src/rules` what is legal and what will happen,
   and draws the answer. The only way a screen changes a run is `dispatch(action)` in `app.ts`,
   with an `Action` from `src/rules/action.ts`: plain data, so the same call works on one device
   and across devices.
 - **No forecast.** The owner had the summary of what a round will do removed. Do not add text or
-  marks that work out the round for the players. What is marked before a round (the owner's answer
+  marks that work out the fight for the players. What is marked before and in a fight (the owner's answer
   of 2026-12-12, built): the lines an enemy's threats aim at, as bands on the party's board (red for
   a smash, purple for a jam, cut or sever; faint and dashed while a countdown threat waits), and the
   threat pieces themselves, with a red warning edge on the enemy's board. The screens ask
@@ -97,16 +100,17 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   `stage/director.ts` makes it, `syncTrace` in `stage/player.ts` plays it (endless Web Animations,
   called after every `render()`; it starts again from the entries only when the board changes, and is
   hidden while a piece is held). Under reduced motion it is a still faint line along the path.
-  **The round total** is after the fact only: the tallies by the bars count up during a round and stay
-  until the next one starts, and "You dealt 87, took 12." (`roundSummary` in `text.ts`) is said at the
-  end of the round, between rounds on a wide screen, and as the round's last line in the Combat log.
+  **The fight's total** is after the fact only: the tallies by the bars count up during the fight (hits
+  and burn, not fatigue) and stay until the next fight starts, and "You dealt 87, took 12."
+  (`fightSummary` in `text.ts`, `totalsOf` in `stage/director.ts`) is said at its end, in the result's
+  dialog and panel, and as the last line of the Combat log.
 - **No numbers on pieces, not even the firing order.** The owner found amounts too small to read
   and later had the order numbers removed as well: players follow the spark to read the order. A
   piece is drawn with an icon for each kind of effect (`label` in `draw.ts`); the amounts are in
   the tooltip and in the card shown when a piece is tapped (`pieceFacts`, `foeFacts` in `fightscreen.ts`).
   An enemy's piece is described with its real amounts, scaled to the enemy's strength by
   `effectsAt` in `fight.ts`; a piece with Charge adds a "Charge N (+X%): …" line.
-  The arranging trace (built 2026-12-12) shows the order by motion, never as numbers. In a round,
+  The arranging trace (built 2026-12-12) shows the order by motion, never as numbers. In a fight,
   numbers appear only where a hit lands: on the health bar, at the edge of what is left, sized by
   the hit's share of full health (`float` in `stage/stage.ts`). The browser walk checks that no
   digit is drawn over a board (`.spark-layer`).
@@ -117,11 +121,11 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   wide. From 900px the screens have two columns (`columns()` in `src/ui/dom.ts` sorts a screen's
   parts into them, and the last section of `style.css` lays them out), so check about 1280px too.
 - **On a phone the fight is one screen** (built 2026-12-12; the owner chose "One-screen layout":
-  health bars at the top, a smaller enemy board, the party's board large, no scrolling while a round
+  health bars at the top, a smaller enemy board, the party's board large, no scrolling while a fight
   plays). Below 900px, arranging before a fight and the fight fit the window's height: the heading,
   where the party is on one line, both health bars facing each other (the party's at the left with
-  its block, the enemy's at the right), one line for the round (with the Fatigue chip and a "Combat
-  log" button) that the running words replace while a round plays, both boards, a line under the
+  its block, the enemy's at the right), one line for the enemy's board (with the Fatigue chip once fatigue
+  starts and a "Combat log" button) that the running words replace while the fight plays, both boards, a line under the
   party's board (how many pieces the spark reaches, while arranging),
   and the buttons. It is all in "the one-screen fight on a phone" in `style.css`: the stage's cards
   have no boxes there (`display: contents`) and each part is put in a grid. Both boards' wrappers
@@ -135,7 +139,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   of a tapped piece of the party's (in a fight it only says what the piece does) (over the health bars and the top of the boards); the Combat
   log; and the enemy's board at full size when the small one or the enemy's name is tapped
   (`zoomView`), with its one line and the card of a tapped piece. From 900px none of this shows
-  and the fight is as before. The browser walk checks, at 390 by 844 while a round plays, that
+  and the fight is as before. The browser walk checks, at 390 by 844 while the fight plays, that
   nothing scrolls and both boards, both bars and every piece of the party's board are in the
   window, the board above the buttons.
 - **Pieces are dragged.** The drag code is in `drag.ts`. It does not redraw the
@@ -151,17 +155,19 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   …" (`trophy` in `runscreens.ts`); tooltips stay as they are.*)
   Say what a piece does and, with Charge, what that comes to. Write an added amount as "+N", not "N more",
   several hits and doubling as "×N" ("Deal 1 damage ×4", ", ×2 while the opponent is at half health or less"),
-  "per", not "for each" ("+2 per round"), "this round", not "for the rest of the round", "the opponent",
+  "per", not "for each" ("+2 per spark"), "until its spark starts again" for what a side holds for a
+  while (`untilText`; there are no rounds since 2026-12-12), "the opponent",
   not "the other side", "you" and "your", not "your side", and "takes N damage", not "takes N". The
   Charge line reads "Charge 2 (+40%): 9 damage." in the same words as the description above it
-  (`resultText` in `text.ts`). The round's log uses the same style but stays in the third person
+  (`resultText` in `text.ts`). The fight's log uses the same style but stays in the third person
   ("its side") and says "ignoring block", since it has no chips.
-- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue, Countdown, Lasting, Ignite, Prime, Barb, Alone) is shown
+- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue, Countdown, Burn, Ignite, Prime, Barb, Alone) is shown
   by name only, as a dark chip beside the connector chips; what it means shows when the chip is
   hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
   `parts.ts` draws them, and the style sheet shows `data-about`. Add a new keyword there, not as a
   line in a piece's facts. `keywordsOf` gives the ones a piece has by what it is (Piercing for damage
-  with `pierce`, so the description does not say "ignores block"; Lasting for block, burn or thorns with `lasting`).
+  with `pierce`, so the description does not say "ignores block"; Burn for a piece with burn: the line says "Burn N"
+  and the chip what burn does. Lasting was retired on 2026-12-12).
 - **One coin icon.** It has its own colours in `icons.ts`, so it looks the same in the counter and on
   a price button. Do not recolour it with CSS.
 - **A piece that fires fills outward from its socket** (the owner changed this on 2026-12-12, "Spread
@@ -174,7 +180,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   across), started again where it had got to when a jam or cut makes the board be drawn again. The
   director gives a spark for each way through a piece (`sparksFor`, `route`, `visitsOf`).
 - **Screen feel** (the owner's "All of it", 2026-12-12; how it looks is proposed, DESIGN.md "Screen
-  feel"). `feel.ts` moves what the screens drew, outside a round, and every motion there is absent
+  feel"). `feel.ts` moves what the screens drew, outside a fight, and every motion there is absent
   under reduced motion and finished by a tap. Use its helpers in new screens rather than new motion:
   `transition` (setRun in `app.ts` calls it for a new screen and for a piece bought, sold or taken: the
   View Transitions API, a cut where it is missing; `feelOf` decides), `snap` (a piece put down squashes
@@ -191,7 +197,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   run's status line. A new screen part that should keep its identity gets a `data-vt`.
   **The trophy frame**: in a reward the beaten enemy's own piece (`def.enemy`) comes last, framed in
   the enemy's colour (`foeColor` in `draw.ts`, picked from its id, proposed) with a "Won from …" tab.
-  **The endings** play on the stage after a fight's last round and before its result dialog
+  **The endings** play on the stage once a fight has been shown and before its result dialog
   (`playEnding` in the player, from `endingOf` in the director, the convention of cues): a win drops
   the enemy's pieces off its board after a hit-stop, an elite fight the same bigger (`Ending` 'elite'), a boss's board
   shatters and, before the last floor, "Floor cleared", the party's bar refills and the new row slides
@@ -204,13 +210,17 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   party leaves it, the enemy's card with its board, the ticker, the party's health and board, a
   spark layer over each board and an overlay above both. `render()` never takes them out of the
   page: `place` in `dom.ts` puts the screen's other parts round them, and a board whose picture
-  changes is drawn again inside its own wrapper (only when the picture differs). A round is shown
-  in two steps. `stage/director.ts` is pure (no DOM, tested in `tests/stage.test.ts`): it turns
-  the round's events, the fight before the round and the rules' path (`pathOf`) into cues, plain
-  data with a time in milliseconds (`Cue`), keeping the events' `time` and `takes` exactly.
-  `stage/player.ts` plays them in one `requestAnimationFrame` loop, with Speed, Skip
-  (`endState`) and reduced motion handled there and nowhere else, then puts the round in the
-  Combat log. **A new thing to show in a round is a new kind of cue**: make it in `direct`, give it
+  changes is drawn again inside its own wrapper (only when the picture differs). A fight is shown
+  in two steps (since 2026-12-12 the rules play it all as it starts; see "Fights and the enemy's board").
+  `stage/director.ts` is pure (no DOM, tested in `tests/stage.test.ts`): it turns the fight's events,
+  the fight at its start (`fightAtStart`) and the rules' path (`pathOf`) into cues, plain data with a
+  time in milliseconds from the start of the fight (`Cue`), keeping the events' `time` and `takes`
+  exactly, each side's sparks placed by their `spark` events. It makes the whole fight's cues at once
+  (a few thousand at most) and the player starts them by index. `stage/player.ts` (`showFight`) plays
+  them in one `requestAnimationFrame` loop, with Speed (which can change while the fight plays: it
+  goes on from where it was), Skip (`endState`) and reduced motion handled there and nowhere else.
+  The Combat log is made from the fight itself (`logFor`, `logOf` in the player), not from what was
+  shown. **A new thing to show in a fight is a new kind of cue**: make it in `direct`, give it
   a case in the player's `startCue`, and keep it free of DOM references. A kind of event the
   director does not know is passed over. Under reduced motion the spark still moves but has no
   trail, and a piece is lit for its time instead of filling.
@@ -220,11 +230,11 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   other side's bar, its own block counter or bar, or the lines it aims at) and lands `FLIGHT` of a beat
   later, when the bar, number, counter or hatching change; a jam or a cut sweeps its lines (`sweep`); a
   cut or a sever puffs where the spark loses its Charge or stops (`puff`); burn and thorns flicker the
-  bar of the side that pays (`sting`); a smash slams down its lines, and a guard that stops it punches
+  bar of the side that pays (`sting`; burn as that side's spark starts again); a smash slams down its lines, and a guard that stops it punches
   and the lines say "Stopped" (`threat` with `guard`); a hit of `SHAKES` of full health or more shakes
   its side (`shake`), and one of `BIG` or more holds the show for 40 to 80 ms (`hold`, at most `HOLDS`
-  a round, the only thing that makes a round longer than the rules' time); `tally` and `summary` are
-  the round total. Under reduced motion there is no bolt, punch, shake, hold or puff, and everything
+  in each of the party's sparks, the only thing that makes a fight longer than the rules' time); `tally`
+  and `summary` are the fight's total. Each side's pieces punch from softly again as its spark starts again. Under reduced motion there is no bolt, punch, shake, hold or puff, and everything
   lands as its piece fires. Skip keeps the bars, counters, marks, tallies and the summary.
 - **The lobby's class picker is each class's name and a few words, nothing more.** A class has no
   starting pieces to show, and the owner had the section listing the pieces only that class is
@@ -238,13 +248,14 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   `shop.reroll`); `SHELF_NEEDS` in `run.ts` is what every shelf must have. Every shop has the
   Reroll button. No paragraph of instructions on that screen.
 - **The enemy's card is its name, health, one line and its board.** The owner had the "How its
-  board works" list and the sentence naming its new or moved pieces removed; those pieces are
-  ringed on the board instead. That is the card on a wide screen. In the one-screen phone fight
+  board works" list and the sentence naming its new or moved pieces removed. Since 2026-12-12 its
+  board never changes in a fight, and the one line is "It keeps this board all fight." (proposed).
+  That is the card on a wide screen. In the one-screen phone fight
   (built 2026-12-12) the name and health are at the top and the one line is in the enemy's board at
   full size, opened by tapping the board or the name. *Still to come: an enemy's passive rule may
   take the line's place.*
 - **The result of a fight is a dialog** (`resultView` and `resultDialog` in `fightscreen.ts`), over the
-  dimmed fight screen once the last round has been shown. "See the board" or Escape closes it
+  dimmed fight screen once the fight has been shown; it says what the fight came to. "See the board" or Escape closes it
   (`resultClosed`, screen state in `appstate.ts`, not in the run) and the result stays at the top of the screen.
   A defeat's button is plain white: green is for good news.
 - **An event shows the party's health by its choices** (the owner's words, 2026-12-12: "You need to be able to see your
@@ -252,11 +263,12 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   on every event, a rest included; the strip leaves out its pill there. The browser walk checks it.
 - **The end-of-run screen shows the floors, the numbers and the final board, not the map** (`endScreen`
   in `runscreens.ts`): three floor marks, one line, tiles, the buttons in the same card, then the board.
-- **The Combat log keeps the whole fight, newest round first** (the owner's choice), each round under
-  a "Round N" heading (`logView` in `fightscreen.ts`). It is screen state (`State.log`), built on each
-  device from the rounds it plays back and kept in its storage for a reload (`loadLog`, `storeLog` in
-  `appstate.ts`), not in the run; a new fight starts it empty. On a phone it opens as a sheet over
-  the bottom of the screen.
+- **The Combat log keeps the whole fight, newest first** (the owner's choice), under a heading for each of
+  the party's sparks ("Your spark 3", 2026-12-12: there are no rounds), the enemy's events in between in
+  time order, and "You dealt 87, took 12." last (`logView` in `fightscreen.ts`). It is screen state
+  (`State.log`), made on each device from the fight itself, played again from its start (`logFor` in
+  `stage/player.ts`), so it is there after a reload and for a guest; a new fight starts it empty. On a
+  phone it opens as a sheet over the bottom of the screen.
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
   and "The spark reaches..." removed from the fight screen. They are still shown while arranging
   (on a phone without the heading). Nor are there spare pieces, a "Take off" or a turn in a fight: once
@@ -285,7 +297,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 - **The app is split by job.** `app.ts` holds the state, the run and `dispatch`, playing together,
   and `render`, which picks the screen. It makes one `App` (`appstate.ts`) and hands it to the
   parts: `lobbies.ts` (menu, lobbies, settings), `fightscreen.ts` (arranging and the fight, which
-  it lays out on the fight's stage, `stage/stage.ts`), `stage/player.ts` (showing a round, from the
+  it lays out on the fight's stage, `stage/stage.ts`), `stage/player.ts` (showing a fight, from the
   cues of `stage/director.ts`), `drag.ts` and `tooltip.ts`. `runscreens.ts` has the map, rewards,
   events and shop. A part reads `app.defs` and `app.session` each time it needs them, because both
   change, and never keeps a copy.
@@ -375,13 +387,17 @@ strongest, complex shapes stronger). Tests in `tests/content.test.ts` enforce th
 pieces of the same size, so a new or retuned piece may need its numbers adjusted to pass.
 *Changed 2026-12-12 (built): these rules hold for plain pieces only; the set-up and payoff pieces
 that read the spark's path (`readsPath` in `strength.ts`) are priced by what they do alone, and the
-strength tests leave them out.*
+strength tests leave them out.* *With the spark timers (2026-12-12) block lasts the whole fight: every
+block amount was multiplied by 0.6 and a point of block counts 5/3 in `pieceStrength`, a bash's percent
+8/5, a point of burn 2 (proposed), so pieces kept their strength. A piece's cells now also cost its
+branch a beat each of every spark; the strength rules do not price that in (a question for the owner).*
 
 **Path-reading pieces** (the owner's answer of 2026-12-12; how they work is proposed, docs/DESIGN.md
-"Path-reading pieces"). `clash` keeps a **record of the round** for each side (`Fired` in `types.ts`,
-`Clash.record`; in `fire`, `walk.record`): every firing in order, with its main effect and every kind it
+"Path-reading pieces"). `playFight` keeps a **record of each spark** for each side (`Fired` in `types.ts`,
+`Played.record`; in `fire`, `walk.record`): every firing in order, with its main effect and every kind it
 landed (an ignited burn included), owner, branch (`branchesOf`: the stop where its branch began), hits
-landed, whether the spark looped back into it and whether an echo doubled it. Fresh each round. Set-ups
+landed, whether the spark looped back into it and whether an echo doubled it. Fresh each time the side's
+spark starts again (`freshSpark`). Set-ups
 mark the pieces after them on their branch (the stops the spark reaches through them, `isBefore`):
 `ignite` (each attack after it also adds that much burn, raised by Charge), `prime` (the first attack
 after it deals ×2), `barb` (each block piece after it also hits for that percent of its block; a percent,
@@ -396,47 +412,60 @@ decision, 2026-12-12; `drawShelf` in `run.ts`).
 
 The spark's path (`pathOf`, in `board.ts`) is depth-first from each source, in through a socket and out
 through the piece's tabs in the order its `ports` list them (for a copy, the order they were rolled). Each socket takes the spark
-once a round and a piece fires each time one does, so a two-socket piece can appear twice in the
+once a spark and a piece fires each time one does, so a two-socket piece can appear twice in the
 steps (a loop) and nothing can fire without end. That order is part of the rules: changing it changes
 which branch fires first, when two are reached at the same moment. Each stop (`Visit`) says the cell
 it was entered by (`entry`) and the cell of the piece before that it left from (`exit`), for the timing below.
 
 ## Fights and the enemy's board
 
-Both sides have a board (`Fight.board`, `Fight.foe`). `clash` in `fight.ts` runs both sparks at
-once, by distance (the owner's choice): inside a piece the spark spreads from the cell it came in by,
+Both sides have a board (`Fight.board`, `Fight.foe`), and **a fight has no rounds** (the owner's decision of
+2026-12-12, "Separate spark timers"; docs/DESIGN.md has the owner's words): each side's spark sets off at beat 0
+and, as soon as its last branch has crossed its last piece, starts again from its entries, on its own timer,
+until one side falls. Nothing on either board changes in a fight, so a side's spark always takes as long
+(`sparkLength`, at least `rules.fight.leastBeats`) and a shorter path fires more often. `playFight` in `fight.ts`
+plays the whole fight at once (or up to a beat, `until`, for tests and the automated party) and returns the fight
+as it ended (`result`, `beats`, `sparks`, `tired`), every event in time order (`FightEvent`: `spark` as a side's
+spark starts, `piece`, `fatigue`, `result`), and the record of each spark. `beginFight` (the run, and the action)
+starts the fight and plays it; `openingFight` is the fight as it would begin, for the arranging screen; the fight
+keeps the health each side began with (`Fight.start`) so `fightAtStart` gives it back for the screens, and played
+again it comes out the same on every device. Inside a spark the spark goes by distance (the owner's choice):
+inside a piece it spreads from the cell it came in by,
 a beat a cell (the owner's decision of 2026-12-12, "Spread from the socket"), and a branch leaves when
 the spread reaches its tab: a piece is reached the beats after its parent that the parent's cells
 from entry to that tab take, both counted, by the shortest way through the parent's own cells, side to
 side (`crossing` in `spread.ts`; one cell is 1 beat, so a tab beside the socket sends its branch sooner).
 A piece's `takes` is the spread to its farthest cell (`spreadOf`). A piece fires when its spark reaches
-it (`reachedAt`), and the party fires first when both sides are reached together. The details of the
-count are a proposal. Piece
-events carry `time` and `takes`, which the stage's director (`stage/director.ts`) uses to keep the sparks' time. Every effect lands
+it (`reachedAt`). At one moment, sparks that start again come first (the party's, then the enemy's), then
+pieces (the party's first, and on one board in the order of its path), then fatigue. The details of the
+count are a proposal. Piece events carry `time` (from the start of the fight), `takes` and their side's
+`spark`, which the stage's director (`stage/director.ts`) uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
-moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams, cuts and severs end with the round,
-except **Lasting** (built 2026-12-12, proposed: `lasting: true` on a block, burn or thorns effect): at the end of the
-round half of what Lasting effects left on a side (of its block, only what is still there), rounded down, carries
-into its next round, and the carried part halves again each round after (`Clash.lasting`). A side starts the round
-with the carried block on its chip (`carriedOf`; the stage's block counter and the director start from it).
-What a fight carries from round to round is `Fight.carry` (`Carry` in `types.ts`): each side's
-countdowns (`fuses`, rounds left by uid, updated by `carryOn` in `playRound`) and what Lasting effects carry
-(`lasting`, by side: `block`, `burn`, `thorns`; left out when all are 0, so a fight without them carries what it
-always did); put any new carried state there, so a saved or sent fight plays the same. Fights are tuned so a good
-board wins an ordinary fight in about 3 rounds (the owner's answer of 2026-12-12; the aims by tier are proposals in
-docs/DESIGN.md "The fight arc and shorter floors"). A piece
+moment either side reaches 0. **Block lasts the whole fight** (decided): only hits use it. **Other
+effects last a number of sparks** (decided; the numbers are proposed, `rules.fight.lasts`): what lands on a
+side (weaken, expose, jams, cuts, severs, staggers) until that side's spark has started again `landed` times,
+what a side gives itself (thorns, wards, echoes) until its own has started again `own` times (both 1).
+**Burn** (decided) is stacks on a side: each time its spark starts again it takes that much, which then
+halves; it is not a hit, so block does not stop it (proposed). Charge, each socket's one firing, the record,
+Ignite, Prime, Barb and the guards that stop a smash are for one spark of their side; `grow` is "+N per spark".
+Countdowns (`fuse`) count their side's sparks, kept inside `playFight`. Put any new state of a fight there,
+so a saved or sent fight plays the same. Lasting was retired (2026-12-12). Fights are tuned so a good board
+wins an ordinary fight in about 15 to 25 seconds at normal speed (proposed; a beat is `PIECE_BEAT`, 480 ms,
+in the director). A piece
 means the same on either board: damage goes to the other side. Charge raises a piece's amounts, but
 not a bash (the owner's rule, 2026-12-11): its percent of the block stays as written, and the Charge
-line and the round's log leave it out (`raisedByCharge` in `fight.ts`, `chargeLine` in `text.ts`).
-`resolveChain` is one board on its own, for drawing and tests.
+line and the fight's log leave it out (`raisedByCharge` in `fight.ts`, `chargeLine` in `text.ts`).
+`resolveChain` is one board's spark on its own, for drawing and tests.
 
-**Fatigue** (the owner's rule, 2026-12-11) ends a fight that has stalled: from a round set by the enemy's tier,
-at the end of every round that is still going, `clash` takes a share of each side's full health from it, the
-enemy's first, and the share grows each round (`fatigueShare`, `fatigueAmount` in `fight.ts`). It is not a hit,
-and it comes as two `fatigue` events after the piece events. The numbers are `fatigue` in `content/run.json`
-(`fromRound` by tier, 0 for none, `percent`, `percentPerRound`); `beginFight` copies them into `Fight.fatigue`
-(`fatigueFor` in `run.ts`), so a fight keeps them, and a fight without the field has none. The fight screen
-shows the Fatigue chip beside the round from the round it starts (`fatigueOn`).
+**Fatigue** (the owner's rule, 2026-12-11; by time since 2026-12-12, decided: "after about 30 seconds of fight at
+normal speed, both sides start losing a growing share of their health every few seconds") ends a fight that has
+stalled: from a beat set by the enemy's tier, and every few beats after, `playFight` takes a share of each side's
+full health from it, the enemy's first, and the share grows each time (`fatigueShare`, `fatigueAmount` in
+`fight.ts`). It is not a hit. The numbers are `fatigue` in `content/run.json` (`fromBeat` by tier, 0 for none,
+`everyBeats`, `percent`, `percentPerTick`; proposed); `beginFight` copies them into `Fight.fatigue` (`fatigueFor`
+in `run.ts`), so a fight keeps them, and a fight without the field has none (it ends at `rules.fight.mostBeats`,
+lost by the party). The fight screen shows the Fatigue chip from the moment it starts (`fatigueOn`, `Fight.tired`;
+while the fight plays the player shows it at the first `fatigue` cue).
 
 A jam or a cut is an effect of a piece (`{kind: 'jam' | 'cut', line: 'columns' | 'rows'}`) and
 lands on the other board in the columns or rows where the piece stands on its own. A piece in a
@@ -447,7 +476,7 @@ a `pool` of ordinary ones. Unique pieces are in `defs` but not in `content.piece
 never dealt, sold or given by events; they are won from that enemy.
 
 What a piece does is its `effects` (`Effect` in `types.ts`). To add a kind of effect: give it a
-case in `fire` and in `clash` (`fight.ts`), a weight in `pieceStrength` and a check in
+case in `fire` and in `playFight` (`fight.ts`), a weight in `pieceStrength` and a check in
 `pieceProblems` (`content.ts`), words in `effectText` and `resultText` (`text.ts`), an
 icon in `icons.ts` (drawn on the piece by `glyphs` in `draw.ts`), a piece in `tests/helpers.ts` and a test. An
 effect must work on either side's board. A new written piece has to keep the strength tests
@@ -458,16 +487,16 @@ test counts them), so a batch of new pieces needs some of each.
 **Threats** (the owner's answers of 2026-12-12; how they work is proposed, docs/DESIGN.md "Threats").
 A threat is a piece with an aimed effect (`isThreat`, `AIMED` in `strength.ts`): a `smash` (one heavy
 hit that block softens as any hit (the owner's answer of 2026-12-12), stopped entirely by a guard: a piece of the
-opponent's in its lines with a block or ward effect that has already fired this round; not raised by Charge), a
+opponent's in its lines with a block or ward effect that has already fired in its side's current spark; not raised by Charge), a
 `sever` (the opponent's first piece still to be reached in its lines fires as usual, and every piece below it on
 that branch fires with no Charge: "Sever only slows it", the owner's answer of 2026-12-12; a cut drains the pieces
 standing in its lines, a sever the rest of a branch wherever its pieces stand, `ChainStep.broke` 'sever'),
-a jam or a cut. A piece with `fuse: N` is a countdown: it waits N rounds (crossed, passing its
+a jam or a cut. A piece with `fuse: N` is a countdown: it waits N sparks of its side (crossed, passing its
 Charge on, `skipped: 'fuse'`), fires, and starts again; one that is due and does not fire stays due.
 An enemy keeps `rules.foe.threats[tier]` of its own threat pieces on its board (`Fight.foeThreats`,
-set by the tier it is met at; 0 in a run's first fights) and none of its other threats; each round
-its one change is a new or moved threat (`threatChange` in `foe.ts`), and only a bigger party's
-extra changes touch other pieces. With `rules.foe.aim` on, a threat goes where its lines hold the
+set by the tier it is met at; 0 in a run's first fights) and none of its other threats. Its board never
+changes in a fight (the owner's decision of 2026-12-12: "Never during a fight"), so its threats and the
+marks on the party's board stand for the whole fight. With `rules.foe.aim` on, a threat goes where its lines hold the
 most of the party's cells (a smash: the fewest guards first; `aimScore`); the opening board aims at
 the party's board as it stands when the party meets the enemy (`startEncounter`). An enemy's
 smashes and heavy pieces are at `Fight.threatPercent` (`tiers.*.threatPercent` a player in
@@ -476,7 +505,7 @@ the tooltip says what it does. In the first fights every enemy puts down the big
 `earlyFights.bigHit` in `content/run.json` (a `heavy` plain damage piece, never offered). To add a
 threat: give an enemy's own piece an aimed effect (and `fuse` for a countdown); a boss needs a
 countdown threat of its own, and with threats on every enemy needs one (`runProblems`). Without
-`foe.threats` (as in the tests' rules) an enemy builds and changes its board as it always did.
+`foe.threats` (as in the tests' rules) an enemy builds its board as it always did.
 
 The owner wants players to heal at rest sites or after a boss, not with pieces. `heal` and
 `leech` are still in the rules, but `contentProblems()` refuses them on any piece a player can be
@@ -485,12 +514,11 @@ shops stay heal-free (`shop.heal.percent` in `content/run.json` is 0, which hide
 and that some events can offer healing; three of the ten do. Do not add an effect that restores
 health, and do not turn the shop's heal back on.
 
-`foe.ts` builds an enemy's board from a seed (`makeFoe`) and changes it before each round
-(`changeFoe`: add a piece, move a loose one, or rebuild the end of a branch). Every piece on it is
+`foe.ts` builds an enemy's board from a seed (`makeFoe`) once, when the party meets it; it never changes in the
+fight (`changeFoe` was removed on 2026-12-12). Every piece on it is
 on the spark's path. Every piece it adds is a new copy rolled to fit where it goes (`attachCopy`):
 a socket turned to face the open place, with the shape of the tab there (any at an entry), the
-rest rolled with the effect's leaning only, since an enemy has no class. A moved piece keeps its
-connectors. A rare piece made for the fight goes down as it is. The copies are kept on the board
+rest rolled with the effect's leaning only, since an enemy has no class. A rare piece made for the fight goes down as it is. The copies are kept on the board
 itself (`Board.defs`), which `defOf` reads first and `runDefs` merges, so they go with the fight;
 "never two of the same own piece" and "at most `foe.copies` of an ordinary one" (1, in
 `content/rules.json`; tests' rules keep 2) count by `baseOf`. A second copy goes down only when
@@ -498,19 +526,19 @@ nothing else fits; for the opening board, which must reach its number of pieces,
 leaves room to grow comes before a piece that closes the board off (`roomFirst` in `grow`).
 **The enemy's board is always the size of the party's**, rows gained included: `makeFoe` takes the
 rows gained as its last argument (`startEncounter` passes `Run.rowsGained`; `startFight`, when it
-lays the board out itself, reads them off the party's board), and `changeFoe` keeps whatever size
-the board has. `contentProblems()` checks that every enemy can lay out a board and keep changing it
+lays the board out itself, reads them off the party's board). `contentProblems()` checks that every enemy can lay out a board
 for every party size and every height it can meet on the floors where it appears (`rowsGainedOn`),
 so a change to a pool can fail the content test. The enemy's pieces are a percent as strong as
-written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. Every
+written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. Against a bigger
+party an enemy has its one-player health and `enemyHealthExtraPlayerPercent` of it again for every player beyond
+the first (35 in `content/rules.json`, proposed 2026-12-12: a bigger party's longer path fires less often). Every
 amount (health 200 a player, damage, block and the rest) was multiplied by 5 on 2026-12-12 (the owner's
 decision) so that this percent, not the least a hit can do (1), decides how hard an enemy hits; the
 strength rules' weights in `strength.ts` were multiplied with them. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
 the screens, so what an enemy's piece says it does is what it does. In a run's first few fights (the owner's rule) an
-enemy builds and changes its board only from its simple pieces and none of its own: `earlyFights` in
+enemy builds its board only from its simple pieces and none of its own: `earlyFights` in
 `content/run.json` holds how many fights and what counts as simple (`isSimple` in `strength.ts`); `startEncounter`
-decides it into `Run.encounter.early`, the fight keeps the rule in `Fight.foeSimple`, and `makeFoe` and `changeFoe`
-take it as their last argument. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
+decides it into `Run.encounter.early`, the fight keeps the rule in `Fight.foeSimple`, and `makeFoe` takes it. Fight rewards (`fightOffers`) follow the owner's rule: one piece from the
 beaten enemy's pool, always one of the pieces only it has (a new copy, not the one on its board); one from the pool of the player's
 class; and one generic piece. A rare piece made for the fight is offered as a fourth (a proposal). Taking none
 (`pickReward` with `choice: null`) is "Skip" and pays `rewards.skipCoins` coins to the player who skipped, for an event's
@@ -533,7 +561,7 @@ plays three seats on one screen with no network.
 ## The run
 
 `src/rules/run.ts` holds a run as plain data (`Run`) and pure functions that each return a new
-run: `createRun`, `travel`, `arrange`, `beginFight`, `fightRound`, `finishFight`,
+run: `createRun`, `travel`, `arrange`, `beginFight` (which plays the fight to its end), `finishFight`,
 `pickReward`, `chooseEvent`, `buy`, `sell`, `reroll`, `buyHeal`, `freePiece`, `leave`. `createRun`
 returns a run in the starting shop on floor 1; leaving it goes to the map. `applyAction` in
 `action.ts` calls these for the screens and the host, and nothing else changes a run. A run carries its own fight, so it can be saved at any point and,
@@ -545,7 +573,7 @@ fight or an event pays goes to each player, and an action is paid by the player 
 (`seatOf` in `action.ts`: the buyer, the player rerolling, the owner of a piece sold or freed), never
 by another. An event's cost needs every player to afford their share (`cannotPay`). The screens show
 the coins of the player on the device or acting (`coinCounter` in `parts.ts`); `partyCoins` is the total.
-A change to a run's shape bumps `RUN_VERSION` in `run.ts` (13), the one constant that `Run.version`,
+A change to a run's shape bumps `RUN_VERSION` in `run.ts` (14), the one constant that `Run.version`,
 `appstate.ts` and `session.ts` read.
 
 **Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;
@@ -597,14 +625,17 @@ asked for both modes; how `fixed` works in detail is a proposal (see docs/DESIGN
 the board can be rearranged freely between fights.
 
 **Nothing on the board changes once a fight begins** (the owner's decision of 2026-12-12: "pieces cant be moved during
-combat ever"), in either mode: no piece is put down, moved, turned or taken off between rounds. There are no
+combat ever"), in either mode: no piece is put down, moved, turned or taken off in a fight. There are no
 adjustments (no `adjust`, `fightAdjust`, `movesLeft` or `adjustmentsPerRound`, and no `adjust` action; `RUN_VERSION`
 went to 13). The board is arranged before the fight, on the arranging screen where the enemy's opening board is shown
-(proposed reading: the owner said "during combat"), and the enemy's board still changes between rounds (proposed).
+(proposed reading: the owner said "during combat"). Since 2026-12-12 the enemy's board never changes either (decided).
 The fight screen has no spare pieces, no "Take off" or turn, and a tapped piece's card only says what it does; the
 browser walk checks that. The automated party (`scripts/play.ts`) arranges only before a fight, and the choice
-report has no "adjusting" decision. *The owner has also asked (22:53) for each side's spark to restart on its own
-timer instead of rounds; that is its own package, not built here.*
+report has no "adjusting" decision. The owner's next words (22:53), each side's spark restarting on its own timer
+instead of rounds, are built: see "Fights and the enemy's board". The fight starts from the arranging screen's
+"Fight" button and plays to its result by itself; online, the host plays it and sends it with its events, and
+nothing waits on every player until its result. A reload while a fight is shown goes straight to its result
+(proposed). `RUN_VERSION` went to 14.
 
 Spare pieces cost nothing to keep, and the board grows only after a boss, by one row, twice in a
 run (the owner's decision, 2026-12-11). Collections grow much faster than that, which is meant: the

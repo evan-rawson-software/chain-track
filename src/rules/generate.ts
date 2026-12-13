@@ -117,13 +117,15 @@ export function generateRare(rng: Rng, id: string, rules: Rules): PieceDef {
   const hits = 3 + rng.int(3);
   const part = (percent: number) => Math.max(1, Math.floor((strength * percent) / 100));
   // The plain forms spend the whole strength. Damage that ignores block, or that doubles against a hurt enemy, gets less of it.
+  // Block lasts the whole fight (2026-12-12) and a point of it counts as 5/3 (strength.ts), so it gets 3/5 of its share.
+  const asBlock = (n: number) => Math.max(1, Math.floor((n * 3) / 5));
   const effects: Effect[] =
     form === 0
       ? [{ kind: 'damage', amount: strength }]
       : form === 1
-        ? [{ kind: 'block', amount: strength }]
+        ? [{ kind: 'block', amount: asBlock(strength) }]
         : form === 2
-          ? [{ kind: 'damage', amount: part(50) }, { kind: 'block', amount: part(50) }]
+          ? [{ kind: 'damage', amount: part(50) }, { kind: 'block', amount: asBlock(part(50)) }]
           : form === 3
             ? [{ kind: 'damage', amount: Math.max(1, Math.floor(strength / hits)), hits }]
             : form === 4

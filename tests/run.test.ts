@@ -13,13 +13,13 @@ import {
   encounterEnemy,
   encounterStrength,
   fatigueFor,
-  fightRound,
   finishFight,
   freeCost,
   freePiece,
   generateMap,
   leave,
   locate,
+  openingFight,
   makeRng,
   pickReward,
   reachable,
@@ -37,7 +37,7 @@ import {
   applyAction,
 } from '../src/rules';
 import type { ClassDef, Content, EnemyDef, EventDef, EventEffect, MapRules, Mode, NodeKind, OpResult, PieceDef, Run, RunMap, RunRules } from '../src/rules';
-import { runPieces, testDefs, testRules, noFatigue } from './helpers';
+import { firstSparks, runPieces, testDefs, testRules, noFatigue } from './helpers';
 
 const mapRules: MapRules = {
   stops: 8,
@@ -138,7 +138,13 @@ function runOn(kinds: NodeKind[], c: Content = content, players = 1, mode: Mode 
   return { ...begin(c, players, 7, mode), map: line(...kinds) };
 }
 
-/** Put "ee" at the spark's entry, start the fight and play one round. */
+/**
+ * Since 2026-12-12 a fight has no rounds: `beginFight` plays it to its end. The older tests here played its rounds with
+ * this; it leaves the run as it is.
+ */
+const fightRound = (run: Run, _c?: Content): { run: Run } => ({ run });
+
+/** Put "ee" at the spark's entry and start the fight, which plays to its end. */
 function winFight(run: Run, c: Content = content): Run {
   const uid = Object.values(run.board.pieces).find((p) => p.def === 'ee')!.uid;
   let r = locate(run.board, uid) ? run : must(arrange(run, c, { kind: 'place', uid, x: 0, y: run.board.sources[0].y, rot: 0 }));
@@ -309,8 +315,8 @@ describe('fights in a run', () => {
       let run = runOn(['event', 'event', 'fight'], c, 1, mode);
       for (let i = 0; i < 2; i++) run = must(leave(must(chooseEvent(must(travel(run, c, 0)), c, 0)), c));
       run = must(travel(run, c, 0));
-      const after = fightRound(must(beginFight(run, c)), c).run;
-      return [encounterEnemy(run, c)!.healthPerPlayer, encounterStrength(run, c), 30 - after.fight!.party.health];
+      const after = firstSparks(openingFight(run, c)!, runDefs(run, c), c.rules);
+      return [encounterEnemy(run, c)!.healthPerPlayer, encounterStrength(run, c), 30 - after.fight.party.health];
     };
     // Stop 3: health 30 + 2 x 10 = 50%, strength 50 + 2 x 7 = 64%. Its piece hits for 20: 12 at 64%.
     expect(atStop3('free')).toEqual([150, 64, 12]);
@@ -361,12 +367,13 @@ describe('fights in a run', () => {
     let run = { ...runOn(['fight', 'fight'], c), health: 21 };
     run = must(travel(run, c, 0));
     const uid = run.board.benches[0][0];
-    run = must(beginFight(must(arrange(run, c, { kind: 'place', uid, x: 0, y: 1, rot: 0 })), c));
-    expect(run.fight!.party).toEqual({ health: 21, maxHealth: 30 });
-    run = fightRound(run, c).run;
-    expect(run.fight!.party.health).toBe(13);
+    run = must(arrange(run, c, { kind: 'place', uid, x: 0, y: 1, rot: 0 }));
+    expect(openingFight(run, c)!.party).toEqual({ health: 21, maxHealth: 30 });
     expect(finishFight(run, c).ok).toBe(false);
-    run = must(finishFight(fightRound(run, c).run, c));
+    // The fight plays to its end as it begins: the party's 10 a spark takes the enemy's 15 in two, and it hits for 8 once.
+    run = must(beginFight(run, c));
+    expect([run.fight!.start.party, run.fight!.party.health, run.fight!.result]).toEqual([21, 13, 'won']);
+    run = must(finishFight(run, c));
     expect(run.health).toBe(13);
     expect(locate(run.board, uid)).toMatchObject({ x: 0, y: 1 });
   });
@@ -540,18 +547,15 @@ describe("the run's first few fights", () => {
     }
   });
 
-  it('keeps the rule for every round of an early fight, as the enemy changes its board', () => {
-    const changing = { ...testRules, partyHealthPerPlayer: 1000, foe: { ...testRules.foe, changesPerRound: 1, movePercent: 35 } };
-    const c = { ...early(3, changing), enemies: [tricky('weak', 'normal', 100000), foe('boss', 'boss', 1, 1)] };
+  it('keeps the rule for the whole of an early fight: its board never changes in it (2026-12-12)', () => {
+    const c = { ...early(3, { ...testRules, partyHealthPerPlayer: 1000 }), enemies: [tricky('weak', 'normal', 100000), foe('boss', 'boss', 1, 1)] };
     for (const seed of [1, 2, 3, 4, 5]) {
       let run: Run = { ...begin(c, 1, seed, 'free'), map: line('fight') };
-      run = must(beginFight(must(travel(run, c, 0)), c));
-      for (let round = 1; round <= 6; round++) {
-        run = fightRound(run, c).run;
-        expect(run.fight!.result).toBe('ongoing');
-        expect(run.fight!.foeChanged.length).toBeGreaterThan(0);
-        expect(simple(c, run.fight!.foe)).toBe(true);
-      }
+      run = must(travel(run, c, 0));
+      const shown = run.encounter!.foe;
+      run = must(beginFight(run, c));
+      expect(run.fight!.foe).toEqual(shown);
+      expect(simple(c, run.fight!.foe)).toBe(true);
     }
   });
 
@@ -587,30 +591,25 @@ describe("the run's first few fights", () => {
 });
 
 describe('fatigue in a run', () => {
-  const tired: Content = { ...content, run: { ...runRules, fatigue: { fromRound: { normal: 6, elite: 8, boss: 10 }, percent: 5, percentPerRound: 5 } } };
+  const tired: Content = { ...content, run: { ...runRules, fatigue: { fromBeat: { normal: 60, elite: 80, boss: 100 }, everyBeats: 6, percent: 5, percentPerTick: 5 } } };
 
-  it('starts in the round the data sets for the enemy\'s tier, decided when the fight begins and kept in the fight', () => {
+  it('starts at the beat the data sets for the enemy\'s tier, decided when the fight begins and kept in the fight', () => {
     let run = must(travel(runOn(['fight', 'elite'], tired), tired, 0));
-    expect(must(beginFight(run, tired)).fight!.fatigue).toEqual({ from: 6, percent: 5, percentPerRound: 5 });
+    expect(openingFight(run, tired)!.fatigue).toEqual({ from: 60, every: 6, percent: 5, percentPerTick: 5 });
     run = must(travel(must(pickReward(winFight(run, tired), tired, 0, null)), tired, 0));
     expect(run.encounter!.tier).toBe('elite');
-    expect(must(beginFight(run, tired)).fight!.fatigue!.from).toBe(8);
+    expect(must(beginFight(run, tired)).fight!.fatigue!.from).toBe(80);
     run = must(travel(must(pickReward(winFight(run, tired), tired, 0, null)), tired, 0));
     expect(run.encounter!.tier).toBe('boss');
-    expect(must(beginFight(run, tired)).fight!.fatigue!.from).toBe(10);
-    expect(fatigueFor(tired, 'boss')).toEqual({ from: 10, percent: 5, percentPerRound: 5 });
+    expect(must(beginFight(run, tired)).fight!.fatigue!.from).toBe(100);
+    expect(fatigueFor(tired, 'boss')).toEqual({ from: 100, every: 6, percent: 5, percentPerTick: 5 });
   });
 
-  it('is left out of a fight whose tier has 0, and a fight saved without it plays on without it', () => {
-    const none: Content = { ...tired, run: { ...tired.run, fatigue: { ...tired.run.fatigue, fromRound: { normal: 0, elite: 8, boss: 10 } } } };
+  it('is left out of a fight whose tier has 0', () => {
+    const none: Content = { ...tired, run: { ...tired.run, fatigue: { ...tired.run.fatigue, fromBeat: { normal: 0, elite: 80, boss: 100 } } } };
     expect(fatigueFor(none, 'normal')).toBeUndefined();
     const run = must(travel(runOn(['fight'], none), none, 0));
     expect(must(beginFight(run, none)).fight!.fatigue).toBeUndefined();
-    // A fight begun before fatigue existed, well past round 6: no fatigue in its rounds.
-    const started = must(beginFight(must(travel(runOn(['fight'], tired), tired, 0)), tired));
-    const { fatigue: _, ...old } = started.fight!;
-    const r = fightRound({ ...started, fight: { ...old, round: 20 } }, tired);
-    expect(r.events.some((ev) => ev.type === 'fatigue')).toBe(false);
   });
 });
 

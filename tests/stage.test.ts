@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { pathOf, playRound, resolveChain, startFight } from '../src/rules';
+import { pathOf, playFight, resolveChain, startFight } from '../src/rules';
 import type { Fight, FightEvent } from '../src/rules';
 import { BIG, direct, endingOf, ENDING, endState, FLIGHT, FULL, HOLD, HOLDS, LINGER, PIECE_BEAT, pointAt, powerOf, route, SHAKES, TRACE_BEAT, TRACE_REST, traceOf } from '../src/ui/stage/director';
 import type { Cue, DirectorInput } from '../src/ui/stage/director';
-import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
+import { board, testDefs as defs, firstSparks, testEnemy, testRules as rules } from './helpers';
+const playRound = (f: Fight, _defs = defs, _rules = rules) => firstSparks(f);
 
 /** A fight between two boards written out in full, and its first round. */
 function round(party: string[], foe: string[], extra: Partial<Fight> = {}): { fight: Fight; events: FightEvent[] } {
@@ -152,14 +153,18 @@ describe('the director', () => {
     expect(of(cues, 'sweep').map((m) => [m.side, m.at, m.what, m.line, m.lines])).toEqual([['party', F, 'jam', 'columns', [0]]]);
   });
 
-  it('brings fatigue once the last piece has been crossed', () => {
-    const fatigue = { from: 1, percent: 5, percentPerRound: 5 };
-    const cues = cuesOf(round(['bar@0,1', 'ee@2,1'], ['ee@0,1'], { fatigue }));
+  it('brings fatigue at its beat, both sides at once, the enemy first', () => {
+    const fatigue = { from: 2, every: 100, percent: 5, percentPerTick: 5 };
+    const r = round(['bar@0,1', 'ee@2,1'], ['ee@0,1'], { fatigue });
+    const cues = cuesOf(r);
     const lands = of(cues, 'fatigue');
     expect(lands.map((f) => f.side)).toEqual(['foe', 'party']);
-    const lastLight = Math.max(...of(cues, 'light').map((l) => l.end));
-    expect(lands[0].at).toBe(lastLight);
-    expect(cues.at(-1)!.at).toBe(lastLight + LINGER);
+    expect(lands.map((f) => f.at)).toEqual([2 * B, 2 * B]);
+    // It is not drawn as a hit, and the fight is not held up for it: the last piece still fires at its beat.
+    expect(of(cues, 'light').at(-1)!.at).toBe(2 * B);
+    // A fight that ends gives its words time: the end comes a while after the result.
+    const ended = cuesOf({ fight: r.fight, events: playFight({ ...r.fight, enemy: { health: 10, maxHealth: 1000 } }, defs, rules).events });
+    expect(ended.at(-1)!.at - of(ended, 'result')[0].at).toBe(LINGER);
   });
 
   it('gives only the end state when skipping', () => {
@@ -295,7 +300,7 @@ describe('the spark show', () => {
   });
 
   it('does not count fatigue in the tally', () => {
-    const fatigue = { from: 1, percent: 5, percentPerRound: 5 };
+    const fatigue = { from: 1, every: 100, percent: 5, percentPerTick: 5 };
     const cues = cuesOf(round(['ee@0,1'], [], { fatigue }));
     const tally = of(cues, 'tally').filter((c) => c.side === 'foe');
     const pieceHit = of(cues, 'bar').filter((b) => b.side === 'foe')[0];
@@ -335,10 +340,13 @@ describe('the spark show', () => {
   });
 
   it('flickers the bar of a side that pays for burn or thorns', () => {
-    // The enemy burns the party at once; each party piece that fires after that costs the party.
-    const stings = of(cuesOf(round(ROW, ['burn@0,1'])), 'sting');
-    expect(stings.length).toBeGreaterThan(0);
-    expect(stings.every((s) => s.side === 'party' && s.what === 'burn')).toBe(true);
+    // The enemy burns the party at once; it ticks as the party's spark starts again, at beat 4.
+    const r = round(ROW, ['burn@0,1']);
+    const more = { fight: r.fight, events: playFight(r.fight, defs, rules, 5).events };
+    const stings = of(cuesOf(more), 'sting');
+    expect(stings.map((s) => [s.side, s.what, s.at])).toEqual([['party', 'burn', 4 * B]]);
+    // Burn counts in the tally: it came from the opponent's pieces.
+    expect(of(cuesOf(more), 'tally').filter((c) => c.side === 'party').at(-1)!.value).toBe(2);
   });
 });
 
@@ -452,5 +460,42 @@ describe('the endings', () => {
     expect(two.at(-1)!.at).toBeLessThan(one.at(-1)!.at);
     expect(Math.abs(two.at(-1)!.at - one.at(-1)!.at / 2)).toBeLessThanOrEqual(2);
     expect(ending('boss', { reducedMotion: true, climb: { health: 60, rows: 1 } })).toEqual([{ kind: 'end', at: 0 }]);
+  });
+});
+
+describe('a whole fight (2026-12-12: no rounds; each side\'s spark starts again on its own timer)', () => {
+  /** A fight played over its first `beats`. */
+  const fought = (party: string[], foe: string[], beats: number) => {
+    const fight = startFight(board(1, party), testEnemy(1000), rules, defs, { foe: board(1, foe), party: { health: 1000, maxHealth: 1000 } });
+    return { fight, events: playFight(fight, defs, rules, beats).events };
+  };
+
+  it('lights each spark\'s pieces at their own time: the second spark from where it starts', () => {
+    // The party's spark crosses 5 cells (5 beats); the enemy's one cell takes the least, 4.
+    const cues = cuesOf(fought(['bar@0,1', 'bar#2@2,1', 'ee@4,1'], ['ee@0,1'], 10));
+    const lights = of(cues, 'light');
+    expect(lights.filter((l) => l.side === 'party').map((l) => [l.uid, l.at / B])).toEqual([
+      ['bar', 0], ['bar#2', 2], ['ee', 4],
+      ['bar', 5], ['bar#2', 7], ['ee', 9],
+    ]);
+    expect(lights.filter((l) => l.side === 'foe').map((l) => l.at / B)).toEqual([0, 4, 8]);
+    // Each spark of the party's runs through its pieces again, its track starting where that spark starts.
+    const sparks = of(cues, 'spark').filter((s) => s.side === 'party' && s.uid === 'bar');
+    expect(sparks.map((s) => s.at / B)).toEqual([0, 5]);
+  });
+
+  it('keeps counting the tallies over the whole fight, and sums the fight once, at its end', () => {
+    const cues = cuesOf(fought(['ee@0,1'], ['ee@0,1'], 9));
+    // Both hit for 10 at beats 0, 4 and 8.
+    expect(of(cues, 'tally').filter((t) => t.side === 'foe').map((t) => t.value)).toEqual([10, 20, 30]);
+    const summary = of(cues, 'summary');
+    expect(summary).toHaveLength(1);
+    expect([summary[0].dealt, summary[0].took]).toEqual([30, 30]);
+  });
+
+  it('punches each spark\'s pieces from softly again', () => {
+    const punches = of(cuesOf(fought(ROW, [], 7)), 'punch').filter((p) => p.side === 'party');
+    expect(punches.map((p) => p.uid)).toEqual(['ee', 'ee#2', 'ee#3', 'ee', 'ee#2', 'ee#3']);
+    expect(punches[3].power).toBe(punches[0].power);
   });
 });

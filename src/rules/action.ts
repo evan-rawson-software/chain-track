@@ -5,17 +5,16 @@
 import type { Adjustment } from './fight';
 import {
   arrange,
-  beginFight,
   buy,
   buyHeal,
   chooseEvent,
-  fightRound,
   finishFight,
   freePiece,
   leave,
   pickReward,
   reroll,
   sell,
+  startTheFight,
   travel,
 } from './run';
 import type { Content, Run } from './run';
@@ -24,8 +23,8 @@ import type { FightEvent, OpResult } from './types';
 export type Action =
   | { kind: 'travel'; index: number }
   | { kind: 'arrange'; op: Adjustment }
+  /** Start the fight: the rules play it to its end at once (nothing on either board changes in a fight), and its events are shown. */
   | { kind: 'beginFight' }
-  | { kind: 'round' }
   | { kind: 'finishFight' }
   | { kind: 'pickReward'; player: number; choice: number | null }
   | { kind: 'chooseEvent'; index: number }
@@ -38,7 +37,7 @@ export type Action =
   | { kind: 'buyHeal'; player: number }
   | { kind: 'freePiece'; uid: string };
 
-/** The run after an action, and what happened in the round if it played one. */
+/** The run after an action, and what happened in the fight if it started one. */
 export function applyAction(run: Run, content: Content, action: Action): OpResult<{ run: Run; events: FightEvent[] }> {
   const plain = (r: OpResult<Run>): OpResult<{ run: Run; events: FightEvent[] }> => (r.ok ? { ok: true, value: { run: r.value, events: [] } } : r);
   switch (action.kind) {
@@ -47,11 +46,7 @@ export function applyAction(run: Run, content: Content, action: Action): OpResul
     case 'arrange':
       return plain(arrange(run, content, action.op));
     case 'beginFight':
-      return plain(beginFight(run, content));
-    case 'round': {
-      if (run.phase !== 'fight' || !run.fight || run.fight.result !== 'ongoing') return { ok: false, reason: 'There is no round to play.' };
-      return { ok: true, value: fightRound(run, content) };
-    }
+      return startTheFight(run, content);
     case 'finishFight':
       return plain(finishFight(run, content));
     case 'pickReward':
@@ -96,12 +91,12 @@ export function seatOf(run: Run, action: Action): number | null {
 
 /**
  * True for the steps that move the whole party on: where to go, when to start
- * the fight, when to play the round, when to move on from a fight's result,
+ * the fight (which then plays to its end with no step that waits), when to move on from a fight's result,
  * what to choose at an event, when to leave.
  * With several players these wait until everyone has asked for the same thing.
  */
 export function needsEveryone(action: Action): boolean {
-  return action.kind === 'travel' || action.kind === 'beginFight' || action.kind === 'round' || action.kind === 'finishFight' || action.kind === 'chooseEvent' || action.kind === 'leave';
+  return action.kind === 'travel' || action.kind === 'beginFight' || action.kind === 'finishFight' || action.kind === 'chooseEvent' || action.kind === 'leave';
 }
 
 /** A short name for an action, the same for two players who ask for the same thing. */

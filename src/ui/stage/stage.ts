@@ -64,7 +64,7 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     return h('span', { class: 'chip block-chip zero', id, title: label }, icon('block'), h('span', { class: 'n' }, '0'));
   }
 
-  /** What a side has lost to hits this round, beside its name: hidden until the first hit of a round, kept until the next round starts. */
+  /** What a side has lost to hits and burn in the fight, beside its name: hidden until the first hit of a fight, kept until the next fight starts. */
   function tally(id: string): HTMLElement {
     return h('span', { class: 'tally', id, hidden: true }, h('span', { class: 'n' }, '0'));
   }
@@ -200,13 +200,13 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
   const blockChip = (side: SideName): HTMLElement => (side === 'party' ? ready().partyWho : ready().enemyWho).querySelector<HTMLElement>('.block-chip')!;
   const barOf = (side: SideName): HTMLElement => (side === 'party' ? ready().partyBar : ready().enemyBar);
 
-  /** What a side has lost to hits this round, or null to hide it (as a round starts). */
+  /** What a side has lost to hits and burn in the fight, or null to hide it (as a fight starts). */
   function setTally(side: SideName, value: number | null): void {
     const el = ready()[side === 'party' ? 'partyWho' : 'enemyWho'].querySelector<HTMLElement>('.tally')!;
     el.hidden = value === null;
-    // A loss, written as the numbers on the bars are: "−52". It stays after the round; the dark pill tells it from them.
+    // A loss, written as the numbers on the bars are: "−52". It stays after the fight; the dark pill tells it from them.
     el.querySelector('.n')!.textContent = `−${value ?? 0}`;
-    el.title = `${side === 'party' ? 'Taken' : 'Dealt'} this round: ${value ?? 0}`;
+    el.title = `${side === 'party' ? 'Taken' : 'Dealt'} in this fight: ${value ?? 0}`;
   }
 
   /**
@@ -291,7 +291,7 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
 
   /**
    * Where a point on a board (in cells from its top-left corner) is in its spark layer, in pixels, and how many
-   * pixels a cell is there. Read once when something starts to move: the board does not change size during a round.
+   * pixels a cell is there. Read once when something starts to move: the board does not change size during a fight.
    */
   function inLayer(side: SideName): { at: (x: number, y: number) => { x: number; y: number }; cell: number } | null {
     const s = ready().slots[side];
@@ -366,7 +366,7 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     enemyCard,
     partyCard,
     onScreen,
-    /** True while the player is showing a round: then the screen leaves the bars, counters, ticker and boards to it. */
+    /** True while the player is showing a fight: then the screen leaves the bars, counters, ticker and boards to it. */
     busy: false,
     root,
   };

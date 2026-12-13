@@ -18,8 +18,8 @@
     "healthPerPlayer": 1400,
     "pieces": 2,
     "unique": [
-      {"id": "mudslick", "name": "Mud Slick", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "block", "amount": 25}]},
-      {"id": "sinkhole", "name": "Sinkhole", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}], "effects": [{"kind": "sever", "line": "rows"}, {"kind": "block", "amount": 25}]}
+      {"id": "mudslick", "name": "Mud Slick", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 0, "y": 1, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "block", "amount": 15}]},
+      {"id": "sinkhole", "name": "Sinkhole", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}], "effects": [{"kind": "sever", "line": "rows"}, {"kind": "block", "amount": 15}]}
     ],
     "pool": ["ripple", "delta", "breakwater", "undertow", "seawall", "stillwater", "whirlpool", "hammerfall", "spark", "cinderfall", "ram", "trip", "aegis", "gatehouse", "laststand", "tidalwall", "bulwark", "lance", "needle"]
   },
@@ -54,7 +54,7 @@
     "healthPerPlayer": 1800,
     "pieces": 3,
     "unique": [
-      {"id": "clamp", "name": "Clamp", "cells": [[0, 0], [1, 0], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 1, "side": "S", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "block", "amount": 50}]},
+      {"id": "clamp", "name": "Clamp", "cells": [[0, 0], [1, 0], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 1, "side": "S", "type": "ember", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "block", "amount": 30}]},
       {"id": "split", "name": "Split", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "cut", "line": "rows"}, {"kind": "damage", "amount": 30}]},
       {"id": "bite", "name": "Bite", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}], "effects": [{"kind": "smash", "amount": 150, "line": "columns"}], "fuse": 2}
     ],
@@ -67,7 +67,7 @@
     "healthPerPlayer": 1900,
     "pieces": 3,
     "unique": [
-      {"id": "plating", "name": "Plating", "cells": [[0, 0], [1, 0], [0, 1], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "block", "amount": 90}, {"kind": "thorns", "amount": 10, "lasting": true}]},
+      {"id": "plating", "name": "Plating", "cells": [[0, 0], [1, 0], [0, 1], [1, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab"}], "effects": [{"kind": "block", "amount": 54}, {"kind": "thorns", "amount": 15}]},
       {"id": "quake", "name": "Quake", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "jam", "line": "columns"}, {"kind": "damage", "amount": 40}]},
       {"id": "landslide", "name": "Landslide", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}], "effects": [{"kind": "smash", "amount": 160, "line": "columns"}], "fuse": 2}
     ],
@@ -80,7 +80,7 @@
     "healthPerPlayer": 1750,
     "pieces": 4,
     "unique": [
-      {"id": "thornmantle", "name": "Thorn Mantle", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 10, "lasting": true}, {"kind": "block", "amount": 40}]},
+      {"id": "thornmantle", "name": "Thorn Mantle", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "gale", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "thorns", "amount": 15}, {"kind": "block", "amount": 24}]},
       {"id": "reflectingpool", "name": "Reflecting Pool", "cells": [[0, 0], [1, 0], [2, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}, {"x": 2, "y": 0, "side": "E", "type": "gale", "kind": "tab"}], "effects": [{"kind": "jam", "line": "rows"}, {"kind": "heal", "amount": 30}, {"kind": "damage", "amount": 30}]},
       {"id": "glassrain", "name": "Glass Rain", "cells": [[0, 0], [0, 1]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "tide", "kind": "socket"}], "effects": [{"kind": "smash", "amount": 160, "line": "rows"}], "fuse": 2}
     ],
@@ -149,8 +149,8 @@
     "pieces": 3,
     "floors": [3],
     "unique": [
-      {"id": "smother", "name": "Smother", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "burn", "amount": 10, "lasting": true}, {"kind": "weaken", "amount": 12}]},
-      {"id": "ashfall", "name": "Ashfall", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}], "effects": [{"kind": "smash", "amount": 150, "line": "columns"}, {"kind": "burn", "amount": 5}], "fuse": 1}
+      {"id": "smother", "name": "Smother", "cells": [[0, 0], [1, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}, {"x": 1, "y": 0, "side": "E", "type": "tide", "kind": "tab"}], "effects": [{"kind": "burn", "amount": 30}, {"kind": "weaken", "amount": 12}]},
+      {"id": "ashfall", "name": "Ashfall", "cells": [[0, 0]], "ports": [{"x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket"}], "effects": [{"kind": "smash", "amount": 150, "line": "columns"}, {"kind": "burn", "amount": 10}], "fuse": 1}
     ],
     "pool": ["spark", "cinderfall", "stillwater", "lull", "caltrop", "firebrand", "hammerfall", "seawall", "breakwater", "undertow", "wildfire", "inferno", "tidalwall", "bulwark", "kiln", "meltdown", "boulder", "rampart", "bastion", "monsoon"]
   },

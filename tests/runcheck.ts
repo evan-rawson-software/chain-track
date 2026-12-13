@@ -4,7 +4,7 @@
 // with its own replay.
 
 import { expect } from 'vitest';
-import { applyAction, createRun, defOf, findProblem, handleOf, isThreat, mayTake, onBoard, placePiece, runDefs } from '../src/rules';
+import { applyAction, createRun, fightAtStart, findProblem, handleOf, isThreat, mayTake, onBoard, placePiece, playFight, runDefs } from '../src/rules';
 import type { Action, Board, Content, Defs, Run } from '../src/rules';
 import { playRun } from '../scripts/play';
 import type { PlayOptions, PlayResult } from '../scripts/play';
@@ -85,21 +85,16 @@ export function runProblem(content: Content, run: Run): string | null {
       if (run.encounter.early && big && board.placed.length > 0 && !onBoard(board, defs).some((p) => p.def.heavy)) return `${name} has no big plain hit in one of the run's first fights`;
     }
   }
-  for (const side of ['party', 'foe'] as const) {
-    const fight = run.fight;
-    const board = side === 'party' ? fight?.board : fight?.foe;
-    for (const [uid, left] of Object.entries(fight?.carry?.fuses[side] ?? {})) {
-      const def = board?.pieces[uid] ? defOf(board, defs, uid) : null;
-      if (!def || !def.fuse || !Number.isInteger(left) || left < 0 || left > def.fuse) return `the ${side}'s countdown for ${uid} is ${left}`;
-    }
-  }
-  // What Lasting effects carry (2026-12-12): whole amounts of 0 or more for each side, and only kept when there is some.
-  const lasting = run.fight?.carry?.lasting;
-  if (lasting) {
-    for (const side of ['party', 'foe'] as const) {
-      for (const [key, value] of Object.entries(lasting[side])) if (!Number.isInteger(value) || value < 0) return `the ${side}'s carried ${key} is ${value}`;
-    }
-    if (Object.values(lasting).every((l) => l.block === 0 && l.burn === 0 && l.thorns === 0)) return 'the fight keeps a carried state of nothing';
+  // A fight with no rounds (2026-12-12): the rules play it to its end as it starts, so a run never holds one still going;
+  // nothing on either board changed in it; and played again from its start it comes out the same (a saved or sent fight).
+  const fight = run.fight;
+  if (fight) {
+    if (fight.result === 'ongoing') return 'the run holds a fight that is still going';
+    if (!Number.isInteger(fight.beats) || fight.beats! < 0 || fight.beats! > content.rules.fight.mostBeats) return `the fight ended at beat ${fight.beats}`;
+    if (!fight.sparks || fight.sparks.party < 1 || fight.sparks.foe < 1) return 'the fight does not say how many sparks each side had';
+    if (run.encounter && JSON.stringify(fight.foe) !== JSON.stringify(run.encounter.foe)) return "the enemy's board changed from the one the party was shown";
+    const again = playFight(fightAtStart(fight), defs, content.rules).fight;
+    if (JSON.stringify(again) !== JSON.stringify(fight)) return 'the fight comes out differently when it is played again from its start';
   }
   // A floor (2026-12-12): the stops the rules ask for (six), then the boss alone; the stop before the boss always a rest or a shop.
   const stops = content.run.map.stops;

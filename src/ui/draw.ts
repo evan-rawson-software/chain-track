@@ -21,7 +21,7 @@ export const OWNER_COLOR = ['#ffd23f', '#ff8fb8', '#b79cff', '#f4f1e6'];
 /**
  * A piece is coloured by what it mainly does (the owner's rule: red for damage,
  * blue for block). The other three are this prototype's choice: orange for
- * what costs the other side as the round goes on, purple for what hinders it,
+ * what costs the other side as the fight goes on, purple for what hinders it,
  * green for what helps your own pieces.
  */
 const RED = '#ff7a6b';
@@ -305,13 +305,13 @@ export interface BoardView {
   /** Pieces that cannot be moved. Each is drawn with a pin through it. */
   locked?: string[];
   /**
-   * The party's board before a round: the lines the enemy's threats aim at (`threatsOf`), each a band in the
-   * threat's colour, faint and dashed for a countdown threat that does not fire this round. No amounts.
+   * The party's board before and in a fight: the lines the enemy's threats aim at (`threatsOf`), each a band in the
+   * threat's colour, faint and dashed for a countdown threat that waits before it first fires. No amounts.
    */
   aims?: { kind: 'smash' | 'sever' | 'jam' | 'cut'; line: Line; at: number[]; waiting?: boolean }[];
   /** The enemy's board: its threats, each drawn with a warning edge (dashed while a countdown waits). */
   threats?: { uid: string; waiting: boolean }[];
-  /** Countdown pieces: the rounds each has left and its whole countdown, drawn as dots, one for each round left. */
+  /** Countdown pieces: the sparks each waits and its whole countdown, drawn as dots, one for each spark it waits. */
   pips?: Record<string, { left: number; of: number }>;
 }
 
@@ -319,8 +319,8 @@ export interface BoardView {
 const aimColor = (kind: 'smash' | 'sever' | 'jam' | 'cut'): string => (kind === 'smash' ? RED : PURPLE);
 
 /**
- * The dots of a countdown piece, in the top right corner of its handle cell: a white dot for each round it has left,
- * and a small dark one for each it has used, so the whole countdown shows. With none left it fires this round.
+ * The dots of a countdown piece, in the top right corner of its handle cell: a white dot for each spark it waits,
+ * and a small dark one for each it has used, so the whole countdown shows. With none left it fires in its side's next spark.
  */
 function pips(handle: { x: number; y: number }, left: number, of: number): string {
   let out = '';
@@ -462,7 +462,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     }
   }
 
-  // The edge of each threat's lines, over the pieces: solid when it fires this round, dashed while a countdown waits.
+  // The edge of each threat's lines, over the pieces: solid when it fires in its first spark, dashed while a countdown waits.
   for (const b of bands) {
     out += `<rect class="aim-edge" x="${b.x + 1.5}" y="${b.y + 1.5}" width="${b.w - 3}" height="${b.h - 3}" rx="6" fill="none" stroke="${b.color}" stroke-width="3"${b.waiting ? ' stroke-dasharray="6 5" stroke-opacity="0.8"' : ''} pointer-events="none"/>`;
   }

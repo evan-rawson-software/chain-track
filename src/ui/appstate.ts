@@ -41,9 +41,9 @@ export interface State {
   connecting: boolean;
   playing: boolean;
   skip: boolean;
-  speed: 1 | 2;
-  /** The Combat log of the fight on screen, newest round first. Screen state, rebuilt on each device from the rounds it plays back. */
-  log: LogRound[];
+  speed: Speed;
+  /** The Combat log of the fight on screen, newest spark first. Screen state, made on each device from the fight (`logFor` in the player). */
+  log: LogSpark[];
   /** True while the player has the Combat log open, so it stays open when the screen is drawn again. */
   logOpen: boolean;
   /** True once "See the board" has closed the dialog with the fight's result. Kept for the screen, not the run: it opens again when the next fight ends. */
@@ -64,41 +64,20 @@ export function loadRun(): Run | null {
   }
 }
 
-/** One round of the Combat log: its number, and its lines in the order things happened. */
-export interface LogRound {
-  round: number;
+/** How fast a fight plays back: normal, double or four times. */
+export type Speed = 1 | 2 | 4;
+export const SPEEDS: Speed[] = [1, 2, 4];
+
+/**
+ * One part of the Combat log (2026-12-12: fights have no rounds): what happened from one of the party's sparks starting
+ * until the next, the enemy's in between, in the order it happened. The newest part's last line says what the fight came to.
+ */
+export interface LogSpark {
+  spark: number;
   lines: string[];
-  /** What the party dealt and took in hits that round (2026-12-12), for the line between rounds. Unset in a log kept before. */
+  /** What the party dealt and took in the whole fight, on the newest part. */
   dealt?: number;
   took?: number;
-}
-
-const LOG_KEY = 'chain-log-v1';
-
-/** Which fight a log belongs to: the run, where the party is in it, and the fight. Null with no fight on. */
-function logOwner(run: Run): string | null {
-  return run.fight ? `${run.seed}:${run.floor}:${run.path.length}:${run.fight.enemyId}:${run.fight.seed}` : null;
-}
-
-/** The log kept for this run's fight on this device, so it outlasts a reload. Empty when it was kept for another fight. */
-export function loadLog(run: Run): LogRound[] {
-  try {
-    const raw = localStorage.getItem(LOG_KEY);
-    const kept = raw ? (JSON.parse(raw) as { owner: string; log: LogRound[] }) : null;
-    return kept && kept.owner === logOwner(run) && Array.isArray(kept.log) ? kept.log : [];
-  } catch {
-    return [];
-  }
-}
-
-export function storeLog(run: Run, log: LogRound[]): void {
-  try {
-    const owner = logOwner(run);
-    if (owner && log.length > 0) localStorage.setItem(LOG_KEY, JSON.stringify({ owner, log }));
-    else localStorage.removeItem(LOG_KEY);
-  } catch {
-    // Storage can be unavailable; the log just won't outlast a reload.
-  }
 }
 
 export function storeRun(run: Run | null): void {
@@ -116,7 +95,7 @@ export function loadChoices(): Partial<State> {
     if (!raw) return {};
     const saved = JSON.parse(raw) as Partial<State>;
     const out: Partial<State> = {};
-    if (saved.speed === 1 || saved.speed === 2) out.speed = saved.speed;
+    if (SPEEDS.includes(saved.speed as Speed)) out.speed = saved.speed;
     if (saved.mode === 'free' || saved.mode === 'fixed') out.mode = saved.mode;
     if (typeof saved.classId === 'string' && content.classes.some((c) => c.id === saved.classId)) out.classId = saved.classId;
     return out;
@@ -127,7 +106,7 @@ export function loadChoices(): Partial<State> {
 
 export const newSeed = () => 1 + Math.floor(Math.random() * 9999);
 
-/** What became of an action: done here, refused by the rules, sent to the host (online), or not taken while a round plays. */
+/** What became of an action: done here, refused by the rules, sent to the host (online), or not taken while a fight plays. */
 export type Outcome = 'done' | 'refused' | 'sent' | 'busy';
 
 /** What every part of the app is given. The functions are the app's own; the parts hold no state of the run. */
@@ -141,7 +120,7 @@ export interface App {
   /** A run left unfinished last time, offered in the single player lobby. */
   readonly saved: Run | null;
   /** The spark's steps for the boards on screen, kept so a tooltip can say what a piece comes to where it stands. `percent` is how strong the enemy's pieces are. */
-  shown: { steps: ChainStep[]; foe: { board: Board; steps: ChainStep[]; percent: number; threat?: number; fuses?: Record<string, number> } | null; fuses?: Record<string, number> };
+  shown: { steps: ChainStep[]; foe: { board: Board; steps: ChainStep[]; percent: number; threat?: number } | null };
 
   render(): void;
   /** Do something to the run. This is the only way a screen changes it. */

@@ -3,7 +3,6 @@
 // a fight begins nothing on the board can change (2026-12-12), so it arranges only before a fight.
 
 import {
-  clash,
   defOf,
   makeRng,
   occupancy,
@@ -11,6 +10,7 @@ import {
   OPPOSITE,
   pathOf,
   placePiece,
+  playFight,
   shapeOf,
   STEP,
 } from '../src/rules';
@@ -26,20 +26,26 @@ interface Opening {
   type: Connector | null;
 }
 
+/**
+ * How far into a fight the bot looks when it scores a board, in beats: about 23 seconds at normal speed, the length an
+ * ordinary fight is tuned to (proposed). Fights have no rounds (2026-12-12), so it plays this stretch of the fight.
+ */
+export const LOOK_AHEAD = 48;
+
 export function makeBot(defs: Defs, rules: Rules) {
   /**
-   * How good a board is against the enemy's board this round: it plays the
-   * round and weighs the damage done against the damage taken. Of two boards
-   * that come out the same, the one whose spark reaches more pieces is better,
-   * so a round where nothing lands still leads somewhere.
+   * How good a board is against the enemy's board: it plays the first `LOOK_AHEAD` beats of the fight (both sparks on
+   * their own timers) and weighs the damage done against the damage taken; a win is better the sooner it comes. Of two
+   * boards that come out the same, the one whose spark reaches more pieces is better, so a board where nothing lands
+   * still leads somewhere. `fight` is a fight at its start.
    */
   function score(board: Board, fight: Fight): number {
-    const c = clash({ ...fight, board }, defs, rules);
-    const damage = fight.enemy.health - c.enemyHealth;
-    if (c.result === 'won') return 50000 + damage;
-    const taken = fight.party.health - c.partyHealth;
+    const played = playFight({ ...fight, board }, defs, rules, LOOK_AHEAD).fight;
+    const damage = fight.enemy.health - played.enemy.health;
+    const taken = fight.party.health - played.party.health;
+    if (played.result === 'won') return 50000 + 100 * (LOOK_AHEAD - (played.beats ?? 0)) - taken;
     const reached = new Set(pathOf(board, defs).map((v) => v.uid)).size;
-    return damage - 1.5 * taken - (c.result === 'lost' ? 2500 : 0) + 0.5 * reached;
+    return damage - 1.5 * taken - (played.result === 'lost' ? 2500 : 0) + 0.5 * reached;
   }
 
   /** Empty cells where a new piece's socket could link on: in front of an open tab, or at a source. */
@@ -99,8 +105,8 @@ export function makeBot(defs: Defs, rules: Rules) {
   }
 
   /**
-   * Arrange from scratch for the fight about to start: grow outwards from the source many times, keep the best
-   * against round 1. With `careless`, grow once and keep that, whatever it scores (the choice report's careless arranger).
+   * Arrange from scratch for the fight about to start (`fresh`, at its start): grow outwards from the source many
+   * times, keep the best against the enemy's board. With `careless`, grow once and keep that, whatever it scores (the choice report's careless arranger).
    */
   function arrange(fresh: Fight, seed: number, fixed: string[] = [], keepOpen = false, careless = false): Board {
     const rng = makeRng(seed);

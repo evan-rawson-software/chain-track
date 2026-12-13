@@ -9,7 +9,7 @@ import rulesJson from '../../content/rules.json';
 import runJson from '../../content/run.json';
 import { defOf, findProblem, STEP } from './board';
 import { baseOf, canStart, COPY_MARK, firstStartable, portCounts } from './copies';
-import { changeFoe, foePool, makeFoe, simplePool } from './foe';
+import { foePool, makeFoe, simplePool } from './foe';
 import { cornersOf } from './generate';
 import { EFFECT_KINDS, effectStrength, heals, isSimple, isThreat, mainEffect, pieceStrength } from './strength';
 import { limitsOn } from './map';
@@ -98,7 +98,7 @@ export function pieceProblems(p: PieceDef): string[] {
     else if (!whole(e.amount)) out.push(`${p.id}: effect amount must be a whole number above 0.`);
     else if (e.kind === 'barb' && e.amount > 100) out.push(`${p.id}: a Barb is a percent of the block, at most 100.`);
     else if ((e.kind === 'damage' || e.kind === 'block') && ((e.grow !== undefined && !whole(e.grow)) || (e.near !== undefined && !whole(e.near)))) {
-      out.push(`${p.id}: what a piece gains each round or from each neighbour must be a whole number above 0.`);
+      out.push(`${p.id}: what a piece gains each spark or from each neighbour must be a whole number above 0.`);
     }
   }
   // A payoff counts one thing it knows, by a whole number above 0; Alone is for damage only.
@@ -106,9 +106,9 @@ export function pieceProblems(p: PieceDef): string[] {
     if ((e.kind === 'damage' || e.kind === 'block') && e.per !== undefined && (!PER_COUNTS.includes(e.per.count) || !whole(e.per.amount))) out.push(`${p.id}: a payoff must count one of ${PER_COUNTS.join(', ')}, by a whole number above 0.`);
     if ('alone' in e && e.alone !== undefined && e.kind !== 'damage') out.push(`${p.id}: only damage can be Alone.`);
   }
-  // Lasting (proposed, 2026-12-12) is for block, burn and thorns only: what they leave on a side can carry on.
-  for (const e of p.effects) if ('lasting' in e && e.lasting !== undefined && !(e.kind === 'block' || e.kind === 'burn' || e.kind === 'thorns')) out.push(`${p.id}: only block, burn and thorns can be Lasting.`);
-  if (p.fuse !== undefined && !whole(p.fuse)) out.push(`${p.id}: a countdown must be a whole number of rounds above 0.`);
+  // Lasting was retired on 2026-12-12 (block lasts the whole fight, and burn wears off by halving).
+  for (const e of p.effects) if ('lasting' in e) out.push(`${p.id}: Lasting is no more: block lasts the whole fight, and burn halves each spark.`);
+  if (p.fuse !== undefined && !whole(p.fuse)) out.push(`${p.id}: a countdown must be a whole number of sparks above 0.`);
   if (!p.ports.some((port) => port.kind === 'socket')) out.push(`${p.id}: it needs a socket.`);
   else if (new Set(p.ports.map((port) => `${port.x},${port.y},${port.side}`)).size !== p.ports.length) out.push(`${p.id}: two connectors on one edge.`);
   // Every copy must be able to start a board, so there must be a way to place its sockets and tabs that can.
@@ -254,6 +254,10 @@ export function floorProblems(c: Content): string[] {
     if (enemiesFor(c, f, 'normal').length === 0) out.push(`Floor ${f} has no ordinary enemy.`);
     if (enemiesFor(c, f, 'elite').length === 0) out.push(`Floor ${f} has no hard enemy.`);
   }
+  // A fight with no rounds (2026-12-12): a spark takes at least a beat, a stalled fight ends, and what is held lasts a spark or more.
+  const f = c.rules.fight;
+  if (!f || !whole(f.leastBeats) || !whole(f.mostBeats) || f.mostBeats <= f.leastBeats) out.push('A fight needs the fewest beats a spark takes and a beat by which a stalled fight ends, after it.');
+  if (!f || !whole(f.lasts?.landed) || !whole(f.lasts?.own)) out.push('What a side holds for a while must last a whole number of its sparks, 1 or more.');
   const after = run.afterBoss;
   if (!after || !Number.isInteger(after.rows) || after.rows < 0 || !Number.isInteger(after.mostRows) || after.mostRows < 0) out.push('Beating a boss needs a whole number of rows gained, and a most.');
   if (!after || !Number.isInteger(after.healPercent) || after.healPercent < 0 || after.healPercent > 100) out.push('Beating a boss needs a percent of health healed, from 0 to 100.');
@@ -277,14 +281,14 @@ export function floorProblems(c: Content): string[] {
     for (const size of Object.keys(entry.weights)) if (!sizes.has(Number(size))) out.push(`Rewards name pieces of ${size} cells, and there are none.`);
     if (!whole(entry.floor) || !whole(entry.stop)) out.push('Each set of reward sizes needs the floor and stop it starts at, from 1.');
   }
-  // Fatigue: a round to start in for every tier (0 for none), and a share of health that grows, so a fight with it ends.
+  // Fatigue by time: a beat to start at for every tier (0 for none), how often it comes, and a share of health that grows, so a fight with it ends.
   const fatigue = run.fatigue;
   const count = (n: unknown) => Number.isInteger(n) && (n as number) >= 0;
-  if (!fatigue || !TIERS.every((t) => count(fatigue.fromRound?.[t])) || Object.keys(fatigue.fromRound ?? {}).some((t) => !TIERS.includes(t as Tier))) {
-    out.push('Fatigue needs the round it starts in for each tier of enemy, a whole number, or 0 for none.');
+  if (!fatigue || !TIERS.every((t) => count(fatigue.fromBeat?.[t])) || Object.keys(fatigue.fromBeat ?? {}).some((t) => !TIERS.includes(t as Tier))) {
+    out.push('Fatigue needs the beat it starts at for each tier of enemy, a whole number, or 0 for none.');
   }
-  if (!fatigue || !whole(fatigue.percent) || fatigue.percent > 100 || !count(fatigue.percentPerRound)) {
-    out.push('Fatigue needs a percent of full health from 1 to 100 for its first round, and a whole number 0 or more added each round.');
+  if (!fatigue || !whole(fatigue.everyBeats) || !whole(fatigue.percent) || fatigue.percent > 100 || !count(fatigue.percentPerTick)) {
+    out.push('Fatigue needs how many beats apart it comes, a percent of full health from 1 to 100 the first time, and a whole number 0 or more added each time.');
   }
   const skipCoins = run.rewards.skipCoins;
   if (!Number.isInteger(skipCoins) || skipCoins < 0) out.push('Skipping a reward must pay a whole number of coins, 0 or more.');
@@ -302,7 +306,7 @@ export function floorProblems(c: Content): string[] {
 /**
  * In a run's first few fights (`earlyFights`) an enemy builds only from the
  * simple pieces of its set, none of its own. It must still be able to lay out a
- * full board and keep changing it, for every party size, on the smallest
+ * full board, for every party size, on the smallest
  * board where it can be met early (`heights`), where pieces are tightest. That
  * may be past floor 1, since how many fights it takes to climb depends on the
  * map. It stops at the first problem.
@@ -312,7 +316,6 @@ function earlyProblems(c: Content, e: EnemyDef, heights: number[]): string[] {
   if (!early || early.fights <= 0 || !Array.isArray(early.simple?.kinds)) return [];
   // Every enemy puts the big plain hit down in those fights, if the run's rules name one.
   const extra = early.bigHit && c.defs[early.bigHit.id] ? [early.bigHit.id] : [];
-  const pool = simplePool(foePool(e, extra), c.defs, early.simple);
   const first = `the run's first ${early.fights} fight${early.fights > 1 ? 's' : ''}`;
   if (simplePool(foePool(e), c.defs, early.simple).length === 0) return [`${e.id}: its set has no simple pieces for ${first}.`];
   for (const gained of [Math.min(...heights)]) {
@@ -325,20 +328,6 @@ function earlyProblems(c: Content, e: EnemyDef, heights: number[]): string[] {
         const big = extra.every((id) => foe.placed.some((p) => baseOf(foe.pieces[p.uid].def) === id));
         if (foe.placed.length < want || !plain || !big || findProblem(foe, c.defs)) {
           return [`${e.id}: has too few simple pieces to lay out its board in ${first}, for ${where} (seed ${seed * 7919}).`];
-        }
-        let board = foe;
-        for (let round = 1; round <= 6; round++) {
-          const next = changeFoe(board, c.defs, pool, c.rules, players, seed * 7919, round, undefined, early.simple);
-          if (next.changed.length === 0) {
-            return [`${e.id}: has too few simple pieces to keep changing its board in ${first}: it stopped in round ${round} for ${where} (seed ${seed * 7919}).`];
-          }
-          board = next.board;
-          if (!board.placed.every((p) => isSimple(defOf(board, c.defs, p.uid), early.simple) && !defOf(board, c.defs, p.uid).enemy)) {
-            return [`${e.id}: put a piece that is not simple on its board in round ${round} of an early fight, for ${where} (seed ${seed * 7919}).`];
-          }
-          if (!extra.every((id) => board.placed.some((p) => baseOf(board.pieces[p.uid].def) === id))) {
-            return [`${e.id}: lost its big plain hit in round ${round} of an early fight, for ${where} (seed ${seed * 7919}).`];
-          }
         }
       }
     }
@@ -359,7 +348,7 @@ export function earlyBoardProblems(c: Content, e: EnemyDef): string[] {
 const boardChecked = new WeakMap<EnemyDef, { defs: Defs; rules: Rules; run: RunRules; depth: SweepDepth; out: string[] }>();
 
 /**
- * Can this enemy lay out and keep changing its board wherever it can be met, and from its simple pieces where it can
+ * Can this enemy lay out its board wherever it can be met, and from its simple pieces where it can
  * be met early? It reads only the enemy, the pieces, the rules and the run's rules, so the answer is kept for as long
  * as those are the same objects: the tests check many changes to the classes and pieces of one content.
  */
@@ -382,13 +371,6 @@ function boardProblems(c: Content, e: EnemyDef, depth: SweepDepth): string[] {
         const foe = makeFoe(e, c.defs, c.rules, players, seed * 7919, [], undefined, gained, undefined, aim);
         const own = foe.placed.some((p) => defOf(foe, c.defs, p.uid).enemy === e.id) && (aim.threats === 0 || foe.placed.some((p) => isThreat(defOf(foe, c.defs, p.uid))));
         if (foe.placed.length < want || !own || findProblem(foe, c.defs)) out.push(`${e.id}: could not lay out its board for ${where} (seed ${seed * 7919}).`);
-        // And it must find something to change before each of the next few rounds.
-        let board = foe;
-        for (let round = 1; round <= 6; round++) {
-          const next = changeFoe(board, c.defs, foePool(e), c.rules, players, seed * 7919, round, undefined, undefined, aim);
-          if (next.changed.length === 0) out.push(`${e.id}: its board stopped changing in round ${round} for ${where} (seed ${seed * 7919}).`);
-          board = next.board;
-        }
       }
     }
   }

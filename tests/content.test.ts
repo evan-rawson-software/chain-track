@@ -40,9 +40,10 @@ describe('content', () => {
     const thin = { ...brute, pool: [...brute.pool.filter((id) => !plain(id)), brute.pool.find(plain)!] };
     // The early check on its own (`earlyBoardProblems`, which `runProblems` runs for every enemy), so the whole sweep is not run again.
     const problems = (run: Partial<typeof content.run>, e: EnemyDef = thin) => earlyBoardProblems({ ...content, enemies: [e], run: { ...content.run, ...run } }, e).join(' ');
-    // Without the big plain hit (the owner's answer of 2026-12-12), which gives it a second piece to move about.
+    // Even without the big plain hit, one simple piece lays out its board (a second copy goes down when nothing else
+    // fits), and the board never changes in a fight (2026-12-12), so it need not be able to keep changing it.
     const noBigHit = { earlyFights: { ...content.run.earlyFights, bigHit: undefined } };
-    expect(problems(noBigHit)).toContain(`brute: has too few simple pieces to keep changing its board in the run's first ${content.run.earlyFights.fights} fights`);
+    expect(problems(noBigHit)).toBe('');
     expect(problems({}, brute)).toBe('');
     expect(problems({ earlyFights: { ...content.run.earlyFights, fights: 0 } })).not.toContain('simple pieces');
     const none = { ...brute, pool: brute.pool.filter((id) => !plain(id)) };
@@ -155,18 +156,19 @@ describe('the floors', () => {
     expect(content.run.afterBoss).toMatchObject({ rows: 1, mostRows: 2 });
   });
 
-  it('start fatigue by tier, as the data says, and refuse values that would not end a fight', () => {
-    expect(content.run.fatigue).toEqual({ fromRound: { normal: 10, elite: 12, boss: 14 }, percent: 5, percentPerRound: 5 });
+  it('start fatigue by tier, at a beat, as the data says, and refuse values that would not end a fight', () => {
     const f = content.run.fatigue;
-    expect(problems({ fatigue: { ...f, fromRound: { normal: 0, elite: 0, boss: 0 } } })).toBe('');
-    expect(problems({ fatigue: { ...f, fromRound: { normal: 6, elite: 8 } as typeof f.fromRound } })).toMatch(/round it starts in/);
-    expect(problems({ fatigue: { ...f, fromRound: { ...f.fromRound, normal: -1 } } })).toMatch(/round it starts in/);
-    expect(problems({ fatigue: { ...f, fromRound: { ...f.fromRound, boss: 2.5 } } })).toMatch(/round it starts in/);
-    expect(problems({ fatigue: { ...f, fromRound: { ...f.fromRound, nobody: 3 } as typeof f.fromRound } })).toMatch(/round it starts in/);
+    expect(Object.keys(f.fromBeat).sort()).toEqual(['boss', 'elite', 'normal']);
+    expect(problems({ fatigue: { ...f, fromBeat: { normal: 0, elite: 0, boss: 0 } } })).toBe('');
+    expect(problems({ fatigue: { ...f, fromBeat: { normal: 6, elite: 8 } as typeof f.fromBeat } })).toMatch(/beat it starts at/);
+    expect(problems({ fatigue: { ...f, fromBeat: { ...f.fromBeat, normal: -1 } } })).toMatch(/beat it starts at/);
+    expect(problems({ fatigue: { ...f, fromBeat: { ...f.fromBeat, boss: 2.5 } } })).toMatch(/beat it starts at/);
+    expect(problems({ fatigue: { ...f, fromBeat: { ...f.fromBeat, nobody: 3 } as typeof f.fromBeat } })).toMatch(/beat it starts at/);
     expect(problems({ fatigue: { ...f, percent: 0 } })).toMatch(/percent of full health/);
     expect(problems({ fatigue: { ...f, percent: 101 } })).toMatch(/percent of full health/);
-    expect(problems({ fatigue: { ...f, percentPerRound: -5 } })).toMatch(/percent of full health/);
-    expect(problems({ fatigue: undefined as unknown as typeof f })).toMatch(/round it starts in/);
+    expect(problems({ fatigue: { ...f, percentPerTick: -5 } })).toMatch(/percent of full health/);
+    expect(problems({ fatigue: { ...f, everyBeats: 0 } })).toMatch(/beats apart/);
+    expect(problems({ fatigue: undefined as unknown as typeof f })).toMatch(/beat it starts at/);
   });
 
   it('are checked: a boss for every floor, known enemies, and sound numbers for what a boss brings', () => {
