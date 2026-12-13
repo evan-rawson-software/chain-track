@@ -162,7 +162,8 @@ export function snap(root: ParentNode, uids: string[]): void {
       );
     }
     const id = CSS.escape(uid);
-    // Each link's thin line flickers gold and thicker, twice, and goes back to its own colour and width.
+    // Each link's tick across the seam ("Shape keys": `.link-line`, the line in the tab's colour over its dark edge)
+    // flickers gold and thicker, twice, and goes back to its own colour and width.
     const lines = [...board.querySelectorAll<SVGLineElement>(`g[data-of="${id}"] .link-line, .link-line[data-to="${id}"]`)];
     for (const line of lines) {
       const stroke = line.getAttribute('stroke') ?? '#ffffff';
@@ -171,9 +172,9 @@ export function snap(root: ParentNode, uids: string[]): void {
       line.animate(
         [
           rest,
-          { stroke: '#ffd23f', strokeWidth: `${width * 2.6}`, offset: 0.2 },
+          { stroke: '#ffd23f', strokeWidth: `${width * 2.2}`, offset: 0.2 },
           { ...rest, offset: 0.45 },
-          { stroke: '#ffd23f', strokeWidth: `${width * 2.2}`, offset: 0.65 },
+          { stroke: '#ffd23f', strokeWidth: `${width * 1.9}`, offset: 0.65 },
           rest,
         ],
         { duration: 520, delay: 80, easing: 'linear' },

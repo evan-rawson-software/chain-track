@@ -322,12 +322,15 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   blue for block. Orange, purple and green for the rest are a proposal (`EFFECT_COLOR` in
   `draw.ts`; `mainEffect` in `content.ts` picks the effect). A new kind of effect needs a colour
   there. A player's colour is only a dot on their pieces, shown when several play. The owner also
-  asked for tabs and sockets to stand out, and then (2026-12-13) for them to be more minimalist: "Dot and ring"
-  (decided): a tab square shows one small solid dot in its connector's colour, a socket square one small hollow ring,
-  no fills and no white shapes, and a link on the board is a thin line in the tab's colour between them
-  (`connectorMarks` in `draw.ts`; `.tab-dot`, `.socket-ring`, `.link-line`, which `snap` flickers). Proposed: the marks
-  sit in the bottom right corner of the square with a thin dark edge, so a link line runs along the squares' bottom or
-  right side; the icons go on a plain cell, or else in the handle, moved up and left and a little smaller there.
+  asked for tabs and sockets to stand out, then (2026-12-13) for them to be more minimalist ("Dot and ring"), and then
+  chose "Shape keys" (2026-12-13, decided; it replaces "Dot and ring"): each connector colour keeps one shape, as the
+  chips do (Red a triangle, Blue a circle, Green a rounded square), solid with a thin dark edge in a tab square, hollow
+  (a thick stroke in its colour over a pale fill) in a socket square, centred; plain squares show nothing; a link on the
+  board is a short tick across the seam, a line in the tab's colour over a wider dark one (`connectorMarks`,
+  `keyShape` in `draw.ts`; `.tab-key`, `.socket-key`, `.link-line`, which `snap` flickers). Sizes and placement are
+  proposed: the icons go centred on a plain square, or else small in the top left corner of the handle, in an L
+  (`labelSpot`, `cornerLayout`), clear of the shape and the ticks; the owner's dot moves to the top right then, and a
+  countdown's dots tuck into the top right corner when the handle is a connector square.
 
 ## The board
 
