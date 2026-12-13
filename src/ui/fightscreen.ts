@@ -178,7 +178,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       : stage.showBoard('foe', { board: foe, defs: app.defs, view: { steps, links: linksOf(foe, app.defs), selected: state.foeSelected, foe: true, ...threatViews(f).foe } }, NO_MARKS);
     if (!stage.busy) {
       stage.setBar('foe', f.enemy.health, f.enemy.maxHealth);
-      // Block starts at nothing and lasts the whole fight; once it is over the chip is cleared.
+      // Block starts at nothing and lasts the whole fight; once it is over the blue bar on the health bar is cleared.
       stage.setBlock('foe', 0);
     }
     // From the moment fatigue starts, its keyword sits beside the board's name: it names the rule and works out nothing.

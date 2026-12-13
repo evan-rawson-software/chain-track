@@ -19,7 +19,8 @@ import type { Buy, LongPlan, Place, WalkPlan } from './plan';
 /**
  * What the walk relies on that a player does not read. Change the walk with any of these.
  * - the key the run is kept under in storage, `RUN_KEY`
- * - `#party-health`, `#party-block` (CLAUDE.md names them)
+ * - `#party-health`, `#party-block` (CLAUDE.md names them; since 2026-12-13 the block is a blue bar riding on the health
+ *   bar, inside `#party-health`, hidden while the party has none, with its number in `.n`)
  * - `.pc` (a piece on a board) and `.piece-svg` (a piece drawn on its own): no digit inside
  * - `.shelf .piece-card` (a card for sale, in shelf order), `[data-uid]` on a spare piece's button
  * - `.board-svg` with `text.axis` (the column and row numbers) in the board that can be arranged,
@@ -276,10 +277,12 @@ async function travelTo(page: Page, index: number, kind: string): Promise<void> 
  * plays: the party's health and block, Speed and Skip, no spare pieces, no trace. With `watch`, it is watched to its end,
  * the speed raised as it plays; otherwise it is skipped. Then the result's dialog shows.
  */
-async function fightToTheEnd(page: Page, info: TestInfo, watch = true): Promise<void> {
+async function fightToTheEnd(page: Page, info: TestInfo, watch = true, block = 0): Promise<void> {
   const dialog = page.getByRole('dialog');
   await expect(page.locator('#party-health')).toBeVisible();
-  await expect(page.locator('#party-block')).toBeVisible();
+  // The party's block rides on its health bar (the owner's words, 2026-12-13), and before the fight there is none to show.
+  await expect(page.locator('#party-health #party-block')).toHaveCount(1);
+  await expect(page.locator('#party-block')).toBeHidden();
   await expect(page.locator('#party-tally')).toBeHidden();
   await expect(page.locator('#enemy-tally')).toBeHidden();
   await expect(page.locator('.float, .bolt')).toHaveCount(0);
@@ -295,7 +298,7 @@ async function fightToTheEnd(page: Page, info: TestInfo, watch = true): Promise<
   const skip = page.getByRole('button', { name: 'Skip' });
   await expect(skip).toBeVisible();
   await expect(page.locator('#party-health')).toBeVisible();
-  await expect(page.locator('#party-block')).toBeVisible();
+  await expect(page.locator('#party-health #party-block')).toHaveCount(1);
   // Once a fight begins nothing on the board can be moved (the owner's decision of 2026-12-12): no spare pieces.
   await expect(page.getByRole('button', { name: /^Spare pieces/ })).toHaveCount(0);
   await expect(page.locator('.benches')).toHaveCount(0);
@@ -308,12 +311,26 @@ async function fightToTheEnd(page: Page, info: TestInfo, watch = true): Promise<
     const speed = page.getByRole('button', { name: /^Speed / });
     await speed.click();
     await expect(speed).toHaveText('Speed 4×');
+    // The owner's words (2026-12-13): "Display block as a blue bar over top of the health bar". Once the party has block
+    // (it lasts the fight, so a fight that ends with some shows it), a blue bar with its number lies over the bar's top edge.
+    if (block > 0) await blockOnTheBar(page);
     // It plays to its end by itself: no button to press between its sparks.
     await expect(dialog).toBeVisible({ timeout: 60_000 });
   } else {
     await skip.click();
     await expect(dialog).toBeVisible({ timeout: 30_000 });
   }
+}
+
+/** The party's block, shown while the fight plays: a bar with a number in it, riding on the top edge of the health bar. */
+async function blockOnTheBar(page: Page): Promise<void> {
+  const block = page.locator('#party-health #party-block');
+  await expect(block).toBeVisible({ timeout: 60_000 });
+  await expect(block.locator('.n')).toHaveText(/^[1-9]\d*$/);
+  const [b, h] = await Promise.all([block.boundingBox(), page.locator('#party-health').boundingBox()]);
+  expect(b && h, 'the block bar and the health bar are on the screen').toBeTruthy();
+  expect(Math.abs(b!.y + b!.height - h!.y), 'the block bar lies over the health bar\'s top edge').toBeLessThanOrEqual(6);
+  expect(b!.width, 'the block bar is no longer than the health bar').toBeLessThanOrEqual(h!.width * 1.05);
 }
 
 /** After a fight, with its result closed ("See the board"): a tapped piece of the party's only says what it does. */
@@ -378,7 +395,7 @@ test('the long walk: menu, starting shop, fight, reward, shop, event, leave and 
   await expect(page.locator('#party-health')).toBeVisible();
   await look(page, info, 'arrange');
   await traced(page, 'arrange');
-  await fightToTheEnd(page, info);
+  await fightToTheEnd(page, info, true, walk.block);
 
   // The result: a dialog; "See the board" closes it and the result stays on the screen.
   const dialog = page.getByRole('dialog');
