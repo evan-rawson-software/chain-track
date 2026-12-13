@@ -34,6 +34,7 @@ These two come first when other choices conflict with them.
 - **Each class's signature piece is always on its starting shelf** (2026-12-12). Asked where a class's signature piece is offered, the designer chose "Always on the starting shelf: it's always one of the pieces for sale in your first shop; you still choose whether to buy it." Which piece each class has is proposed; see "Path-reading pieces (built 2026-12-12)".
 - **Rust Colossus becomes the first floor's boss, for now** (2026-12-11). There were two bosses; the designer chose "Promote Rust Colossus: the hard enemy becomes the first floor's boss for now. Quick, and easy to replace later."
 - **How hard a run is, what may be changed to balance it, and how long fights last** (2026-12-11). Asked how hard a run should be, the designer answered: "About 1 in 3: every class wins 30 to 40% for the automated player; a person should do better." Asked what a balance pass may change, the designer allowed all four things offered: enemy health and strength (how tough enemies are by stop, floor and party size), piece numbers (damage, block and other amounts on existing pieces), which class has which piece (moving existing pieces between classes and the generic pool), and adding new pieces (for gaps, such as a block piece of the Stoker's own; each must differ in more than numbers). Asked how long fights should be, the designer answered: "Longer: ordinary fights 3 to 5 rounds all run, bosses 5 to 8." How the prototype was retuned is proposed; see "Balance overhaul (2026-12-11)". *(Changed 2026-12-12: the round targets give way to fights in which a good board wins in about 3 rounds; the 30% to 40% target stands. See the review's answers, question 6.)*
+- **Weaken Keeper's pool** (2026-12-13). Told that a lone Keeper won about 54% with the rainbow connectors, against 28% to 40% for the other classes, and asked how to fix it, the designer chose "Weaken Keeper's pool": lower the amounts on a few Keeper pieces until a lone Keeper wins about 40%. Which pieces and how much is proposed; see "Keeper's pool weakened (2026-12-13)".
 - **Bigger numbers everywhere: health, damage and block multiplied by about 5, with a full rebalance** (2026-12-11). Asked whether it was all right that enemy pieces were a small percent as strong as written and every hit did at least 1 damage, so that on floors 1 and 2 nearly every enemy hit was exactly 1 and what mattered was how many pieces an enemy had, the designer chose "Bigger numbers everywhere: multiply all health, damage and block by about 5 so weak hits can differ (2, 3, 7). A full rebalance." The targets above for the automated player still stand. What was multiplied and how the enemies were retuned is proposed; see "Bigger numbers (built 2026-12-12)".
 - **Words: a run has three "floors", and the places along a floor are "stops"** (2026-12-11, the designer's word "floor" for the big parts of a run). Until then the game called each row of the map a floor ("Floor 3 of 9").
 - ~~**Each player's starting pieces include one piece with two outputs and one with no outputs**~~ (2026-12-07; replaced 2026-12-11 by the starting shop, above). Its idea is carried over as a proposal: every shelf in the starting shop has a piece with two tabs.
@@ -1587,7 +1588,7 @@ The designer's decision is under "The board" ("Wildcard connectors…", "About 1
 
 With 300 runs each: Keeper 47% → 54%, Stoker 30% → 30%. A starting shelf's first roll can be started (`shelfStarts`) 83% of the time before and 93% after (400 shelves; Stoker 78% → 88%, Keeper 88% → 97%, Skirmisher 81% → 92%, Weaver 85% → 96%). Most offered pieces still cannot be added without moving anything (late boards are full or closed), so the gain shows more in how many pieces the spark reaches (about 2 to 4 points more) than in fits. Lone runs average 38% before and after, parties 42.5% before and after; the changes by class and pair are mostly inside the noise (about ±10 points at 100 runs, ±15 at 40), except that the Keeper gains (about 7 points at 300 runs).
 
-**Not retuned.** The Keeper (54% at 300 runs; 47% before) and the Keeper and Weaver (55%) are over the aims (alone 30–40%, parties 40–50%), but the Stoker is at 30%, and the enemy tiers move every class together: tried on 200 runs each, enemies' health +8% left the Keeper at 54% and the Stoker at 30%; strength +2 points brought the Keeper to 50% and the Stoker to 28%. Bringing the Keeper to 40% that way would put the Stoker near 20%, so the tiers are as they were. The Keeper was already over before this change; trimming it is a class change, left for the designer.
+**Not retuned.** The Keeper (54% at 300 runs; 47% before) and the Keeper and Weaver (55%) are over the aims (alone 30–40%, parties 40–50%), but the Stoker is at 30%, and the enemy tiers move every class together: tried on 200 runs each, enemies' health +8% left the Keeper at 54% and the Stoker at 30%; strength +2 points brought the Keeper to 50% and the Stoker to 28%. Bringing the Keeper to 40% that way would put the Stoker near 20%, so the tiers are as they were. The Keeper was already over before this change; trimming it is a class change, left for the designer. *(Done 2026-12-13: see "Keeper's pool weakened".)*
 
 **Which decisions matter** (`npm run sim:choices`, 30 runs, one Stoker; 46 s):
 
@@ -1602,6 +1603,52 @@ With 300 runs each: Keeper 47% → 54%, Stoker 30% → 30%. A starting shelf's f
 | careless events | 16 of 30 (53%) | +7 pts | ±26 pts | 1.80 | +0.07 | ±0.68 | 31.7 | empty (within noise) |
 
 As before, arranging is the one decision that matters for the automated party.
+
+### Keeper's pool weakened (2026-12-13)
+
+**Decided.** Told that a lone Keeper won about 54% with the rainbow connectors (Stoker 28%, Skirmisher 37%, Weaver 40%; the aim is about 30–40% alone) and asked how to fix it, the designer chose "Weaken Keeper's pool": lower the amounts on a few Keeper pieces until a lone Keeper wins about 40%. Which pieces and every amount below are **proposed**. Content only (`content/pieces.json`); no generic piece and no other class's piece changed, and nothing in the code.
+
+**What changed** (all five read the spark's path, so the strength tests leave them out):
+
+| Piece | Before | After |
+|---|---|---|
+| Palisade (the signature) | Barb 50%, block 19 | Barb 20%, block 6 |
+| Barbed Wire | Barb 80%, block 6 | Barb 40%, block 6 |
+| Breastwork | Block 6, +6 per block piece touching it | Block 3, +3 per block piece touching it |
+| Counterweight | 61 damage, +40 per block | 37 damage, +24 per block |
+| Siege Tower | 168 damage, +83 per block | 100 damage, +50 per block |
+
+Palisade stays a two-tab barb set-up with a little block, as it was; its barb is near the 18% it had before "Speed, burn, how long effects last and party size" raised it to 50%, and Barbed Wire's near the 30% it had then.
+
+**How the pieces were picked** (300 to 600 runs alone each, seeds 2000 onwards).
+- Halving every amount of one Keeper piece at a time, the only one that moved a lone Keeper by more than the noise was Palisade (54% → 47%): it is always on the starting shelf and on the path in about 85% of runs. Each other piece moved it 0 to 3 points: the automated party takes another piece in its place.
+- Halving the block of every Keeper piece brought it to 37%; halving every damage, bash and barb amount, to 46%. So most of the Keeper's strength is its plain block pieces (Bulwark, Bastion, Last Stand, Stockade, Seawall, Tidal Wall), but the strength tests leave them almost no room: each must stay stronger than another class's piece of its size (Bulwark 186 against the Stoker's Meltdown 185, Bastion 142 against Crossroads 138, and so on). Cutting every plain piece that had room (Ram, Mooring, Battering Ram, Citadel) with the path-reading pieces' block moved it only to 45%.
+- So the cuts are on the pieces that read the path, which are free of those tests: the barbs that turn block into damage, and the payoffs that count block. Palisade's block made the most difference among them: with block 10 instead of 6 and everything else as above, 48% instead of 40% (600 runs). Ram, Mooring and Watchtower cuts on top made no measurable difference and were left out.
+
+**Measured** (the automated party, pieces free to move, seeds 2000 onwards):
+
+| Party (runs) | Won, before | Won, after | Bosses beaten (1st · 2nd · 3rd), before | After | Boss fights, median, before → after | Fatigue dealt the last blow (ordinary · elite · boss), before → after |
+|---|---|---|---|---|---|---|
+| Keeper (300) | 54% | 40% | 216 · 183 · 163 | 184 · 139 · 121 | 27.4 s → 32.2 s | 6 · 5 · 10% → 10 · 14 · 15% |
+| Keeper (600) | 55% | 40% | | | | |
+| Keeper and Weaver (150) | 55% | 37% | 126 · 103 · 83 | 106 · 82 · 55 | 27.4 s → 33.1 s | 5 · 7 · 5% → 7 · 8 · 7% |
+| Stoker and Keeper (150) | 37% | 29% | 118 · 77 · 56 | 111 · 73 · 44 | 25.4 s → 25.9 s | 4 · 5 · 4% → 5 · 3 · 6% |
+
+The other classes alone were not measured again: none of their pieces changed (Stoker 28%, Skirmisher 37%, Weaver 40% before, as given with the question).
+
+**Which decisions matter** (`npm run sim:choices -- 100 1 keeper`, 100 runs, one Keeper; 109 s):
+
+| Variant | Runs won | Change | Noise (2 SE) | Bosses beaten a run | Change | Noise (2 SE) | Health lost a fight | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| normal | 35 of 100 (35%) | | | 1.40 | | | 31.3 | |
+| careless start | 34 of 100 (34%) | -1 pts | ±13 pts | 1.33 | -0.07 | ±0.37 | 32.5 | empty (within noise) |
+| careless shop | 38 of 100 (38%) | +3 pts | ±14 pts | 1.48 | +0.08 | ±0.37 | 29.8 | empty (within noise) |
+| careless rewards | 38 of 100 (38%) | +3 pts | ±14 pts | 1.42 | +0.02 | ±0.38 | 29.8 | empty (within noise) |
+| careless path | 46 of 100 (46%) | +11 pts | ±14 pts | 1.69 | +0.29 | ±0.38 | 28.3 | empty (within noise) |
+| careless arrange | 1 of 100 (1%) | -34 pts | ±10 pts | 0.10 | -1.30 | ±0.27 | 75.8 | matters |
+| careless events | 46 of 100 (46%) | +11 pts | ±14 pts | 1.68 | +0.28 | ±0.38 | 28.9 | empty (within noise) |
+
+**Not met or not known.** A lone Keeper is at the top of 30–40%. Both parties with a Keeper are now under the 40–50% aimed for parties (Keeper and Weaver 37%, Stoker and Keeper 29%, ±8 points at 150 runs): why a party loses more than a lone Keeper is not known (a barb or a payoff also counts the block of the other player's pieces, which may be part of it). The Keeper's fights are longer, and fatigue now deals the last blow in 14% of its elite fights and 15% of its bosses (from 5% and 10%). Careless path and careless events each came out 11 points above normal, inside the noise (±14 points at 100 runs).
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.
