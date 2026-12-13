@@ -15,11 +15,12 @@
 // the run's data.
 
 import { boardFrame, defOf, occupancy, onBoard, OPPOSITE, placePiece, shapeOf, STEP } from './board';
-import { baseOf, copyId, drawType, effectLeaning, rollPlaces, turnsBetween } from './copies';
+import { baseOf, copyId, drawRainbows, drawType, effectLeaning, rollPlaces, turnsBetween } from './copies';
 import { makeRng } from './rng';
 import { isSimple, isThreat } from './strength';
 import type { Rng } from './rng';
-import type { Board, Connector, Defs, EnemyDef, PieceDef, Placed, Rot, Rules, Side, SimpleRule } from './types';
+import { linksWith, RAINBOW } from './types';
+import type { Board, Defs, EnemyDef, PieceDef, Placed, PortType, Rot, Rules, Side, SimpleRule } from './types';
 
 /**
  * Threats (proposed, 2026-12-12): how many the enemy keeps on its board, and the party's board it aims them at.
@@ -124,8 +125,8 @@ interface Slot {
   y: number;
   /** The side of that cell the socket must be on. */
   side: Side;
-  /** The shape the socket must be. Any shape fits an entry. */
-  type: Connector | null;
+  /** The tab's colour the socket must link with. Any socket fits an entry. */
+  type: PortType | null;
 }
 
 function openSlots(board: Board, defs: Defs): Slot[] {
@@ -160,7 +161,7 @@ function attach(board: Board, defs: Defs, uid: string, rng: Rng, need: number, n
     for (const rot of shuffled(ROTS, rng)) {
       const shape = shapeOf(def, rot);
       for (const port of shape.ports) {
-        if (port.kind !== 'socket' || port.side !== slot.side || (slot.type !== null && port.type !== slot.type)) continue;
+        if (port.kind !== 'socket' || port.side !== slot.side || (slot.type !== null && !linksWith(slot.type, port.type))) continue;
         const [left, top] = [slot.x - port.x, slot.y - port.y];
         if (not && not.x === left && not.y === top && not.rot === rot) continue;
         const placed = placePiece(board, defs, uid, left + shape.handle.x, top + shape.handle.y, rot);
@@ -184,9 +185,9 @@ const FITS = 3;
 
 /**
  * Put down a new copy of `def` as piece `uid`, rolled to fit where it goes: its
- * connectors are rolled as any copy's, one of its sockets is turned to face the
- * open place and given the shape of the tab there (any shape at an entry), and
- * the rest take shapes by the effect's leaning. Like `attach`, it returns the
+ * connectors are rolled as any copy's (rainbows too), one of its sockets is turned to face the
+ * open place and, unless rainbow, given the colour of the tab there (any colour at an entry or after
+ * a rainbow tab), and the rest take colours by the effect's leaning. Like `attach`, it returns the
  * first that leaves `need` places to grow from, or failing that the first that fits.
  */
 function attachCopy(board: Board, defs: Defs, def: PieceDef, uid: string, rng: Rng, rules: Rules, need: number, aim?: Board): { board: Board; open: boolean } | null {
@@ -199,7 +200,13 @@ function attachCopy(board: Board, defs: Defs, def: PieceDef, uid: string, rng: R
       const places = rollPlaces(rng, def, rules);
       const sockets = places.map((p, i) => (p.kind === 'socket' ? i : -1)).filter((i) => i >= 0);
       const at = sockets[rng.int(sockets.length)];
-      const ports = places.map((p, i) => ({ ...p, type: i === at && slot.type !== null ? slot.type : drawType(rng, rules.connectors.generic, lean) }));
+      // Rainbows at the rates of any copy (2026-12-13); the socket at the open place, unless rainbow, takes the colour
+      // of the tab there (any colour after a rainbow tab, or at an entry).
+      const rainbow = drawRainbows(rng, places, rules);
+      const ports = places.map((p, i) => ({
+        ...p,
+        type: rainbow[i] ? RAINBOW : i === at && slot.type !== null && slot.type !== RAINBOW ? slot.type : drawType(rng, rules.connectors.generic, lean),
+      }));
       const copy: PieceDef = { ...def, id: copyId(def.id, uid), base: baseOf(def.id), ports };
       const rot = turnsBetween(places[at].side, slot.side);
       const shape = shapeOf(copy, rot);

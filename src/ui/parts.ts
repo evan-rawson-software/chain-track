@@ -5,7 +5,7 @@ import { CONNECTOR_NAME } from '../rules';
 import { h } from './dom';
 import { OWNER_COLOR, pieceSvg } from './draw';
 import { CONNECTOR_SHAPE, ICONS } from './icons';
-import { effectText, keywordsOf } from './text';
+import { effectText, keywordsOf, RAINBOW_ABOUT } from './text';
 import type { Keyword } from './text';
 
 /** An icon the size of the text beside it. */
@@ -64,20 +64,18 @@ export const keywordChip = (k: Keyword): HTMLElement =>
 
 /**
  * One chip for each of a piece's connectors, outlined for a socket and filled for a tab, then one for each of
- * its keywords. `more` is for keywords the piece has by where it stands, such as Fixed.
+ * its keywords. `more` is for keywords the piece has by where it stands, such as Fixed. A rainbow connector's chip
+ * says what it means when hovered or tapped, as a keyword's does (2026-12-13).
  */
 export function connChips(def: PieceDef, more: Keyword[] = []): HTMLElement {
   return h(
     'p',
     { class: 'conns' },
-    def.ports.map((port) =>
-      h(
-        'span',
-        { class: `conn ${port.type}${port.kind === 'socket' ? ' in' : ''}` },
-        h('span', { class: 'icon', html: CONNECTOR_SHAPE[port.type] }),
-        `${CONNECTOR_NAME[port.type]} ${port.kind}`,
-      ),
-    ),
+    def.ports.map((port) => {
+      const name = `${CONNECTOR_NAME[port.type]} ${port.kind}`;
+      const about = port.type === 'rainbow' ? { tabindex: '0', 'data-about': RAINBOW_ABOUT, 'aria-label': `${name}: ${RAINBOW_ABOUT}`, onclick: () => {} } : {};
+      return h('span', { class: `conn ${port.type}${port.kind === 'socket' ? ' in' : ''}`, ...about }, h('span', { class: 'icon', html: CONNECTOR_SHAPE[port.type] }), name);
+    }),
     [...keywordsOf(def), ...more].map(keywordChip),
   );
 }

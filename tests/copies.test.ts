@@ -27,6 +27,8 @@ import { testDefs, testRules } from './helpers';
 
 const EVEN: Leaning = { ember: 1, tide: 1, gale: 1 };
 const edgeKey = (p: { x: number; y: number; side: string }) => `${p.x},${p.y},${p.side}`;
+/** The real rules with no rainbow connectors, for the tests of colour. */
+const noRainbow = { ...rules, connectors: { ...rules.connectors, rainbow: undefined } };
 const copyOfReal = (def: PieceDef, seed: number) => makeCopy(makeRng(seed), def, `${def.id}~${seed}`, EVEN, rules);
 
 describe('a copy of a piece', () => {
@@ -101,12 +103,12 @@ describe('a copy of a piece', () => {
   });
 
   it('draws each connector\'s shape by the pool\'s leaning times the effect\'s', () => {
-    // All the weight on one shape, from the pool or from the effect: every connector is that shape.
+    // All the weight on one shape, from the pool or from the effect: every connector is that shape (with no rainbows, tests/rainbow.test.ts).
     const only = (c: 'ember' | 'tide' | 'gale'): Leaning => ({ ember: 0, tide: 0, gale: 0, [c]: 1 });
-    const types = (def: PieceDef, pool: Leaning, r = rules) =>
+    const types = (def: PieceDef, pool: Leaning, r = noRainbow) =>
       Array.from({ length: 30 }, (_, seed) => makeCopy(makeRng(seed), def, 'x~1', pool, r).ports.map((p: Port) => p.type)).flat();
     expect(new Set(types(content.defs.firebrand, only('tide')))).toEqual(new Set(['tide']));
-    const allGale = { ...rules, connectors: { ...rules.connectors, effects: [], otherEffects: only('gale') } };
+    const allGale = { ...noRainbow, connectors: { ...noRainbow.connectors, effects: [], otherEffects: only('gale') } };
     expect(new Set(types(content.defs.firebrand, EVEN, allGale))).toEqual(new Set(['gale']));
     // Weights that cannot be met by both fall back on an even draw rather than failing.
     expect(['ember', 'tide', 'gale']).toContain(drawType(makeRng(1), only('ember'), only('tide')));
@@ -126,7 +128,8 @@ describe('a copy of a piece', () => {
     const share = (id: string, c: 'ember' | 'tide') => {
       const def = content.defs[id];
       const lean = classOfPiece(content, id)!.connectors!;
-      const all = Array.from({ length: 200 }, (_, seed) => makeCopy(makeRng(seed), def, 'x~1', lean, rules).ports.map((p) => p.type)).flat();
+      // Among the connectors that have a colour: a rainbow one has none (2026-12-13).
+      const all = Array.from({ length: 200 }, (_, seed) => makeCopy(makeRng(seed), def, 'x~1', lean, rules).ports.map((p) => p.type)).flat().filter((t) => t !== 'rainbow');
       return all.filter((t) => t === c).length / all.length;
     };
     expect(share('inferno', 'ember')).toBeGreaterThan(0.6);

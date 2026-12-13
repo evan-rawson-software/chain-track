@@ -11,7 +11,7 @@
 // no frame loop.
 
 import { bossPrize, defOf, fightAtStart, playFight, resolveChain } from '../../rules';
-import type { Board, Connector, Fight, FightEvent, Run, SideName } from '../../rules';
+import type { Board, Fight, FightEvent, PortType, Run, SideName } from '../../rules';
 import { content } from '../../rules/content';
 import type { App, LogSpark } from '../appstate';
 import { h } from '../dom';
@@ -21,8 +21,11 @@ import { direct, endingOf, endState, PIECE_BEAT, totalsOf, traceOf } from './dir
 import type { Cue, Ending, Tone } from './director';
 import type { Stage } from './stage';
 
-/** The glow round a spark: the colour of the connector it came in by, bright enough for the navy board. Gold at an entry with no socket known. */
-const GLOW: Record<Connector | 'gold', string> = { ember: '#ff6a52', tide: '#4cc6ff', gale: '#52e391', gold: '#ffd23f' };
+/**
+ * The glow round a spark: the colour of the connector it came in by, bright enough for the navy board. Gold at an entry with no socket known.
+ * White where both sides of a link were rainbow (2026-12-13, proposed): every colour at once.
+ */
+const GLOW: Record<PortType | 'gold', string> = { ember: '#ff6a52', tide: '#4cc6ff', gale: '#52e391', rainbow: '#ffffff', gold: '#ffd23f' };
 
 /** The colour of what flies from a piece: a hit, block, healing, what hinders, burn and thorns. */
 const TONE: Record<Tone, string> = { damage: '#ff5a4f', block: '#4cc6ff', heal: '#52e391', hinder: '#c493ff', burn: '#ffb347' };

@@ -16,7 +16,7 @@ import { limitsOn } from './map';
 import type { NodeKind } from './map';
 import { enemiesFor, rowsGainedOn, SHELF_NEEDS } from './run';
 import type { ClassDef, Content, EventDef, RunRules } from './run';
-import { CONNECTORS, PER_COUNTS, SIDES } from './types';
+import { CONNECTORS, PER_COUNTS, PORT_TYPES, SIDES } from './types';
 import type { Defs, EnemyDef, PerCount, PieceDef, Rules, Tier } from './types';
 
 export { effectStrength, heals, mainEffect, pieceStrength };
@@ -78,7 +78,7 @@ export function pieceProblems(p: PieceDef): string[] {
   if (p.cells.length < least || p.cells.length > most) out.push(`${p.id}: ${p.rare ? 'a rare' : 'an ordinary'} piece has ${least} to ${most} cells.`);
   if (p.ports.length === 0) out.push(`${p.id}: no connectors.`);
   for (const port of p.ports) {
-    if (!CONNECTORS.includes(port.type) || !SIDES.includes(port.side) || (port.kind !== 'tab' && port.kind !== 'socket')) {
+    if (!PORT_TYPES.includes(port.type) || !SIDES.includes(port.side) || (port.kind !== 'tab' && port.kind !== 'socket')) {
       out.push(`${p.id}: unknown connector, side or kind.`);
     }
     else if (!has(port.x, port.y)) out.push(`${p.id}: a connector is on a cell the piece does not cover.`);
@@ -426,6 +426,10 @@ export function runProblems(c: Content, depth: SweepDepth = 'full'): string[] {
     CONNECTORS.some((k) => (l as Record<string, number>)[k] > 0);
   if (!conn || !leaning(conn.generic) || !leaning(conn.otherEffects) || !conn.effects.every((e) => leaning(e.weights))) out.push('Every connector leaning needs a whole number of 0 or more for each shape, and one above 0.');
   if (!conn || !whole(conn.tries) || !whole(conn.shelfTries)) out.push('Rolling connectors needs a number of tries.');
+  const percent = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 100;
+  if (conn?.rainbow !== undefined && (!percent(conn.rainbow.percent) || !percent(conn.rainbow.twoSocketsPercent))) {
+    out.push('Rainbow connectors need a percent and a percent for two sockets, each a whole number from 0 to 100.');
+  }
   if (!whole(c.rules.foe?.copies)) out.push('An enemy needs a most number of the same ordinary piece on its board, 1 or more.');
   if (typeof run.fewerRepeats !== 'boolean') out.push('The run needs to say whether it avoids offering pieces a player owns (fewerRepeats, true or false).');
   for (const cls of c.classes) if (cls.connectors !== undefined && !leaning(cls.connectors)) out.push(`${cls.id}: its connector leaning needs a whole number of 0 or more for each shape, and one above 0.`);

@@ -41,6 +41,9 @@ export const KEYWORDS = {
   alone: { name: 'Alone', about: '×2 while no other piece stands in its columns.' },
 } satisfies Record<string, Keyword>;
 
+/** What a rainbow tab or socket means, shown when its chip is hovered or tapped (2026-12-13; the words are proposed). */
+export const RAINBOW_ABOUT = 'Links with any colour.';
+
 /** The keywords a piece has by what it is. One it has by where it stands, like Fixed, is added by the screen. */
 export function keywordsOf(def: PieceDef): Keyword[] {
   const out: Keyword[] = [];

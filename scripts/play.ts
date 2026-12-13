@@ -21,6 +21,7 @@ import {
   currentNode,
   handleOf,
   healCost,
+  linksWith,
   locate,
   makeRng,
   mayTake,
@@ -37,7 +38,7 @@ import {
   SHELF_NEEDS,
   STEP,
 } from '../src/rules';
-import type { Action, Board, Content, Defs, Fight, FightEvent, Mode, PieceDef, Run } from '../src/rules';
+import type { Action, Board, Content, Defs, Fight, FightEvent, Mode, PieceDef, PortType, Run } from '../src/rules';
 import { makeBot } from './bot';
 
 /**
@@ -207,7 +208,7 @@ export function want(content: Content, run: Run, def: PieceDef): number {
   if (run.mode !== 'fixed') return strength;
   const defs = runDefs(run, content);
   const grid = occupancy(run.board, defs);
-  const open = new Set<string>();
+  const open = new Set<PortType>();
   for (const p of onBoard(run.board, defs)) {
     for (const port of p.ports) {
       if (port.kind !== 'tab') continue;
@@ -215,7 +216,7 @@ export function want(content: Content, run: Run, def: PieceDef): number {
       if (x >= 0 && y >= 0 && x < run.board.width && y < run.board.height && grid[y * run.board.width + x] === null) open.add(port.type);
     }
   }
-  const fits = run.board.placed.length === 0 || def.ports.some((port) => port.kind === 'socket' && open.has(port.type));
+  const fits = run.board.placed.length === 0 || def.ports.some((port) => port.kind === 'socket' && [...open].some((tab) => linksWith(tab, port.type)));
   const tabs = def.ports.filter((port) => port.kind === 'tab').length;
   return strength + (fits ? 500 : 0) + (tabs > 0 ? 100 : 0);
 }
@@ -402,7 +403,7 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
         // The first pieces can take the spark at an entry; after that a piece needs a tab of the right kind to link to.
         // A piece with no tab of its own would leave nothing to link to, so it waits until the party has a tab.
         const links = (d: PieceDef) =>
-          (party.length < run.board.sources.length || d.ports.some((port) => port.kind === 'socket' && tabs.has(port.type))) &&
+          (party.length < run.board.sources.length || d.ports.some((port) => port.kind === 'socket' && [...tabs].some((tab) => linksWith(tab, port.type)))) &&
           (tabs.size > 0 || d.ports.some((port) => port.kind === 'tab'));
         const reserve = cheapest * Math.max(0, 4 - bought - 1);
         const worth = (d: PieceDef) =>

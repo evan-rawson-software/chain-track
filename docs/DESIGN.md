@@ -69,6 +69,7 @@ These two come first when other choices conflict with them.
 - **A piece's two sockets sit side by side** (2026-12-12). The designer: "Pieces with multiple inputs are too difficult to fit. What can we do to make it easier?" Of four options (the second socket takes any colour; sockets rolled side by side; any tab fits any socket; both of the first two), the designer chose "Sockets rolled side by side: a copy's two sockets always sit next to each other on one side, so a two-tab piece or two neighbours can feed both. Colours still must match." How it is built is proposed: the two sockets are on the same side of the piece, on two neighbouring cells; their colours are rolled each on its own, by the leaning, as before; a rare piece with two or three sockets has them down the west of its first column.
 - **A tab may face the edge of the board or a flat side** (2026-12-12). The designer: "Allow tabs to be placed against the edge of the board or a side of a piece that has no socket. The spark simply ends there but does not prevent placement of other pieces." Until then a tab had to fit a socket or face an empty cell. **Proposed** (Claude's reading, since the designer named only the edge and a side with no socket): a tab still may not press against another tab, or against a socket of another colour.
 - **Tabs and sockets stay on the edges** (2026-12-13). On 2026-12-13 the designer had tabs and sockets made into whole squares ("a socket or a tab take an entire 1x1 square each and a tab square will connect to any socket square that is adjacent to it on the board"; colours still matched, one-cell pieces socket only, plain squares allowed), and tried two looks for them ("Dot and ring", then "Shape keys", chosen from four concepts on a design canvas). Then the designer reversed it: "I don't like this design for the pieces. I much preferred the original design with the tabs and sockets. Lets go back to that and we'll find a different way to make it easier to place pieces". **Decided:** the edge tabs and sockets (jigsaw knobs and banded sockets, as before) are back, with the rules, content and balance as they stood before the change (main at 730e39b: tabs may face the edge or a flat side, two sockets side by side, big pieces hit harder, block stops burn, effects last two sparks). Making pieces easier to place is still open and will be found another way.
+- **Rainbow connectors** (2026-12-13). After going back to the edge tabs and sockets ("we'll find a different way to make it easier to place pieces"), the designer was asked which way to try first and chose "Wildcard connectors: some tabs and sockets are rainbow and link with any colour; they show up more on pieces with two sockets." Asked how often, the designer chose "About 1 in 6: roughly one piece in three has one; pieces with two sockets get one more often. Common enough to help, rare enough that colours still matter." **Decided:** a rainbow tab links with a socket of any colour and a rainbow socket takes a tab of any colour; about one connector in six is rainbow, so roughly one piece in three has one, and pieces with two sockets get one more often. The name "Rainbow", how it is drawn and the exact rates are **proposed**; see "Rainbow connectors" under "The prototype".
 - **Rare pieces with odd shapes**, continuous and no more than 8 squares in area (2026-12-06). The designer's idea, put as a "maybe": big pieces have randomly generated shapes, and their effect is multiplied by a coefficient based on how complex the shape came out. The prototype does this.
 - **By the end of a run, board space should be a constraint** (2026-12-06): a party should hold more than it can place.
 - **The shapes are like jigsaw puzzle pieces** (asked for 2026-12-06, after the first 2D build looked like plain blocks with markers).
@@ -1558,6 +1559,49 @@ The designer (2026-12-13, 00:37): "Display block as a blue bar over top of the h
 - **The number** sits in it at the bar's outer end, after a shield, dark on blue (8.5 to 1). With no block there is no blue bar and no number; the room above the health bar stays, so nothing moves when block comes.
 - **It moves as the health bar does**: it grows and shrinks over 0.3 seconds, and swells a little as block is gained. Block flying from a piece lands at the bar's far end. Under less motion it changes at once and does not swell.
 - The chip is gone. The bar keeps the counter's names (`party-block`, `enemy-block`) and the stage's `setBlock`.
+
+### Rainbow connectors (built 2026-12-13)
+
+The designer's decision is under "The board" ("Wildcard connectors…", "About 1 in 6…"). Everything below, how it is built, its look and every number, is **proposed**.
+
+**The rule.** A fourth kind of connector, `rainbow`, shown to players as "Rainbow". A rainbow tab links with a socket of any colour, a rainbow socket takes a tab of any colour, and rainbow links with rainbow (`linksWith` in `types.ts`). Nothing else about what a tab may face changes: the edge, a flat side or an empty cell are fine; a tab facing a tab is refused (a rainbow one too); a tab facing a socket it cannot link with is refused, which never happens with a rainbow one on either side. The board's entry already took any socket. The exact search for a starting shelf (`canLinkAll`), the enemy's placing (`openSlots`, `attach`, `attachCopy`) and the automated party (`scripts/bot.ts`, `scripts/play.ts`) follow the same rule.
+
+**How often** (`rules.connectors.rainbow` in `content/rules.json`: `percent` 15, `twoSocketsPercent` 50). After a copy's connectors are placed and before their colours are drawn (`drawRainbows` in `copies.ts`): on a piece with exactly two sockets, one of the two, either as likely, is rainbow half the time, never both; every other connector (a lone socket, every tab) is rainbow 15% of the time, each on its own. The rest are coloured by the leanings as before. The same rates on an enemy's copies (the socket at the open place takes the colour of the tab it hangs from unless it rolled rainbow, or the tab is rainbow) and on rare pieces (drawn last, so the rest of a rare piece is as it was). Measured on what the automated party was offered (every reward and shop, 400 lone runs): 16.5% to 17.5% of connectors rainbow (about 1 in 6), 31% to 36% of pieces with one, and 49% to 52% of pieces with two sockets with a rainbow socket, where a piece with one socket has it rainbow 15% of the time. The rates are a little over 15% because many offered pieces have two sockets.
+
+**Strength.** A rainbow connector does not change a piece's strength or price: it is rolled per copy, like where the connectors sit, and only helps placing. The strength rules count sockets and tabs, not their colours.
+
+**On the screen.** A rainbow tab is a gem-shaped knob (widest halfway out, with a flat tip: unlike the pointed red, round blue and square green, as a second cue for colour blindness), filled with the three connector colours side by side across it, with the dark edge; a rainbow socket's band is the same three colours. They are SVG gradients kept once in the page, so they show the same on both boards, the cards, the shelf, the spare pieces, the sell tiles and the small pictures, and under the white rim of a link and its flicker. Its chip reads "Rainbow tab" (striped in the three chip colours, dark text: 5:1 or better on each) or "Rainbow socket" (white, outlined in the three), with a gem mark where the others have ▲ ● ■, and like a keyword it says "Links with any colour." when hovered or tapped. A spark that comes in by a rainbow tab glows in the colour of the socket it went into, and white when both were rainbow. Nothing else explains it.
+
+**Measured** (the automated party; the same seeds as `npm run sim:run`, 2000 onwards; "before" is main before this change). *Fits and links*: a piece offered after a fight or in a shop can be put down on the party's board as it stands, moving nothing, so that the spark reaches it. *A socket links*: one of its sockets links with an open tab on the path (colour only). *Reached*: pieces the spark reaches as a fight begins, of those owned.
+
+| Party (runs) | Won, before | Won, after | Fits and links | A socket links | Reached |
+|---|---|---|---|---|---|
+| Stoker (100) | 31% | 28% | 8.0% → 8.6% | 17.0% → 18.5% | 45.9% → 49.8% |
+| Keeper (100) | 44% | 47% | 10.5% → 11.3% | 22.2% → 26.1% | 47.5% → 49.4% |
+| Skirmisher (100) | 34% | 37% | 10.4% → 13.9% | 22.0% → 25.1% | 47.9% → 50.6% |
+| Weaver (100) | 39% | 40% | 15.2% → 16.4% | 32.7% → 37.7% | 49.7% → 52.6% |
+| Keeper and Weaver (40) | 53% | 55% | 9.0% → 10.2% | 17.0% → 20.6% | 37.7% → 39.8% |
+| Stoker and Keeper (40) | 38% | 45% | 4.9% → 5.2% | 10.5% → 10.0% | 35.9% → 36.9% |
+| Skirmisher and Weaver (40) | 35% | 35% | 8.0% → 9.1% | 17.5% → 17.2% | 36.5% → 37.6% |
+| Four players (40) | 45% | 35% | 6.6% → 6.2% | 14.7% → 13.9% | 32.1% → 33.1% |
+
+With 300 runs each: Keeper 47% → 54%, Stoker 30% → 30%. A starting shelf's first roll can be started (`shelfStarts`) 83% of the time before and 93% after (400 shelves; Stoker 78% → 88%, Keeper 88% → 97%, Skirmisher 81% → 92%, Weaver 85% → 96%). Most offered pieces still cannot be added without moving anything (late boards are full or closed), so the gain shows more in how many pieces the spark reaches (about 2 to 4 points more) than in fits. Lone runs average 38% before and after, parties 42.5% before and after; the changes by class and pair are mostly inside the noise (about ±10 points at 100 runs, ±15 at 40), except that the Keeper gains (about 7 points at 300 runs).
+
+**Not retuned.** The Keeper (54% at 300 runs; 47% before) and the Keeper and Weaver (55%) are over the aims (alone 30–40%, parties 40–50%), but the Stoker is at 30%, and the enemy tiers move every class together: tried on 200 runs each, enemies' health +8% left the Keeper at 54% and the Stoker at 30%; strength +2 points brought the Keeper to 50% and the Stoker to 28%. Bringing the Keeper to 40% that way would put the Stoker near 20%, so the tiers are as they were. The Keeper was already over before this change; trimming it is a class change, left for the designer.
+
+**Which decisions matter** (`npm run sim:choices`, 30 runs, one Stoker; 46 s):
+
+| Variant | Runs won | Change | Noise (2 SE) | Bosses beaten a run | Change | Noise (2 SE) | Health lost a fight | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| normal | 14 of 30 (47%) | | | 1.73 | | | 31.6 | |
+| careless start | 16 of 30 (53%) | +7 pts | ±26 pts | 1.87 | +0.13 | ±0.69 | 38.5 | empty (within noise) |
+| careless shop | 13 of 30 (43%) | -3 pts | ±26 pts | 1.67 | -0.07 | ±0.67 | 32.9 | empty (within noise) |
+| careless rewards | 11 of 30 (37%) | -10 pts | ±25 pts | 1.47 | -0.27 | ±0.67 | 39.8 | empty (within noise) |
+| careless path | 12 of 30 (40%) | -7 pts | ±26 pts | 1.67 | -0.07 | ±0.66 | 33.5 | empty (within noise) |
+| careless arrange | 0 of 30 (0%) | -47 pts | ±18 pts | 0.13 | -1.60 | ±0.49 | 65.5 | matters |
+| careless events | 16 of 30 (53%) | +7 pts | ±26 pts | 1.80 | +0.07 | ±0.68 | 31.7 | empty (within noise) |
+
+As before, arranging is the one decision that matters for the automated party.
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.

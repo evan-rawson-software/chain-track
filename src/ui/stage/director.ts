@@ -23,8 +23,8 @@
 // The arranging trace (`traceOf`) is the same spark run through a board on its
 // own, with no amounts and nothing about the enemy.
 
-import { crossing, onBoard, pathOf, spreadFrom, spreadOf, STEP } from '../../rules';
-import type { Board, ChainStep, Connector, Defs, EffectResult, Fight, FightEvent, FightResult, Line, Marks, OnBoard, SideName, Visit } from '../../rules';
+import { crossing, onBoard, OPPOSITE, pathOf, RAINBOW, spreadFrom, spreadOf, STEP } from '../../rules';
+import type { Board, ChainStep, Defs, EffectResult, Fight, FightEvent, FightResult, Line, Marks, OnBoard, PortType, SideName, Visit } from '../../rules';
 
 /** How long the spark takes to cross one cell of a piece at normal speed, in milliseconds. */
 export const PIECE_BEAT = 480;
@@ -90,7 +90,7 @@ export type Cue =
       uid: string;
       track: TrackPoint[];
       dim: boolean;
-      glow: Connector | null;
+      glow: PortType | null;
       /** How big and bright it is for the Charge it brings into the piece, 0 to 1 (`powerOf`). */
       power: number;
     }
@@ -684,7 +684,7 @@ export function endState(cues: Cue[]): Cue[] {
 /** Where the spark comes into each stop on a path: a point on its board, in cells, and the connector it came by. */
 interface Entry {
   point: { x: number; y: number } | null;
-  glow: Connector | null;
+  glow: PortType | null;
 }
 
 /**
@@ -712,7 +712,9 @@ export function visitsOf(board: Board, defs: Defs): { path: Visit[]; times: numb
     const parent = pieces.get(path[visit.parent].uid)!;
     const side = (Object.keys(STEP) as (keyof typeof STEP)[]).find((k) => from.x + STEP[k].dx === visit.entry.x && from.y + STEP[k].dy === visit.entry.y);
     const tab = side ? parent.ports.find((p) => p.kind === 'tab' && p.x === from.x && p.y === from.y && p.side === side) : undefined;
-    return { point: side ? edgePoint(from.x, from.y, side) : null, glow: tab?.type ?? null };
+    // A rainbow tab glows with the colour of the socket it links into (white when that is rainbow too, 2026-12-13).
+    const glow = tab?.type === RAINBOW && side ? (socketAt(OPPOSITE[side])?.type ?? RAINBOW) : (tab?.type ?? null);
+    return { point: side ? edgePoint(from.x, from.y, side) : null, glow };
   });
   return { path, times, entries, pieces };
 }

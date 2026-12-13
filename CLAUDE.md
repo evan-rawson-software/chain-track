@@ -167,7 +167,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   `parts.ts` draws them, and the style sheet shows `data-about`. Add a new keyword there, not as a
   line in a piece's facts. `keywordsOf` gives the ones a piece has by what it is (Piercing for damage
   with `pierce`, so the description does not say "ignores block"; Burn for a piece with burn: the line says "Burn N"
-  and the chip what burn does. Lasting was retired on 2026-12-12).
+  and the chip what burn does. Lasting was retired on 2026-12-12). A rainbow connector's chip ("Rainbow tab", "Rainbow
+  socket", 2026-12-13) works the same way: its meaning, `RAINBOW_ABOUT` ("Links with any colour."), shows on hover or tap.
 - **One coin icon.** It has its own colours in `icons.ts`, so it looks the same in the counter and on
   a price button. Do not recolour it with CSS.
 - **A piece that fires fills outward from its socket** (the owner changed this on 2026-12-12, "Spread
@@ -323,7 +324,11 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   `draw.ts`; `mainEffect` in `content.ts` picks the effect). A new kind of effect needs a colour
   there. A player's colour is only a dot on their pieces, shown when several play. The owner also
   asked for tabs and sockets to stand out: tabs are filled and sockets banded in the connector's
-  colour.
+  colour. A rainbow one (2026-12-13, the look proposed) is a gem-shaped knob (widest halfway out, flat tip) filled,
+  or banded, with the three connector colours side by side across it: two gradients, `rainbow-across` and
+  `rainbow-down`, kept once in the page by `rainbowDefs` (put in by `main.ts`, so a hidden picture never takes them
+  with it); its chip is striped (a tab) or outlined (a socket) in the three colours, with a gem mark
+  (`CONNECTOR_SHAPE`). A spark that comes in by a rainbow tab glows in the socket's colour (white, rainbow into rainbow).
 
 ## The board
 
@@ -338,13 +343,21 @@ were gained (`boardFrame`), so nothing on a board moves when it grows. Make a bo
 
 A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
 (`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`); the types `ember`, `tide`, `gale` are shown to players as Red, Blue and Green (`CONNECTOR_NAME` in `src/rules/types.ts`, used by the screens and the rules' messages).
+**Rainbow connectors** (the owner's decision, 2026-12-13: "Wildcard connectors: some tabs and sockets are rainbow and link
+with any colour; they show up more on pieces with two sockets"): a fourth `type`, `rainbow` (`PortType`, `RAINBOW`),
+shown as "Rainbow" (proposed). A rainbow tab links with a socket of any colour, a rainbow socket takes a tab of any
+colour, and rainbow links with rainbow: ask `linksWith(tab, socket)` in `types.ts`, never compare two types yourself
+(`scan`, `canLinkAll`, the enemy's `openSlots` and `attach`, the bot's `openings` and `scripts/play.ts` all do). `Connector`
+and `CONNECTORS` stay the three colours (leanings are by colour); `PORT_TYPES` has all four.
 Some pieces of three or four cells have a second socket; a test keeps smaller pieces to one. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
-**What a tab may face** (`scan` in `board.ts`): a socket of its colour (the two link), an empty cell, and
-since 2026-12-12 the edge of the board or a flat side of another piece (the owner's decision: the spark
-simply goes no further that way). It may not face another tab or a socket of another colour (proposed).
+**What a tab may face** (`scan` in `board.ts`): a socket it links with (`linksWith`: its colour, or either one
+rainbow), an empty cell, and since 2026-12-12 the edge of the board or a flat side of another piece (the owner's
+decision: the spark simply goes no further that way). It may not face another tab (a rainbow one neither) or a socket
+it does not link with (proposed).
 So a tab never needs somewhere to go; the board's margins (`MARGIN` in `draw.ts`) hold a knob at the edge.
 **Tabs and sockets stay on the edges** (the owner, 2026-12-13): whole-square connectors, "Dot and ring" and "Shape keys"
-were tried and reverted at the owner's word; making placing easier is to be found another way (docs/DESIGN.md).
+were tried and reverted at the owner's word; making placing easier is to be found another way (docs/DESIGN.md): the
+first way tried is the rainbow connectors above.
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 
@@ -357,7 +370,14 @@ copy: a `PieceDef` with an id of its own (`<written id>~<n>`, `base` set to the 
 same name, cells and effects, and rolled `ports`: the same counts, on outer edges, none sharing an
 edge, rolled again until `canStart` holds (turned some way, a socket takes the spark at the entry of
 the smallest board, asked of `placePiece` and `pathOf`), falling back on `firstStartable`. A
-content check proves every written piece has such a placing. Each connector's shape is drawn by
+content check proves every written piece has such a placing. Then some connectors are rainbow (`drawRainbows`, after
+the places, before the colours; `rules.connectors.rainbow`, the owner's "About 1 in 6: roughly one piece in three has
+one; pieces with two sockets get one more often", the numbers proposed): each connector `percent` (15) of the time,
+but on a piece with exactly two sockets one of the two, never both, `twoSocketsPercent` (50) of the time; the same on
+an enemy's copies (`attachCopy`: the socket at the open place takes the tab's colour unless it rolled rainbow, or the
+tab is) and on rare pieces (`generateRare`, drawn last). With `rainbow` unset (the tests' rules) none are, and nothing
+is drawn from the generator. A rainbow connector does not change a piece's strength (proposed: it is rolled per copy
+and only helps placing). Each other connector's colour is drawn by
 the pool's leaning (`connectors` in `content/classes.json`, or `rules.connectors.generic`) times the
 main effect's (`rules.connectors.effects`). The numbers are proposals. **A copy's two sockets sit side by
 side** (the owner's decision, 2026-12-12: "Sockets rolled side by side"): on the same side of the piece, on two

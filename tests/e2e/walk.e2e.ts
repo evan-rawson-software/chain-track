@@ -336,7 +336,14 @@ async function blockOnTheBar(page: Page): Promise<void> {
 /** After a fight, with its result closed ("See the board"): a tapped piece of the party's only says what it does. */
 async function tapAfterFight(page: Page): Promise<void> {
   const inside = await page.locator('.party-board .board-svg [data-uid]').first().evaluate((g) => {
-    // A point that is on the piece itself (its box may hold empty cells).
+    // The middle of the piece's first icon, which is drawn in a cell of its own: a tap goes by the cell, so a point
+    // on a tab's knob, which reaches into the next cell, would tap that cell instead.
+    const icon = g.querySelector('svg')?.getBoundingClientRect();
+    if (icon && icon.width > 0) {
+      const [x, y] = [icon.left + icon.width / 2, icon.top + icon.height / 2];
+      if (document.elementFromPoint(x, y)?.closest('[data-uid]') === g) return { x, y };
+    }
+    // Failing that, a point that is on the piece itself (its box may hold empty cells).
     const r = g.getBoundingClientRect();
     for (let i = 1; i < 8; i++)
       for (let j = 1; j < 8; j++) {

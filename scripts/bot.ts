@@ -4,6 +4,7 @@
 
 import {
   defOf,
+  linksWith,
   makeRng,
   occupancy,
   onBoard,
@@ -14,7 +15,7 @@ import {
   shapeOf,
   STEP,
 } from '../src/rules';
-import type { Adjustment, Board, Connector, Defs, Fight, Rot, Rules, Side } from '../src/rules';
+import type { Adjustment, Board, Defs, Fight, PortType, Rot, Rules, Side } from '../src/rules';
 
 const ROTS: Rot[] = [0, 1, 2, 3];
 
@@ -23,7 +24,7 @@ interface Opening {
   y: number;
   /** The side of that cell a new piece's connector must be on. */
   side: Side;
-  type: Connector | null;
+  type: PortType | null;
 }
 
 /**
@@ -96,7 +97,7 @@ export function makeBot(defs: Defs, rules: Rules) {
       for (const rot of ROTS) {
         const shape = shapeOf(def, rot);
         for (const port of shape.ports) {
-          if (port.kind !== 'socket' || port.side !== o.side || (o.type !== null && port.type !== o.type)) continue;
+          if (port.kind !== 'socket' || port.side !== o.side || (o.type !== null && !linksWith(o.type, port.type))) continue;
           out.push({ kind: 'place', uid, x: o.x - port.x + shape.handle.x, y: o.y - port.y + shape.handle.y, rot });
         }
       }

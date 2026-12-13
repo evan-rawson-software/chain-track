@@ -1,6 +1,6 @@
 // Icons are drawn in code so they look the same on every phone.
 
-import type { Connector, Effect } from '../rules';
+import type { Effect, PortType } from '../rules';
 
 /** Wrap icon paths as an inline SVG the size of the surrounding text. */
 const svg = (body: string) =>
@@ -62,11 +62,12 @@ export function iconAt(name: keyof typeof BODY, x: number, y: number, size: numb
   return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="${color}" color="${color}">${BODY[name]}</svg>`;
 }
 
-/** Each connector has its own shape as well as its own colour. */
-export const CONNECTOR_SHAPE: Record<Connector, string> = {
+/** Each connector has its own shape as well as its own colour. A rainbow one is a gem, as its knob is (2026-12-13, proposed). */
+export const CONNECTOR_SHAPE: Record<PortType, string> = {
   ember: svg('<path d="M8 2l6.5 12h-13z"/>'),
   tide: svg('<circle cx="8" cy="8" r="6"/>'),
   gale: svg('<path d="M2.5 2.5h11v11h-11z"/>'),
+  rainbow: svg('<path d="M4.6 2h6.8l3.4 4.8L8 14.5 1.2 6.8z"/>'),
 };
 
 /* What players read for each connector, CONNECTOR_NAME, lives in src/rules/types.ts, so the rules' messages use it too. */

@@ -4,9 +4,10 @@
 // harder it hits.
 
 import { STEP } from './board';
+import { drawRainbows } from './copies';
 import { speedPercent } from './strength';
 import type { Rng } from './rng';
-import { CONNECTORS, SIDES } from './types';
+import { CONNECTORS, RAINBOW, SIDES } from './types';
 import type { Effect, PieceDef, Port, Rules, Side } from './types';
 
 const key = (x: number, y: number) => `${x},${y}`;
@@ -134,5 +135,8 @@ export function generateRare(rng: Rng, id: string, rules: Rules): PieceDef {
             : form === 4
               ? [{ kind: 'damage', amount: fast(part(75)), pierce: true }]
               : [{ kind: 'damage', amount: fast(part(66)), finish: true }];
-  return { id, name: `${FIRST[rng.int(FIRST.length)]}${SECOND[rng.int(SECOND.length)]}`, cells, ports, effects, rare: true };
+  const name = `${FIRST[rng.int(FIRST.length)]}${SECOND[rng.int(SECOND.length)]}`;
+  // Some of its connectors are rainbow, at the rates of any copy (2026-12-13), drawn last so the rest of the piece is as before.
+  const rainbow = drawRainbows(rng, ports, rules);
+  return { id, name, cells, ports: ports.map((p, i) => (rainbow[i] ? { ...p, type: RAINBOW } : p)), effects, rare: true };
 }

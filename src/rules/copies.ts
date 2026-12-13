@@ -12,14 +12,17 @@
 //  - the copy can start a board: turned some way, one of its sockets takes the
 //    spark at the entry of the smallest board with the piece standing legally.
 //    Positions are rolled again until that holds;
-//  - each connector's shape is drawn by weight: the pool's leaning times the
+//  - some connectors are rainbow and link with any colour (the owner's decision, 2026-12-13; the rates
+//    are proposed, `connectors.rainbow`): each one by `percent`, and on a piece with two sockets one of
+//    the two by `twoSocketsPercent` (`drawRainbows`);
+//  - each other connector's colour is drawn by weight: the pool's leaning times the
 //    main effect's leaning (`ConnectorRules`).
 
 import { makeBoard, OPPOSITE, occupancy, onBoard, pathOf, placePiece, shapeOf, STEP } from './board';
 import type { Rng } from './rng';
 import { mainEffect } from './strength';
-import { CONNECTORS, SIDES } from './types';
-import type { Board, Connector, Defs, Leaning, PieceDef, PieceInstance, Port, Rot, Rules, Side } from './types';
+import { CONNECTORS, linksWith, RAINBOW, SIDES } from './types';
+import type { Board, Connector, Defs, Leaning, PieceDef, PieceInstance, Port, PortType, Rot, Rules, Side } from './types';
 
 /** What separates the piece's id from the rest of a copy's id. Written ids never contain it. */
 export const COPY_MARK = '~';
@@ -66,6 +69,24 @@ export function drawType(rng: Rng, pool: Leaning, effect: Leaning): Connector {
   if (total <= 0) return CONNECTORS[rng.int(CONNECTORS.length)];
   let roll = rng.int(total);
   return CONNECTORS[weights.findIndex((w) => (roll -= w) < 0)];
+}
+
+/**
+ * Which of a piece's connectors are rainbow (`connectors.rainbow`; none when unset): on a piece with exactly two
+ * sockets, one of them, either as likely, `twoSocketsPercent` of the time and never both; every other connector
+ * `percent` of the time, each on its own. Draws nothing from the generator when the rules have no rainbows.
+ */
+export function drawRainbows(rng: Rng, ports: Port[], rules: Rules): boolean[] {
+  const out = ports.map(() => false);
+  const r = rules.connectors.rainbow;
+  if (!r || (r.percent <= 0 && r.twoSocketsPercent <= 0)) return out;
+  const sockets = ports.map((p, i) => (p.kind === 'socket' ? i : -1)).filter((i) => i >= 0);
+  const pair = sockets.length === 2;
+  if (pair && rng.int(100) < r.twoSocketsPercent) out[sockets[rng.int(2)]] = true;
+  ports.forEach((p, i) => {
+    if (!(pair && p.kind === 'socket') && rng.int(100) < r.percent) out[i] = true;
+  });
+  return out;
 }
 
 /** An empty board of the smallest size, holding these pieces as one player's spares. */
@@ -206,13 +227,15 @@ export function firstStartable(def: PieceDef, rules: Rules): Port[] | null {
 }
 
 /**
- * A copy of `def` with connectors of its own: placed by `rollPlaces`, each shape
- * drawn by the pool's leaning times the effect's. The same generator state
+ * A copy of `def` with connectors of its own: placed by `rollPlaces`, some made
+ * rainbow by `drawRainbows`, each other colour drawn by the pool's leaning times the effect's. The same generator state
  * always gives the same copy.
  */
 export function makeCopy(rng: Rng, def: PieceDef, id: string, pool: Leaning, rules: Rules): PieceDef {
   const effect = effectLeaning(def, rules);
-  const ports = rollPlaces(rng, def, rules).map((p) => ({ ...p, type: drawType(rng, pool, effect) }));
+  const places = rollPlaces(rng, def, rules);
+  const rainbow = drawRainbows(rng, places, rules);
+  const ports = places.map((p, i) => ({ ...p, type: rainbow[i] ? RAINBOW : drawType(rng, pool, effect) }));
   return { ...def, id, base: baseOf(def.id), ports };
 }
 
@@ -239,7 +262,7 @@ export function canLinkAll(pieces: PieceDef[], rules: Rules): boolean {
     const grid = occupancy(board, defs);
     const free = (x: number, y: number) => x >= 0 && y >= 0 && x < board.width && y < board.height && grid[y * board.width + x] === null;
     // Where the next piece's socket can go: an entry, for the first; in front of an open tab after that.
-    const slots: { x: number; y: number; side: Side; type: Connector | null }[] = [];
+    const slots: { x: number; y: number; side: Side; type: PortType | null }[] = [];
     if (board.placed.length === 0) for (const s of board.sources) slots.push({ ...s, type: null });
     for (const p of onBoard(board, defs)) {
       for (const port of p.ports) {
@@ -254,7 +277,7 @@ export function canLinkAll(pieces: PieceDef[], rules: Rules): boolean {
         for (const rot of [0, 1, 2, 3] as Rot[]) {
           const shape = shapeOf(def, rot);
           for (const port of shape.ports) {
-            if (port.kind !== 'socket' || port.side !== slot.side || (slot.type !== null && port.type !== slot.type)) continue;
+            if (port.kind !== 'socket' || port.side !== slot.side || (slot.type !== null && !linksWith(slot.type, port.type))) continue;
             const placed = placePiece(board, defs, uid, slot.x - port.x + shape.handle.x, slot.y - port.y + shape.handle.y, rot);
             if (placed.ok && search(placed.value, left.filter((u) => u !== uid))) return true;
           }

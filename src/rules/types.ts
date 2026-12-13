@@ -8,7 +8,20 @@ export const CONNECTORS: Connector[] = ['ember', 'tide', 'gale'];
  * `ember`, `tide` and `gale` in the content, the rules, the code and the CSS, and in saved runs; only
  * what is shown or spoken changes. A sentence uses them in lower case ("red tab").
  */
-export const CONNECTOR_NAME: Record<Connector, string> = { ember: 'Red', tide: 'Blue', gale: 'Green' };
+export const CONNECTOR_NAME: Record<PortType, string> = { ember: 'Red', tide: 'Blue', gale: 'Green', rainbow: 'Rainbow' };
+
+/**
+ * What a tab or a socket can be: one of the three colours, or the wildcard, `rainbow` (the owner's decision,
+ * 2026-12-13: "Wildcard connectors: some tabs and sockets are rainbow and link with any colour"; shown to players
+ * as "Rainbow", proposed). A rainbow tab links with a socket of any colour, a rainbow socket takes a tab of any
+ * colour, and rainbow links with rainbow. Which connectors are rainbow is rolled per copy (`RainbowRules`).
+ */
+export type PortType = Connector | 'rainbow';
+export const RAINBOW: 'rainbow' = 'rainbow';
+export const PORT_TYPES: PortType[] = [...CONNECTORS, RAINBOW];
+
+/** Does a tab of this type link with a socket of that type? The same colour, or either one rainbow. */
+export const linksWith = (tab: PortType, socket: PortType): boolean => tab === socket || tab === RAINBOW || socket === RAINBOW;
 
 export type Side = 'N' | 'E' | 'S' | 'W';
 export const SIDES: Side[] = ['N', 'E', 'S', 'W'];
@@ -120,8 +133,8 @@ export interface Port {
   x: number;
   y: number;
   side: Side;
-  /** The connector's shape. A tab only fits a socket of the same shape. */
-  type: Connector;
+  /** The connector's colour. A tab only fits a socket of the same colour, unless either is rainbow (`linksWith`). */
+  type: PortType;
   kind: PortKind;
 }
 
@@ -265,6 +278,20 @@ export interface ConnectorRules {
   tries: number;
   /** How many times a starting shelf rolls its pieces' connectors again before it settles for one that cannot be started. */
   shelfTries: number;
+  /** How often a copy's connectors are rainbow. Unset: never (as in the tests' rules). */
+  rainbow?: RainbowRules;
+}
+
+/**
+ * How often a copy's connectors are rainbow (the owner's answer of 2026-12-13: "About 1 in 6: roughly one piece in
+ * three has one; pieces with two sockets get one more often"; the numbers are proposed). Rolled on each copy, a
+ * rare piece and every piece on an enemy's board, after where its connectors sit.
+ */
+export interface RainbowRules {
+  /** The chance, in percent, that each connector is rainbow, apart from the two sockets of a piece that has two. */
+  percent: number;
+  /** On a piece with two sockets, the chance in percent that one of them (either, as likely) is rainbow. Never both. */
+  twoSocketsPercent: number;
 }
 
 /** One piece a player owns. Several instances can share a definition. */

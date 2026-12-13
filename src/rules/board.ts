@@ -5,13 +5,15 @@
 //  - a piece lies wholly on the board and overlaps nothing;
 //  - a tab may face the edge of the board, an empty cell or a flat side of another
 //    piece (the owner's decision, 2026-12-12): the spark simply goes no further
-//    that way. It cannot press against another tab or a socket of another colour
-//    (proposed: the owner named only the edge and a side with no socket);
-//  - a socket may face anything. It links only when a matching tab sits in it.
+//    that way. It cannot press against another tab or a socket it does not link
+//    with (proposed: the owner named only the edge and a side with no socket);
+//  - a socket may face anything. It links only when a tab it links with sits in it:
+//    one of its colour, or either of them rainbow (`linksWith`, the owner's decision
+//    of 2026-12-13), so a rainbow tab never meets a socket it cannot link with.
 // Two pieces are linked where a tab sits in a socket. The spark travels along links.
 
 import type { Board, Defs, OpResult, PieceDef, PieceInstance, Placed, Port, Rot, Rules, Side, Source } from './types';
-import { CONNECTOR_NAME } from './types';
+import { CONNECTOR_NAME, linksWith } from './types';
 
 export const STEP: Record<Side, { dx: number; dy: number }> = {
   N: { dx: 0, dy: -1 },
@@ -158,8 +160,8 @@ function scan(board: Board, defs: Defs): Scan {
         if (tab) return { problem: `${p.def.name}'s tab meets ${other.def.name}'s tab. A tab needs a socket.`, links: [] };
         continue;
       }
-      if (facing.type !== port.type) {
-        const [t, sk, tabOwner, socketOwner] = tab ? [port, facing, p, other] : [facing, port, other, p];
+      const [t, sk, tabOwner, socketOwner] = tab ? [port, facing, p, other] : [facing, port, other, p];
+      if (!linksWith(t.type, sk.type)) {
         return {
           problem: `${tabOwner.def.name}'s ${CONNECTOR_NAME[t.type].toLowerCase()} tab does not fit ${socketOwner.def.name}'s ${CONNECTOR_NAME[sk.type].toLowerCase()} socket.`,
           links: [],

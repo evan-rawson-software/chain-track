@@ -3,7 +3,7 @@
 // a neck for each tab and a matching cut-out for each socket.
 
 import { onBoard, OPPOSITE, shapeOf, STEP } from '../rules';
-import type { Board, ChainStep, Connector, Defs, Effect, Line, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
+import type { Board, ChainStep, Connector, Defs, Effect, Line, Link, Marks, PieceDef, Port, PortType, Rot, Side } from '../rules';
 import { mainEffect } from '../rules/content';
 import { iconAt } from './icons';
 
@@ -60,6 +60,31 @@ const EFFECT_COLOR: Record<Effect['kind'], string> = {
 const pieceColor = (def: PieceDef): string => EFFECT_COLOR[mainEffect(def)];
 /** Connectors are darker and stronger than any piece, with a dark edge, so they stand out on every colour. */
 const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#e01b14', tide: '#0b7fd6', gale: '#0e9a4f' };
+/**
+ * A rainbow connector (2026-12-13; the look is proposed) is painted in the three connector colours side by side,
+ * across the knob: a gradient with hard stops, one running across the board for a knob on a north or south edge and
+ * one running down it for an east or west one. Both live once in the page (`rainbowDefs`, put in by `main.ts`), not in
+ * each picture, so that a picture hidden on the page never takes them with it.
+ */
+const RAINBOW_ACROSS = 'rainbow-across';
+const RAINBOW_DOWN = 'rainbow-down';
+function rainbowGradient(id: string, down: boolean): string {
+  const [a, b, c] = [CONNECTOR_COLOR.ember, CONNECTOR_COLOR.tide, CONNECTOR_COLOR.gale];
+  return (
+    `<linearGradient id="${id}" x1="0" y1="0" x2="${down ? 0 : 1}" y2="${down ? 1 : 0}">` +
+    `<stop offset="0" stop-color="${a}"/><stop offset="0.34" stop-color="${a}"/><stop offset="0.34" stop-color="${b}"/>` +
+    `<stop offset="0.66" stop-color="${b}"/><stop offset="0.66" stop-color="${c}"/><stop offset="1" stop-color="${c}"/></linearGradient>`
+  );
+}
+/** The page's one copy of the rainbow paints: an SVG of no size, kept in the page for as long as it runs. */
+export const rainbowDefs = (): string =>
+  `<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false"><defs>` +
+  rainbowGradient(RAINBOW_ACROSS, false) +
+  rainbowGradient(RAINBOW_DOWN, true) +
+  '</defs></svg>';
+/** The paint of a connector on a piece's picture: its colour, or the rainbow running across the knob. */
+const connectorPaint = (type: PortType, side: Side): string =>
+  type === 'rainbow' ? `url(#${side === 'N' || side === 'S' ? RAINBOW_ACROSS : RAINBOW_DOWN})` : CONNECTOR_COLOR[type];
 const GOLD = '#ffd23f';
 const BAD = '#f03e5a';
 export const BOARD = '#1b1f5e';
@@ -102,12 +127,25 @@ interface Outline {
  * socket, so a tab and the socket it fits trace the same curve.
  *
  * Every knob has the same flared neck, which is what makes it lock. The head is
- * round for blue (tide), pointed for red (ember) and square for green (gale).
+ * round for blue (tide), pointed for red (ember) and square for green (gale). A
+ * rainbow one (2026-12-13, proposed) is a gem: widest halfway out, with a flat
+ * tip, so it differs from all three by its outline as well as by its colours.
  */
-function knobCurve(type: Connector, cell: number, pt: (along: number, out: number) => string, sweep: 0 | 1): { d: string; headOut: number } {
+function knobCurve(type: PortType, cell: number, pt: (along: number, out: number) => string, sweep: 0 | 1): { d: string; headOut: number } {
   const w = cell * BASE;
   const nk = cell * NECK;
   const depth = cell * DEPTH;
+  if (type === 'rainbow') {
+    const o1 = cell * 0.08;
+    const mid = cell * 0.19;
+    const wide = cell * 0.2;
+    const tip = cell * 0.09;
+    const head = `L${pt(-wide, mid)}L${pt(-tip, depth)}L${pt(tip, depth)}L${pt(wide, mid)}`;
+    return {
+      d: `C${pt(-w * 0.3, 0)} ${pt(-nk, o1 * 0.2)} ${pt(-nk, o1)}${head}L${pt(nk, o1)}C${pt(nk, o1 * 0.2)} ${pt(w * 0.3, 0)} ${pt(w, 0)}`,
+      headOut: (mid + depth) / 2,
+    };
+  }
   if (type === 'tide') {
     const r = cell * 0.15;
     const centre = depth - r;
@@ -202,7 +240,7 @@ function connectorMarks(outline: Outline, ports: Port[], cell: number, kind: Por
     if (port.kind !== kind) continue;
     const knob = outline.knobs.get(portKey(port));
     if (!knob) continue;
-    const color = CONNECTOR_COLOR[port.type];
+    const color = connectorPaint(port.type, port.side);
     out +=
       kind === 'socket'
         ? `<path d="${knob.d}" fill="none" stroke="${INK}" stroke-width="${cell * 0.15}" stroke-linejoin="round" stroke-linecap="round"/>` +

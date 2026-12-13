@@ -1203,7 +1203,9 @@ button.quiet {
 }
 
 .conn.keyword:hover::after,
-.conn.keyword:focus::after {
+.conn.keyword:focus::after,
+.conn.rainbow:hover::after,
+.conn.rainbow:focus::after {
   content: attr(data-about);
   position: absolute;
   left: 0;
@@ -1223,7 +1225,8 @@ button.quiet {
   white-space: normal;
 }
 
-.conn.keyword:focus-visible {
+.conn.keyword:focus-visible,
+.conn.rainbow:focus-visible {
   outline: 3px solid var(--yellow, #ffd23f);
   outline-offset: 2px;
 }
@@ -1238,6 +1241,23 @@ button.quiet {
 
 .conn.gale {
   background: var(--gale);
+}
+
+/*
+ * A rainbow connector (2026-12-13; the look is proposed): the three connector colours side by side, filled for a
+ * tab and as the outline of a socket, with its gem mark. Dark text reads on each of the three. What it means shows
+ * when the chip is hovered or tapped, as a keyword's does.
+ */
+.conn.rainbow {
+  background: linear-gradient(90deg, var(--ember) 0 34%, var(--tide) 34% 66%, var(--gale) 66% 100%);
+  cursor: help;
+}
+
+.conn.in.rainbow {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(90deg, var(--ember) 0 34%, var(--tide) 34% 66%, var(--gale) 66% 100%) border-box;
 }
 
 /* A socket is outlined in its colour; a tab is filled. */

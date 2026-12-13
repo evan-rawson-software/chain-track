@@ -59,6 +59,7 @@
     ],
     "otherEffects": { "ember": 25, "tide": 25, "gale": 50 },
     "tries": 60,
-    "shelfTries": 40
+    "shelfTries": 40,
+    "rainbow": { "percent": 15, "twoSocketsPercent": 50 }
   }
 }
