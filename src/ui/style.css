@@ -2158,6 +2158,30 @@ h2 .coins-beside {
   font-weight: 700;
 }
 
+/* The party's health above an event's choices: a card holding the heart and a bar like the party's in a fight. */
+.health-meter {
+  --text: var(--ink);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 5px 0 var(--ink);
+  padding: 8px 14px;
+}
+
+.health-meter > .icon {
+  color: var(--red);
+  flex: none;
+  font-size: 22px;
+}
+
+.health-meter .bar {
+  flex: 1;
+}
+
 .outcome {
   font-size: 15.5px;
 }
@@ -2346,6 +2370,7 @@ h2 .coins-beside {
 
   .choices,
   .event-text,
+  .health-meter,
   .outcome {
     max-width: 720px;
   }

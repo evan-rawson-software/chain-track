@@ -81,6 +81,20 @@ export function statusStrip(run: Run, content: Content, showHealth = true, coins
   );
 }
 
+/**
+ * The party's health as a bar, made like the party's bar in a fight, above an event's choices (the owner's words of
+ * 2026-12-12: "You need to be able to see your health at rest sites"). On those screens it takes the strip's pill's place.
+ */
+function healthMeter(run: Run): HTMLElement {
+  const share = Math.max(0, Math.min(100, Math.floor((run.health * 100) / Math.max(1, run.maxHealth))));
+  return h(
+    'div',
+    { class: 'health-meter', role: 'meter', 'aria-label': 'Party health', 'aria-valuemin': 0, 'aria-valuemax': run.maxHealth, 'aria-valuenow': run.health, title: 'Party health' },
+    icon('heart'),
+    h('div', { class: 'bar party-bar' }, h('div', { class: 'fill', style: `width:${share}%` }), h('span', { class: 'bar-text' }, `${run.health} / ${run.maxHealth}`)),
+  );
+}
+
 // ---- the map --------------------------------------------------------------
 
 const ROW = 62;
@@ -379,8 +393,9 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
     // The event's name is on a sticker, so the way back to the menu has a row of its own above it.
     h('div', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null)),
     h('header', { class: 'top sticker' }, h('h1', {}, event.name)),
-    statusStrip(run, content, true, ctx.seat),
-    h('section', { class: 'panel event', 'data-vt': 'place' }, h('p', { class: 'event-text' }, event.text), body),
+    // The party's health is a bar beside the choices here, so the strip leaves out its pill (as in a fight).
+    statusStrip(run, content, false, ctx.seat),
+    h('section', { class: 'panel event', 'data-vt': 'place' }, h('p', { class: 'event-text' }, event.text), healthMeter(run), body),
     boardPeek(ctx),
     piecesPanel(ctx),
     h(

@@ -246,6 +246,9 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   dimmed fight screen once the last round has been shown. "See the board" or Escape closes it
   (`resultClosed`, screen state in `appstate.ts`, not in the run) and the result stays at the top of the screen.
   A defeat's button is plain white: green is for good news.
+- **An event shows the party's health by its choices** (the owner's words, 2026-12-12: "You need to be able to see your
+  health at rest sites"): `healthMeter` in `runscreens.ts`, a bar like the fight's above the choices (and the outcome),
+  on every event, a rest included; the strip leaves out its pill there. The browser walk checks it.
 - **The end-of-run screen shows the floors, the numbers and the final board, not the map** (`endScreen`
   in `runscreens.ts`): three floor marks, one line, tiles, the buttons in the same card, then the board.
 - **The Combat log keeps the whole fight, newest round first** (the owner's choice), each round under
