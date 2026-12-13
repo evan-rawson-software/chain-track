@@ -120,7 +120,7 @@ describe('a fight against an enemy board', () => {
 
   it('never changes the board during a fight (the owner\'s decision, 2026-12-12)', () => {
     // A tough party board, so the fight goes on a while: all block.
-    const f = startFight(board(1, ['blk@0,1', 'blk#2@2,1', 'blk#3@4,1']), enemy, adding, defs, { seed: 11, foePercent: 10 });
+    const f = startFight(board(1, ['blk@0,1', 'blk#2@1,1', 'blk#3@2,1']), enemy, adding, defs, { seed: 11, foePercent: 10 });
     const r = playFight(f, defs, adding, 60);
     expect(r.fight.sparks!.foe).toBeGreaterThan(5);
     expect(r.fight.foe).toEqual(f.foe);
@@ -184,7 +184,7 @@ describe("the enemy's board early in a run", () => {
   });
 
   it('lays out the fight\'s board by the rule, and the fight remembers it', () => {
-    const f = startFight(board(1, ['blk@0,1', 'blk#2@2,1', 'blk#3@4,1']), tricky, changing, defs, { seed: 11, foePercent: 10, simple });
+    const f = startFight(board(1, ['blk@0,1', 'blk#2@1,1', 'blk#3@2,1']), tricky, changing, defs, { seed: 11, foePercent: 10, simple });
     expect(f.foeSimple).toEqual(simple);
     expect(plain(f.foe)).toBe(true);
     // Without it, one of its own is on the board as before.

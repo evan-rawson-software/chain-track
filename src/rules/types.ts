@@ -112,21 +112,15 @@ export interface Per {
   amount: number;
 }
 
-/**
- * Tabs and sockets as whole squares (the owner's decision of 2026-12-13): each of a piece's cells is a socket square,
- * a tab square or plain. A tab square passes the spark on; a socket square takes it.
- */
+/** A tab sticks out of a piece; a socket is the notch a tab fits into. */
 export type PortKind = 'tab' | 'socket';
 
-/**
- * One of a piece's connector squares: the cell it is (x, y in the piece's own cells), its colour and whether it is a
- * tab or a socket. A tab square feeds every socket square of its colour beside it on the board, side to side, that
- * belongs to another piece. A piece has at most one connector on a cell; its other cells are plain.
- */
+/** A jigsaw connector on the outer edge of one of a piece's cells. */
 export interface Port {
   x: number;
   y: number;
-  /** The connector's colour. A tab square only feeds a socket square of the same colour. */
+  side: Side;
+  /** The connector's shape. A tab only fits a socket of the same shape. */
   type: Connector;
   kind: PortKind;
 }
@@ -144,9 +138,9 @@ export interface PieceDef {
   /** The cells the piece covers, as [x, y]. Always includes [0, 0], the handle. */
   cells: [number, number][];
   /**
-   * Its connector squares. On a copy, and on a rare piece, these are what it has. On a
+   * Its connectors. On a copy, and on a rare piece, these are what it has. On a
    * written piece only how many sockets and how many tabs count: every copy rolls
-   * which cells they are and their colours. Where they are written is used only when a
+   * where they sit and their shapes. Where they are written is used only when a
    * written piece is used as it is (the tests, and when no roll works out).
    */
   ports: Port[];
@@ -288,7 +282,7 @@ export interface Placed {
   rot: Rot;
 }
 
-/** Where the spark enters: a cell on the board's edge, and the edge it comes in through (the gold arrow). A socket square on that cell takes it. */
+/** Where the spark enters: a cell on the board's edge, and the edge it comes in through. */
 export interface Source {
   x: number;
   y: number;

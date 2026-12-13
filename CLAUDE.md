@@ -322,15 +322,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   blue for block. Orange, purple and green for the rest are a proposal (`EFFECT_COLOR` in
   `draw.ts`; `mainEffect` in `content.ts` picks the effect). A new kind of effect needs a colour
   there. A player's colour is only a dot on their pieces, shown when several play. The owner also
-  asked for tabs and sockets to stand out, then (2026-12-13) for them to be more minimalist ("Dot and ring"), and then
-  chose "Shape keys" (2026-12-13, decided; it replaces "Dot and ring"): each connector colour keeps one shape, as the
-  chips do (Red a triangle, Blue a circle, Green a rounded square), solid with a thin dark edge in a tab square, hollow
-  (a thick stroke in its colour over a pale fill) in a socket square, centred; plain squares show nothing; a link on the
-  board is a short tick across the seam, a line in the tab's colour over a wider dark one (`connectorMarks`,
-  `keyShape` in `draw.ts`; `.tab-key`, `.socket-key`, `.link-line`, which `snap` flickers). Sizes and placement are
-  proposed: the icons go centred on a plain square, or else small in the top left corner of the handle, in an L
-  (`labelSpot`, `cornerLayout`), clear of the shape and the ticks; the owner's dot moves to the top right then, and a
-  countdown's dots tuck into the top right corner when the handle is a connector square.
+  asked for tabs and sockets to stand out: tabs are filled and sockets banded in the connector's
+  colour.
 
 ## The board
 
@@ -343,21 +336,15 @@ were gained (`boardFrame`), so nothing on a board moves when it grows. Make a bo
 `rowsGainedBy(board, …)` reads the rows gained back off a board. Cells are x, y from the top-left,
 0-based; the screens number columns and rows from 1.
 
-A piece is a set of cells that always includes `[0, 0]`, its **handle**. **Tabs and sockets are whole squares**
-(the owner's decision of 2026-12-13, docs/DESIGN.md "Tabs and sockets as whole squares"): each of its cells is a
-socket square, a tab square or plain, and its connectors (`ports`) are those cells, each a `tab` or a `socket` of one
-of three colours (`type`, no side); the types `ember`, `tide`, `gale` are shown to players as Red, Blue and Green
-(`CONNECTOR_NAME` in `src/rules/types.ts`). A piece has at most one connector on a cell, a one-cell piece is a socket
-only (the owner's answer), and its other cells are plain (the owner's answer); `pieceProblems` checks all three.
-Some pieces of three or four cells have a second socket; a test keeps smaller pieces to one. `shapeOf(def, rot)` gives
-its cells and connector squares after `rot` quarter turns clockwise.
-**What links** (`scan` in `board.ts`): a tab square feeds every socket square of its colour (decided) beside it on the
-board, side to side, that belongs to another piece (proposed), so one tab square can split the spark. A `Link` is
-the tab square and the side the socket square is on. **Nothing is refused for its connectors** (proposed, from "open
-it up"): `findProblem` refuses only a piece off the board or overlapping another; a tab square beside nothing, the
-edge, a plain square, a tab or another colour simply feeds nothing. `openingsOf` lists the empty cells where a new
-socket square would take the spark (an empty entry cell, any colour; a cell beside a tab square, its colour) and
-`hangings` every way to put a piece's socket square there: the enemy, the automated party and `canLinkAll` use both.
+A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
+(`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`); the types `ember`, `tide`, `gale` are shown to players as Red, Blue and Green (`CONNECTOR_NAME` in `src/rules/types.ts`, used by the screens and the rules' messages).
+Some pieces of three or four cells have a second socket; a test keeps smaller pieces to one. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
+**What a tab may face** (`scan` in `board.ts`): a socket of its colour (the two link), an empty cell, and
+since 2026-12-12 the edge of the board or a flat side of another piece (the owner's decision: the spark
+simply goes no further that way). It may not face another tab or a socket of another colour (proposed).
+So a tab never needs somewhere to go; the board's margins (`MARGIN` in `draw.ts`) hold a knob at the edge.
+**Tabs and sockets stay on the edges** (the owner, 2026-12-13): whole-square connectors, "Dot and ring" and "Shape keys"
+were tried and reverted at the owner's word; making placing easier is to be found another way (docs/DESIGN.md).
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 
@@ -367,15 +354,15 @@ number of sockets and tabs stays as designed). In `content/pieces.json` a piece'
 only how many sockets and tabs it has: where they are written is used only by tests and other code
 that uses a written piece as it is, and as the fallback below. `makeCopy` in `copies.ts` makes a
 copy: a `PieceDef` with an id of its own (`<written id>~<n>`, `base` set to the written id), the
-same name, cells and effects, and rolled `ports`: the same counts, each on a cell of its own, every cell as likely,
-rolled again until `canStart` holds (turned some way, a socket square lies on the entry cell of
+same name, cells and effects, and rolled `ports`: the same counts, on outer edges, none sharing an
+edge, rolled again until `canStart` holds (turned some way, a socket takes the spark at the entry of
 the smallest board, asked of `placePiece` and `pathOf`), falling back on `firstStartable`. A
 content check proves every written piece has such a placing. Each connector's shape is drawn by
 the pool's leaning (`connectors` in `content/classes.json`, or `rules.connectors.generic`) times the
 main effect's (`rules.connectors.effects`). The numbers are proposals. **A copy's two sockets sit side by
-side** (the owner's decision, 2026-12-12: "Sockets rolled side by side"; read for squares on 2026-12-13 as two
-neighbouring cells, proposed: `socketPairs`, `rollPlaces`, `firstStartable`, and so the enemy's `attachCopy`), colours
-rolled each on its own (proposed); a rare piece's extra socket squares are the cells next to its handle in its first column. A content check
+side** (the owner's decision, 2026-12-12: "Sockets rolled side by side"): on the same side of the piece, on two
+neighbouring cells (`socketPairs`, `rollPlaces`, `firstStartable`, and so the enemy's `attachCopy`), colours rolled
+each on its own (proposed); a rare piece's extra sockets go down the west of its first column. A content check
 proves every written two-socket piece has such a placing that can start a board.
 
 - **Anything that puts a piece in front of a player must make a copy**: `copyOf` in `run.ts`, as the
@@ -437,13 +424,12 @@ check refuses a payoff with nothing to count among the pieces its players can be
 `content/classes.json`), always for sale on its players' starting shelves until they own one (the owner's
 decision, 2026-12-12; `drawShelf` in `run.ts`).
 
-The spark's path (`pathOf`, in `board.ts`) is depth-first from each source, in through a socket square on the entry
-cell (any colour) and out through the piece's tab squares in the order its `ports` list them (for a copy, the order
-they were rolled), from each tab square into the socket squares beside it looking N, E, S, then W. Each socket square takes the spark
+The spark's path (`pathOf`, in `board.ts`) is depth-first from each source, in through a socket and out
+through the piece's tabs in the order its `ports` list them (for a copy, the order they were rolled). Each socket takes the spark
 once a spark and a piece fires each time one does, so a two-socket piece can appear twice in the
 steps (a loop) and nothing can fire without end. That order is part of the rules: changing it changes
-which branch fires first, when two are reached at the same moment. Each stop (`Visit`) says the socket square
-it was entered by (`entry`) and the tab square of the piece before that it left from (`exit`), for the timing below.
+which branch fires first, when two are reached at the same moment. Each stop (`Visit`) says the cell
+it was entered by (`entry`) and the cell of the piece before that it left from (`exit`), for the timing below.
 
 ## Fights and the enemy's board
 
@@ -547,8 +533,8 @@ health, and do not turn the shop's heal back on.
 `foe.ts` builds an enemy's board from a seed (`makeFoe`) once, when the party meets it; it never changes in the
 fight (`changeFoe` was removed on 2026-12-12). Every piece on it is
 on the spark's path. Every piece it adds is a new copy rolled to fit where it goes (`attachCopy`):
-a socket square put on the open cell (`openingsOf`), with the colour of the tab square there (any at an entry), turned
-whichever way stands, the rest rolled with the effect's leaning only, since an enemy has no class. A rare piece made for the fight goes down as it is. The copies are kept on the board
+a socket turned to face the open place, with the shape of the tab there (any at an entry), the
+rest rolled with the effect's leaning only, since an enemy has no class. A rare piece made for the fight goes down as it is. The copies are kept on the board
 itself (`Board.defs`), which `defOf` reads first and `runDefs` merges, so they go with the fight;
 "never two of the same own piece" and "at most `foe.copies` of an ordinary one" (1, in
 `content/rules.json`; tests' rules keep 2) count by `baseOf`. A second copy goes down only when
@@ -561,10 +547,9 @@ for every party size and every height it can meet on the floors where it appears
 so a change to a pool can fail the content test. The enemy's pieces are a percent as strong as
 written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. Against a bigger
 party an enemy has its one-player health and `enemyHealthExtraPlayerPercent` of it again for every player beyond
-the first (35 in `content/rules.json`), its pieces are `foe.strengthPerExtraPlayerPercent` (17) points
-stronger for each and its board holds `foe.piecesPerExtraPlayer` (3) more pieces: tuned so parties win a little more
-often than a lone player, about 40–50% (the owner's answer of 2026-12-13; the numbers are proposed, retuned for
-square connectors on 2026-12-13, with the free mode's enemies at 135% health and 115% strength, `modes` in `content/run.json`). Every
+the first (30 in `content/rules.json`), and its pieces are `foe.strengthPerExtraPlayerPercent` (16) points
+stronger for each: tuned so parties win a little more often than a lone player, about 40–50% (the owner's
+answer of 2026-12-13; the numbers are proposed). Every
 amount (health 200 a player, damage, block and the rest) was multiplied by 5 on 2026-12-12 (the owner's
 decision) so that this percent, not the least a hit can do (1), decides how hard an enemy hits; the
 strength rules' weights in `strength.ts` were multiplied with them. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
@@ -606,7 +591,7 @@ fight or an event pays goes to each player, and an action is paid by the player 
 (`seatOf` in `action.ts`: the buyer, the player rerolling, the owner of a piece sold or freed), never
 by another. An event's cost needs every player to afford their share (`cannotPay`). The screens show
 the coins of the player on the device or acting (`coinCounter` in `parts.ts`); `partyCoins` is the total.
-A change to a run's shape bumps `RUN_VERSION` in `run.ts` (15 since 2026-12-13: copies with square connectors), the one constant that `Run.version`,
+A change to a run's shape bumps `RUN_VERSION` in `run.ts` (14), the one constant that `Run.version`,
 `appstate.ts` and `session.ts` read.
 
 **Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;

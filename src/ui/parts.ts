@@ -63,7 +63,7 @@ export const keywordChip = (k: Keyword): HTMLElement =>
   h('span', { class: 'conn keyword', tabindex: '0', 'data-about': k.about, 'aria-label': `${k.name}: ${k.about}`, onclick: () => {} }, k.name);
 
 /**
- * One chip for each of a piece's connector squares, outlined for a socket and filled for a tab, then one for each of
+ * One chip for each of a piece's connectors, outlined for a socket and filled for a tab, then one for each of
  * its keywords. `more` is for keywords the piece has by where it stands, such as Fixed.
  */
 export function connChips(def: PieceDef, more: Keyword[] = []): HTMLElement {
@@ -91,7 +91,7 @@ export function pieceNotes(def: PieceDef): string[] {
   const tabs = def.ports.filter((port) => port.kind === 'tab').length;
   const sockets = def.ports.length - tabs;
   const notes: string[] = [];
-  if (sockets > 1) notes.push('Fires once per socket square the spark enters.');
+  if (sockets > 1) notes.push('Fires once per socket the spark enters.');
   return notes;
 }
 

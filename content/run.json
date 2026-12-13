@@ -202,8 +202,8 @@
       "name": "Big Hit",
       "cells": [[0, 0], [1, 0]],
       "ports": [
-        { "x": 0, "y": 0, "type": "ember", "kind": "socket" },
-        { "x": 1, "y": 0, "type": "ember", "kind": "tab" }
+        { "x": 0, "y": 0, "side": "W", "type": "ember", "kind": "socket" },
+        { "x": 1, "y": 0, "side": "E", "type": "ember", "kind": "tab" }
       ],
       "effects": [{ "kind": "damage", "amount": 31 }],
       "heavy": true
@@ -221,8 +221,8 @@
   },
   "modes": {
     "free": {
-      "healthPercent": 135,
-      "strengthPercent": 115
+      "healthPercent": 100,
+      "strengthPercent": 100
     },
     "fixed": {
       "healthPercent": 45,

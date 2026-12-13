@@ -12,6 +12,7 @@ import {
   makeRng,
   mayTake,
   reroll,
+  outerEdges,
   portCounts,
   runDefs,
   shelfStarts,
@@ -25,7 +26,7 @@ import { content, pieceList, rules, uniqueList } from '../src/rules/content';
 import { testDefs, testRules } from './helpers';
 
 const EVEN: Leaning = { ember: 1, tide: 1, gale: 1 };
-const cellKey = (p: { x: number; y: number }) => `${p.x},${p.y}`;
+const edgeKey = (p: { x: number; y: number; side: string }) => `${p.x},${p.y},${p.side}`;
 const copyOfReal = (def: PieceDef, seed: number) => makeCopy(makeRng(seed), def, `${def.id}~${seed}`, EVEN, rules);
 
 describe('a copy of a piece', () => {
@@ -38,19 +39,19 @@ describe('a copy of a piece', () => {
     expect(baseOf('firebrand')).toBe('firebrand');
   });
 
-  it('has as many socket and tab squares as the piece it copies, each a cell of its own (2026-12-13)', () => {
+  it('has as many sockets and tabs as the piece it copies, on its outer edges, never two on one edge', () => {
     for (const def of real) {
-      const cells = new Set(def.cells.map(([x, y]) => `${x},${y}`));
+      const edges = new Set(outerEdges(def.cells).map(edgeKey));
       for (let seed = 1; seed <= 20; seed++) {
         const copy = copyOfReal(def, seed);
         expect(portCounts(copy), def.id).toEqual(portCounts(def));
-        for (const port of copy.ports) expect(cells.has(cellKey(port)), def.id).toBe(true);
-        expect(new Set(copy.ports.map(cellKey)).size).toBe(copy.ports.length);
+        for (const port of copy.ports) expect(edges.has(edgeKey(port)), def.id).toBe(true);
+        expect(new Set(copy.ports.map(edgeKey)).size).toBe(copy.ports.length);
       }
     }
   });
 
-  it('puts a piece\'s two sockets side by side: on two neighbouring cells (the owner\'s decision, 2026-12-12, read for squares)', () => {
+  it('puts a piece\'s two sockets side by side: the same side of two neighbouring cells (the owner\'s decision, 2026-12-12)', () => {
     const twos = real.filter((def) => portCounts(def).sockets === 2);
     expect(twos.length).toBeGreaterThan(5);
     for (const def of twos) {
@@ -59,10 +60,9 @@ describe('a copy of a piece', () => {
       // The fallback a roll leans on keeps them side by side too.
       expect(socketsSideBySide(firstStartable(def, rules)!), def.id).toBe(true);
     }
-    // Every pair it may choose is two cells next to each other, side to side.
-    expect(socketPairs([[0, 0], [1, 0], [1, 1]]).map(([a, b]) => `${cellKey(a)} ${cellKey(b)}`).sort()).toEqual(['0,0 1,0', '1,0 1,1']);
-    expect(socketsSideBySide([{ x: 0, y: 0, type: 'ember', kind: 'socket' }, { x: 1, y: 1, type: 'ember', kind: 'socket' }])).toBe(false);
-    expect(socketsSideBySide([{ x: 0, y: 0, type: 'ember', kind: 'socket' }, { x: 0, y: 1, type: 'ember', kind: 'socket' }])).toBe(true);
+    // Every pair it may choose is on the side of the two cells it names, the cells next to each other along that side.
+    expect(socketPairs([[0, 0], [1, 0]]).map(([a, b]) => `${a.x},${a.y},${a.side} ${b.x},${b.y},${b.side}`).sort()).toEqual(['0,0,N 1,0,N', '0,0,S 1,0,S']);
+    expect(socketsSideBySide([{ x: 0, y: 0, side: 'W', type: 'ember', kind: 'socket' }, { x: 0, y: 1, side: 'E', type: 'ember', kind: 'socket' }])).toBe(false);
   });
 
   it('gives a rare piece with several sockets them side by side, down the west of its first column', () => {
@@ -72,19 +72,19 @@ describe('a copy of a piece', () => {
       const sockets = rare.ports.filter((p) => p.kind === 'socket');
       if (sockets.length < 2) continue;
       several += 1;
-      expect(sockets.every((p) => p.x === 0)).toBe(true);
+      expect(sockets.every((p) => p.side === 'W' && p.x === 0)).toBe(true);
       const ys = sockets.map((p) => p.y).sort((a, b) => a - b);
       expect(ys.at(-1)! - ys[0]).toBe(ys.length - 1);
     }
     expect(several).toBeGreaterThan(30);
   });
 
-  it('can always start a board: turned some way, a socket square lies on the entry cell of the smallest board', () => {
+  it('can always start a board: turned some way, a socket takes the spark at the entry of the smallest board', () => {
     for (const def of real) for (let seed = 1; seed <= 30; seed++) expect(canStart(copyOfReal(def, seed), rules), `${def.id} ${seed}`).toBe(true);
-    // A socket square in the middle of a plus can never be at the board's west edge: such a piece cannot start.
-    const plus: PieceDef = { ...content.defs.firebrand, id: 'plus', cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]], ports: [{ x: 0, y: 0, type: 'ember', kind: 'socket' }] };
-    expect(canStart(plus, rules)).toBe(false);
-    expect(canStart({ ...plus, ports: [{ x: 1, y: 0, type: 'ember', kind: 'socket' }] }, rules)).toBe(true);
+    // A tab may face the wall (2026-12-12), so a hook as written can start a board, and so can every copy of it.
+    const hook: PieceDef = { ...content.defs.firebrand, id: 'hook', cells: [[0, 0], [0, 1]], ports: [{ x: 0, y: 0, side: 'W', type: 'ember', kind: 'socket' }, { x: 0, y: 1, side: 'W', type: 'gale', kind: 'tab' }] };
+    expect(canStart(hook, rules)).toBe(true);
+    for (let seed = 1; seed <= 30; seed++) expect(canStart(copyOfReal(hook, seed), rules)).toBe(true);
   });
 
   it('is the same for the same seed, and two copies of one piece can differ', () => {
@@ -93,11 +93,11 @@ describe('a copy of a piece', () => {
     expect(rolls.size).toBeGreaterThan(5);
   });
 
-  it('puts its connectors on every cell, not only where the written piece has them', () => {
-    // A three-cell bar: its socket and its tab turn up on all three cells, each as both.
+  it('puts its connectors on every outer edge, not only where the written piece has them', () => {
+    // A three-cell bar has eight outer edges; its sockets and tabs turn up on all of them.
     const bar: PieceDef = { ...content.defs.firebrand, id: 'bar3', cells: [[0, 0], [1, 0], [2, 0]] };
-    const seen = new Set(Array.from({ length: 200 }, (_, seed) => copyOfReal(bar, seed + 1).ports.map((p) => `${p.kind} ${cellKey(p)}`)).flat());
-    expect(seen.size).toBe(6);
+    const seen = new Set(Array.from({ length: 200 }, (_, seed) => copyOfReal(bar, seed + 1).ports.map(edgeKey)).flat());
+    expect(seen.size).toBe(outerEdges(bar.cells).length);
   });
 
   it('draws each connector\'s shape by the pool\'s leaning times the effect\'s', () => {
@@ -159,15 +159,16 @@ describe('the starting shelf', () => {
 
   it('is judged by an exact search: pieces whose connectors cannot meet do not link', () => {
     const ember = testDefs.ee;
-    // A blue tab square never feeds a red socket square, so "et" cannot feed "ee"; "ee" can feed "et" (red into red).
+    // A tide tab never fits an ember socket, so "et" cannot feed "ee"; "ee" can feed "et" (ember into ember).
     expect(canLinkAll([testDefs.et, testDefs.ee], testRules)).toBe(true);
     expect(canLinkAll([testDefs.tt, ember], testRules)).toBe(false);
     // Two pieces with no tab cannot both be reached from one entry.
     expect(canLinkAll([testDefs.end, { ...testDefs.end, id: 'end2' }], testRules)).toBe(false);
-    // A fork (a tab square above its socket square and one below) feeds two pieces with no tab.
-    expect(canLinkAll([testDefs.end, testDefs.fork, { ...testDefs.end, id: 'end2' }], testRules)).toBe(true);
-    // A tab square beside nothing of its colour feeds nothing: a blue end cannot hang from the fork.
-    expect(canLinkAll([{ ...testDefs.end, id: 'blue', ports: [{ x: 0, y: 0, type: 'tide', kind: 'socket' }] }, testDefs.fork, testDefs.end], testRules)).toBe(false);
+    // A fork (tabs north and south) feeds two pieces that take the spark from below and from above.
+    const from = (side: 'N' | 'S'): PieceDef => ({ ...testDefs.end, id: `end-${side}`, ports: [{ x: 0, y: 0, side, type: 'ember', kind: 'socket' }] });
+    expect(canLinkAll([from('S'), testDefs.fork, from('N')], testRules)).toBe(true);
+    // Pieces are tried every way round: "end" turned a quarter takes the spark from above as well.
+    expect(canLinkAll([from('S'), testDefs.fork, testDefs.end], testRules)).toBe(true);
   });
 
   it('always has the class\'s signature piece for sale, after a reroll too (2026-12-12)', () => {

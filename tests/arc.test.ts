@@ -35,19 +35,16 @@ describe('a floor of six stops (the owner\'s answer of 2026-12-12)', () => {
       const run = createRun(content, 1, 7, 'free', ['stoker']);
       return { ...run, phase: 'arrange', floor, path: Array.from({ length: stop }, () => 0), encounter: { enemyId: content.run.floors[floor - 1].boss, tier, foe: run.board, seed: 1, rare: null } };
     };
-    // Then the mode's percents (the free mode's are tuned since 2026-12-13, so they are not 100).
-    const mode = content.run.modes.free;
-    const of = (percent: number, by: number) => Math.floor((percent * by) / 100);
     for (const floor of [1, 2, 3]) {
       const t = content.run.tiers.boss;
       const run = at(floor, 'boss', content.run.map.stops + 1);
       const boss = content.enemies.find((e) => e.id === content.run.floors[floor - 1].boss)!;
-      expect(encounterEnemy(run, content)!.healthPerPlayer).toBe(Math.floor((boss.healthPerPlayer * of(t.healthPercent + t.healthPercentPerFloor * (floor - 1), mode.healthPercent)) / 100));
-      expect(encounterStrength(run, content)).toBe(of(t.strengthPercent + t.strengthPercentPerFloor * (floor - 1), mode.strengthPercent));
-      expect(threatStrength(run, content)).toBe(of(t.threatPercent! + (t.threatPercentPerFloor ?? 0) * (floor - 1), mode.strengthPercent));
+      expect(encounterEnemy(run, content)!.healthPerPlayer).toBe(Math.floor((boss.healthPerPlayer * (t.healthPercent + t.healthPercentPerFloor * (floor - 1))) / 100));
+      expect(encounterStrength(run, content)).toBe(t.strengthPercent + t.strengthPercentPerFloor * (floor - 1));
+      expect(threatStrength(run, content)).toBe(t.threatPercent! + (t.threatPercentPerFloor ?? 0) * (floor - 1));
     }
     // An ordinary fight at the last stop with fights (stop 5) is as strong as its tier's steps make it.
     const t = content.run.tiers.normal;
-    expect(encounterStrength(at(1, 'normal', 5), content)).toBe(of(t.strengthPercent + 4 * t.strengthPercentPerStop, mode.strengthPercent));
+    expect(encounterStrength(at(1, 'normal', 5), content)).toBe(t.strengthPercent + 4 * t.strengthPercentPerStop);
   });
 });

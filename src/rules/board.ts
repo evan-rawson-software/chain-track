@@ -1,17 +1,17 @@
 // The board: one grid shared by the whole party, where shaped pieces sit and
-// link, and whether an arrangement is legal.
+// connect, and whether an arrangement is legal.
 //
-// Tabs and sockets as whole squares (the owner's decision of 2026-12-13: "a socket or a tab take an entire 1x1
-// square each and a tab square will connect to any socket square that is adjacent to it on the board"):
-//  - each of a piece's cells is a socket square, a tab square or plain;
-//  - a tab square feeds every socket square of its colour beside it on the board, side to side (colours must match:
-//    the owner's answer), that belongs to another piece (proposed: never its own);
-//  - a piece lies wholly on the board and overlaps nothing. Nothing else is refused (proposed, following "open it
-//    up"): a tab square beside nothing, the edge, a plain square, a tab or a socket of another colour feeds nothing there.
-// The spark travels along links.
+// Fit rules. Pieces fit like jigsaw pieces:
+//  - a piece lies wholly on the board and overlaps nothing;
+//  - a tab may face the edge of the board, an empty cell or a flat side of another
+//    piece (the owner's decision, 2026-12-12): the spark simply goes no further
+//    that way. It cannot press against another tab or a socket of another colour
+//    (proposed: the owner named only the edge and a side with no socket);
+//  - a socket may face anything. It links only when a matching tab sits in it.
+// Two pieces are linked where a tab sits in a socket. The spark travels along links.
 
-import type { Board, Connector, Defs, OpResult, PieceDef, PieceInstance, Placed, Port, Rot, Rules, Side, Source } from './types';
-import { SIDES } from './types';
+import type { Board, Defs, OpResult, PieceDef, PieceInstance, Placed, Port, Rot, Rules, Side, Source } from './types';
+import { CONNECTOR_NAME } from './types';
 
 export const STEP: Record<Side, { dx: number; dy: number }> = {
   N: { dx: 0, dy: -1 },
@@ -20,6 +20,7 @@ export const STEP: Record<Side, { dx: number; dy: number }> = {
   W: { dx: -1, dy: 0 },
 };
 export const OPPOSITE: Record<Side, Side> = { N: 'S', E: 'W', S: 'N', W: 'E' };
+const TURN: Record<Side, Side> = { N: 'E', E: 'S', S: 'W', W: 'N' };
 
 export interface Shape {
   cells: { x: number; y: number }[];
@@ -36,7 +37,7 @@ export interface Shape {
  */
 const shapeCache = new WeakMap<PieceDef, Shape[]>();
 
-/** A piece's cells and connector squares after `rot` quarter turns clockwise, shifted to start at 0, 0. */
+/** A piece's cells and connectors after `rot` quarter turns clockwise, shifted to start at 0, 0. */
 export function shapeOf(def: PieceDef, rot: Rot): Shape {
   let known = shapeCache.get(def);
   if (!known) shapeCache.set(def, (known = []));
@@ -46,7 +47,7 @@ export function shapeOf(def: PieceDef, rot: Rot): Shape {
   let ports = def.ports.map((p) => ({ ...p }));
   for (let i = 0; i < rot; i++) {
     cells = cells.map((c) => ({ x: -c.y, y: c.x }));
-    ports = ports.map((p) => ({ x: -p.y, y: p.x, type: p.type, kind: p.kind }));
+    ports = ports.map((p) => ({ x: -p.y, y: p.x, side: TURN[p.side], type: p.type, kind: p.kind }));
   }
   const minX = Math.min(...cells.map((c) => c.x));
   const minY = Math.min(...cells.map((c) => c.y));
@@ -112,7 +113,7 @@ export function occupancy(board: Board, defs: Defs): (string | null)[] {
 export interface Link {
   from: string;
   to: string;
-  /** The tab square of `from` the link leaves by, and the way to the socket square of `to` beside it. */
+  /** The cell and side of `from` where the link leaves. */
   x: number;
   y: number;
   side: Side;
@@ -122,9 +123,6 @@ interface Scan {
   problem: string | null;
   links: Link[];
 }
-
-/** The connector square of a piece at an absolute cell, if it has one there. */
-export const portAt = (piece: { ports: Port[] }, x: number, y: number): Port | undefined => piece.ports.find((p) => p.x === x && p.y === y);
 
 function scan(board: Board, defs: Defs): Scan {
   const pieces = onBoard(board, defs);
@@ -144,19 +142,30 @@ function scan(board: Board, defs: Defs): Scan {
   }
   const byUid = new Map(pieces.map((p) => [p.uid, p]));
   const links: Link[] = [];
-  // Each tab square, in the order its piece lists them, looks at its four neighbours in a fixed order (N, E, S, W).
   for (const p of pieces) {
     for (const port of p.ports) {
-      if (port.kind !== 'tab') continue;
-      for (const side of SIDES) {
-        const nx = port.x + STEP[side].dx;
-        const ny = port.y + STEP[side].dy;
-        if (nx < 0 || ny < 0 || nx >= board.width || ny >= board.height) continue;
-        const otherUid = grid[ny * board.width + nx];
-        if (otherUid === null || otherUid === p.uid) continue;
-        const socket = portAt(byUid.get(otherUid)!, nx, ny);
-        if (socket?.kind === 'socket' && socket.type === port.type) links.push({ from: p.uid, to: otherUid, x: port.x, y: port.y, side });
+      const nx = port.x + STEP[port.side].dx;
+      const ny = port.y + STEP[port.side].dy;
+      const tab = port.kind === 'tab';
+      // A tab facing the edge of the board, an empty cell or a flat side leads nowhere: the spark stops there.
+      if (nx < 0 || ny < 0 || nx >= board.width || ny >= board.height) continue;
+      const otherUid = grid[ny * board.width + nx];
+      if (otherUid === null || otherUid === p.uid) continue;
+      const other = byUid.get(otherUid)!;
+      const facing = other.ports.find((q) => q.x === nx && q.y === ny && q.side === OPPOSITE[port.side]);
+      if (!facing) continue;
+      if (facing.kind === port.kind) {
+        if (tab) return { problem: `${p.def.name}'s tab meets ${other.def.name}'s tab. A tab needs a socket.`, links: [] };
+        continue;
       }
+      if (facing.type !== port.type) {
+        const [t, sk, tabOwner, socketOwner] = tab ? [port, facing, p, other] : [facing, port, other, p];
+        return {
+          problem: `${tabOwner.def.name}'s ${CONNECTOR_NAME[t.type].toLowerCase()} tab does not fit ${socketOwner.def.name}'s ${CONNECTOR_NAME[sk.type].toLowerCase()} socket.`,
+          links: [],
+        };
+      }
+      links.push({ from: p.uid, to: otherUid, x: port.x, y: port.y, side: port.side });
     }
   }
   return { problem: null, links };
@@ -174,30 +183,29 @@ export function findProblem(board: Board, defs: Defs): string | null {
   return scan(board, defs).problem;
 }
 
-/** Every link on a legal board, from a tab square to a socket square beside it: by piece, then tab square, then N, E, S, W. */
+/** Every link on a legal board. Each joined pair appears twice, once from each side. */
 export function linksOf(board: Board, defs: Defs): Link[] {
   return scan(board, defs).links;
 }
 
-/** One stop on the spark's path: it enters one socket square of one piece. */
+/** One stop on the spark's path: it enters one socket of one piece. */
 export interface Visit {
   uid: string;
   /** The stop it came from, as an index into the path. -1 when it came from a source. */
   parent: number;
-  /** The socket square of this piece that took the spark (2026-12-12: the spark spreads through the piece from here). */
+  /** The cell of this piece whose socket took the spark (2026-12-12: the spark spreads through the piece from here). */
   entry: { x: number; y: number };
-  /** The tab square of the piece before that the spark left by, to come here. Unset when it came from a source. */
+  /** The cell of the piece before whose tab the spark left by, to come here. Unset when it came from a source. */
   exit?: { x: number; y: number };
 }
 
 /**
- * The path of the spark. It enters at each source through a socket square on the entry cell (any colour), fires the
- * piece there, then leaves by that piece's tab squares, in the order the piece lists them, and from each tab square
- * into the socket squares beside it, looking N, E, S, then W (proposed), following each branch to its end before
- * starting the next.
+ * The path of the spark. It enters at each source through a socket, fires the
+ * piece there, then leaves through that piece's tabs, in the order they are
+ * written, following each branch to its end before starting the next.
  *
- * Each socket square takes the spark once a spark, and a piece fires every time one of
- * them takes it. So a piece with one socket fires once, and a piece with
+ * Each socket takes the spark once a spark, and a piece fires every time one of
+ * its sockets takes it. So a piece with one socket fires once, and a piece with
  * two sockets fires twice if the spark finds its way back round to the second:
  * that is a loop. The loop then ends, because the sockets beyond it are used up.
  *
@@ -206,89 +214,36 @@ export interface Visit {
  */
 export function pathOf(board: Board, defs: Defs): Visit[] {
   const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
-  const out = new Map<string, Link[]>();
-  for (const l of linksOf(board, defs)) {
-    const key = `${l.from}|${l.x},${l.y}`;
-    out.set(key, [...(out.get(key) ?? []), l]);
-  }
+  const links = linksOf(board, defs);
   const path: Visit[] = [];
-  /** Socket squares that have taken the spark in this spark, as "uid|x,y". */
+  /** Sockets that have taken the spark in this spark, as "uid|x,y,side". */
   const used = new Set<string>();
 
-  const enter = (uid: string, entry: { x: number; y: number }, parent: number, exit?: { x: number; y: number }): void => {
-    const key = `${uid}|${entry.x},${entry.y}`;
+  const enter = (uid: string, socket: string, parent: number, exit?: { x: number; y: number }): void => {
+    const key = `${uid}|${socket}`;
     if (used.has(key)) return;
     used.add(key);
     const index = path.length;
-    path.push(exit ? { uid, parent, entry, exit } : { uid, parent, entry });
-    // Leave by the tab squares, in the order the piece lists them, into each socket square beside them.
+    const [x, y] = socket.split(',').map(Number);
+    path.push(exit ? { uid, parent, entry: { x, y }, exit } : { uid, parent, entry: { x, y } });
+    // Leave through the tabs, in the order the piece lists them.
     for (const port of pieces.get(uid)!.ports) {
       if (port.kind !== 'tab') continue;
-      for (const link of out.get(`${uid}|${port.x},${port.y}`) ?? []) {
-        enter(link.to, { x: port.x + STEP[link.side].dx, y: port.y + STEP[link.side].dy }, index, { x: port.x, y: port.y });
-      }
+      const link = links.find((l) => l.from === uid && l.x === port.x && l.y === port.y && l.side === port.side);
+      if (!link) continue;
+      const { dx, dy } = STEP[port.side];
+      enter(link.to, `${port.x + dx},${port.y + dy},${OPPOSITE[port.side]}`, index, { x: port.x, y: port.y });
     }
   };
 
   for (const source of board.sources) {
     for (const p of pieces.values()) {
-      if (portAt(p, source.x, source.y)?.kind === 'socket') enter(p.uid, { x: source.x, y: source.y }, -1);
-    }
-  }
-  return path;
-}
-
-/**
- * Somewhere a new piece could take the spark: an empty entry cell (any colour of socket square), or an empty cell
- * beside a tab square (a socket square of the tab's colour). In a fixed order, without repeats.
- */
-export interface Opening {
-  x: number;
-  y: number;
-  /** The colour the socket square there must be. Null at an entry, where any colour takes the spark. */
-  type: Connector | null;
-}
-
-/** Every opening on a board (`Opening`). */
-export function openingsOf(board: Board, defs: Defs): Opening[] {
-  const grid = occupancy(board, defs);
-  const empty = (x: number, y: number) => x >= 0 && y >= 0 && x < board.width && y < board.height && grid[y * board.width + x] === null;
-  const out: Opening[] = [];
-  const seen = new Set<string>();
-  const add = (o: Opening) => {
-    const key = `${o.x},${o.y},${o.type}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push(o);
-  };
-  for (const s of board.sources) if (empty(s.x, s.y)) add({ x: s.x, y: s.y, type: null });
-  for (const p of onBoard(board, defs)) {
-    for (const port of p.ports) {
-      if (port.kind !== 'tab') continue;
-      for (const side of SIDES) {
-        const [x, y] = [port.x + STEP[side].dx, port.y + STEP[side].dy];
-        if (empty(x, y)) add({ x, y, type: port.type });
+      if (p.ports.some((port) => port.kind === 'socket' && port.x === source.x && port.y === source.y && port.side === source.side)) {
+        enter(p.uid, `${source.x},${source.y},${source.side}`, -1);
       }
     }
   }
-  return out;
-}
-
-/**
- * Every way to put a piece so that one of its socket squares lies on an opening's cell, with the colour it asks for:
- * where its handle goes and its turn, by turn and then by socket square. `rots` limits the turns tried. Whether it
- * then stands legally is for `placePiece` to say.
- */
-export function hangings(def: PieceDef, at: Opening, rots: readonly Rot[] = [0, 1, 2, 3]): { x: number; y: number; rot: Rot; socket: number }[] {
-  const out: { x: number; y: number; rot: Rot; socket: number }[] = [];
-  for (const rot of rots) {
-    const shape = shapeOf(def, rot);
-    shape.ports.forEach((port, i) => {
-      if (port.kind !== 'socket' || (at.type !== null && port.type !== at.type)) return;
-      out.push({ x: at.x - port.x + shape.handle.x, y: at.y - port.y + shape.handle.y, rot, socket: i });
-    });
-  }
-  return out;
+  return path;
 }
 
 function cloneBoard(board: Board): Board {

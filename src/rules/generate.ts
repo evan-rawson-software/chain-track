@@ -1,5 +1,5 @@
 // Rare pieces are generated, not written by hand: a random continuous shape of
-// 5 to 8 cells, random tab and socket squares, and a strength worked out from what
+// 5 to 8 cells, random tabs and sockets, and a strength worked out from what
 // came up. The more complex the outline and the harder the piece is to use, the
 // harder it hits.
 
@@ -7,7 +7,7 @@ import { STEP } from './board';
 import { speedPercent } from './strength';
 import type { Rng } from './rng';
 import { CONNECTORS, SIDES } from './types';
-import type { Effect, PieceDef, Port, Rules } from './types';
+import type { Effect, PieceDef, Port, Rules, Side } from './types';
 
 const key = (x: number, y: number) => `${x},${y}`;
 
@@ -87,23 +87,31 @@ export function generateRare(rng: Rng, id: string, rules: Rules): PieceDef {
   const cells = randomShape(rng, size);
   const has = (x: number, y: number) => cells.some(([cx, cy]) => cx === x && cy === y);
 
+  // Every outer edge except the west side of the handle, which is always a socket.
+  const edges: { x: number; y: number; side: Side }[] = [];
+  for (const [x, y] of cells) {
+    for (const side of SIDES) {
+      if (has(x + STEP[side].dx, y + STEP[side].dy) || (x === 0 && y === 0 && side === 'W')) continue;
+      edges.push({ x, y, side });
+    }
+  }
+  for (let i = edges.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [edges[i], edges[j]] = [edges[j], edges[i]];
+  }
   const roll = rng.int(100);
-  // Sockets sit side by side (the owner's decision, 2026-12-12): the handle is a socket square, and the extra ones are
-  // the cells next to it in its column, below it first, then above it. A shape with no room there has fewer.
+  // Sockets sit side by side (the owner's decision, 2026-12-12): the extra ones go on the west sides of the cells
+  // next to the handle in its column, below it first, then above it. A shape with no room there has fewer.
   const room = [[0, 1], [0, -1], [0, 2]].filter(([x, y]) => has(x, y) && (y !== 2 || has(0, 1)));
   const extraSockets = Math.min(roll < 60 ? 0 : roll < 90 ? 1 : 2, room.length);
   const roll2 = rng.int(100);
+  const tabs = roll2 < 25 ? 0 : roll2 < 65 ? 1 : roll2 < 90 ? 2 : 3;
   const type = () => CONNECTORS[rng.int(CONNECTORS.length)];
-  const ports: Port[] = [{ x: 0, y: 0, type: type(), kind: 'socket' }];
-  room.slice(0, extraSockets).forEach(([x, y]) => ports.push({ x, y, type: type(), kind: 'socket' }));
-  // Tab squares on other cells, every one as likely (2026-12-13: each connector is a whole square).
-  const free = cells.filter(([x, y]) => !ports.some((p) => p.x === x && p.y === y));
-  for (let i = free.length - 1; i > 0; i--) {
-    const j = rng.int(i + 1);
-    [free[i], free[j]] = [free[j], free[i]];
-  }
-  const tabs = Math.min(free.length, roll2 < 25 ? 0 : roll2 < 65 ? 1 : roll2 < 90 ? 2 : 3);
-  free.slice(0, tabs).forEach(([x, y]) => ports.push({ x, y, type: type(), kind: 'tab' }));
+  const ports: Port[] = [{ x: 0, y: 0, side: 'W', type: type(), kind: 'socket' }];
+  room.slice(0, extraSockets).forEach(([x, y]) => ports.push({ x, y, side: 'W', type: type(), kind: 'socket' }));
+  // A tab on the west face of the handle's column would hit the wall whenever the piece sits at an entry.
+  const tabEdges = edges.filter((e) => !(e.x === 0 && e.side === 'W'));
+  tabEdges.slice(0, tabs).forEach((e) => ports.push({ ...e, type: type(), kind: 'tab' }));
 
   const strength = rareStrength(cells.length, cornersOf(cells), 1 + extraSockets, ports.filter((p) => p.kind === 'tab').length, rules);
   const form = rng.int(6);

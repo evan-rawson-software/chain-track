@@ -15,18 +15,18 @@ describe('the Charge line on a piece', () => {
   };
 
   it('says what Charge raises', () => {
-    expect(lineOf(['blk@0,1', 'ee@2,1'])).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): 12 damage.`);
+    expect(lineOf(['blk@0,1', 'ee@1,1'])).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): 12 damage.`);
   });
 
   it('is left out for a piece whose only effect is a bash, which Charge does not raise', () => {
-    expect(lineOf(['blk@0,1', 'bash@2,1'])).toBeNull();
+    expect(lineOf(['blk@0,1', 'bash@1,1'])).toBeNull();
   });
 
   it('gives only the block of a piece that gains block and bashes', () => {
-    expect(lineOf(['blk@0,1', 'blkbash@2,1'])).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): +12 block.`);
+    expect(lineOf(['blk@0,1', 'blkbash@1,1'])).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): +12 block.`);
     // An enemy's at 50% strength: its block as it really is, and still no bash.
-    expect(lineOf(['blk@0,1', 'blkbash@2,1'], 50)).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): +6 block.`);
-    expect(lineOf(['blk@0,1', 'bash@2,1'], 50)).toBeNull();
+    expect(lineOf(['blk@0,1', 'blkbash@1,1'], 50)).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): +6 block.`);
+    expect(lineOf(['blk@0,1', 'bash@1,1'], 50)).toBeNull();
   });
 });
 
@@ -49,17 +49,17 @@ describe('the words for a fight with no rounds (2026-12-12)', () => {
 
   it('say in the log what burn took as a side\'s spark starts again, and nothing when it took nothing', () => {
     const f = startFight(board(1, ['burn@0,1']), testEnemy(1000), rules, defs, { foe: board(1, []) });
-    const lines = playFight(f, defs, rules, 9).events.map((ev) => fightLine(ev, (p) => p.step.uid)).filter((l) => l !== '');
+    const lines = playFight(f, defs, rules, 5).events.map((ev) => fightLine(ev, (p) => p.step.uid)).filter((l) => l !== '');
     expect(lines).toEqual(['burn: 2 burn on the opponent.', 'It takes 2 damage from burn.', 'burn: 2 burn on the opponent.']);
     // Block stops burn (2026-12-13): the log says so.
     const blocked = startFight(board(1, ['burn@0,1']), testEnemy(1000), rules, defs, { foe: board(1, ['blk@0,1']) });
-    expect(playFight(blocked, defs, rules, 9).events.map((ev) => fightLine(ev, (p) => p.step.uid))).toContain('Its block stops 2 burn.');
+    expect(playFight(blocked, defs, rules, 5).events.map((ev) => fightLine(ev, (p) => p.step.uid))).toContain('Its block stops 2 burn.');
   });
 
   it('sum up the fight after the fact: what the party dealt and took in hits and burn, not fatigue', () => {
-    const f = { ...startFight(board(1, ['ee@0,1']), testEnemy(1000), rules, defs, { foe: board(1, ['ee@0,1']), party: { health: 1000, maxHealth: 1000 } }), fatigue: { from: 12, every: 100, percent: 10, percentPerTick: 0 } };
-    const { events } = playFight(f, defs, rules, 17);
-    // Three sparks each (beats 0, 8 and 16) of 10, and fatigue of 100 each at beat 12.
+    const f = { ...startFight(board(1, ['ee@0,1']), testEnemy(1000), rules, defs, { foe: board(1, ['ee@0,1']), party: { health: 1000, maxHealth: 1000 } }), fatigue: { from: 6, every: 100, percent: 10, percentPerTick: 0 } };
+    const { events } = playFight(f, defs, rules, 9);
+    // Two sparks each (beats 0 and 4) of 10, then fatigue of 100 each at beat 6.
     expect(events.filter((ev): ev is Extract<FightEvent, { type: 'fatigue' }> => ev.type === 'fatigue').map((ev) => ev.amount)).toEqual([100, 100]);
     expect(totalsOf(f, events)).toEqual({ dealt: 30, took: 30 });
     expect(fightSummary(30, 30)).toBe('You dealt 30, took 30.');
@@ -91,7 +91,7 @@ describe('the words for threats', () => {
   });
 
   it('say in the log whether a smash landed or was stopped, and by what', () => {
-    const f = startFight(board(1, ['blk@0,1']), testEnemy(1000), rules, defs, { foe: board(1, ['blk@0,1', 'smashr@2,1', 'smashc@4,1']), party: { health: 1000, maxHealth: 1000 } });
+    const f = startFight(board(1, ['blk@0,1']), testEnemy(1000), rules, defs, { foe: board(1, ['blk@0,1', 'smashr@1,1', 'smashc@2,1']), party: { health: 1000, maxHealth: 1000 } });
     const { events } = firstSparks(f);
     const lines = events.map((ev) => fightLine(ev, (p) => (p.side === 'foe' ? `dummy's ${p.step.uid}` : p.step.uid), (_side, uid) => uid));
     expect(lines).toContain("dummy's smashr is stopped by blk.");
@@ -126,13 +126,13 @@ describe('the words for path-reading pieces (2026-12-12)', () => {
       const step = resolveChain(board(1, entries), defs, rules, calm)[1];
       return chargeLine(step.charge, chargeBonus(step.charge, rules), step.results);
     };
-    expect(lineOf(['ee@0,1', 'prm@2,1'])).toBeNull();
-    expect(lineOf(['ee@0,1', 'barbp@2,1'])).toBeNull();
-    expect(lineOf(['ee@0,1', 'ign@2,1'])).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): Ignite 6.`);
+    expect(lineOf(['ee@0,1', 'prm@1,1'])).toBeNull();
+    expect(lineOf(['ee@0,1', 'barbp@1,1'])).toBeNull();
+    expect(lineOf(['ee@0,1', 'ign@1,1'])).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): Ignite 6.`);
   });
 
   it('say in the log what a set-up did to the pieces after it', () => {
-    const f = startFight(board(1, ['prm@0,1', 'ign@2,1', 'ee@4,1', 'barbp@6,1', 'blk@8,1']), testEnemy(1000), rules, defs, { foe: board(1, []) });
+    const f = startFight(board(1, ['prm@0,1', 'ign@1,1', 'ee@2,1', 'barbp@3,1', 'blk@4,1']), testEnemy(1000), rules, defs, { foe: board(1, []) });
     const lines = firstSparks(f).events.map((ev) => fightLine(ev, (p) => p.step.uid));
     expect(lines).toContain('prm: primes the next attack after it.');
     expect(lines).toContain('ign (Charge 1): ignites the attacks after it for 6 burn.');

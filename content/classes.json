@@ -4,7 +4,7 @@
     "name": "Stoker",
     "blurb": "Big hits and burn.",
     "connectors": {"ember": 60, "tide": 20, "gale": 20},
-    "pool": ["fork", "inferno", "zigzag", "hammerfall", "meteor", "forge", "embertrail", "wildfire", "meltdown", "maul", "pyre", "flareup", "furnace", "hearth", "flue", "kiln", "smelter", "firewall", "cataclysm", "tinder", "scorch", "firestarter", "flashpoint", "overdrive", "bonfire", "firestorm", "lastember", "redline"],
+    "pool": ["fork", "inferno", "zigzag", "hammerfall", "meteor", "forge", "embertrail", "wildfire", "meltdown", "maul", "pyre", "flareup", "furnace", "hearth", "flue", "kiln", "smelter", "firewall", "cataclysm", "tinder", "firestarter", "flashpoint", "overdrive", "bonfire", "firestorm", "lastember", "redline"],
     "signature": "tinder"
   },
   {

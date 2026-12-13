@@ -246,7 +246,7 @@ export interface Shop {
  * The version of a run's shape, saved with it and sent between players: a saved or sent run of another version is
  * dropped. Bump it whenever the shape of `Run` (or of anything it holds) changes. Read it here, nowhere else.
  */
-export const RUN_VERSION = 15;
+export const RUN_VERSION = 14;
 
 export interface Run {
   version: typeof RUN_VERSION;

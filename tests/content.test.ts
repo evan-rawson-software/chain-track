@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, hangings, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
+import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
 import { beatsOf, enemiesFor, isSimple, readsPath, rowsGainedOn, SPEED_PERCENT, speedPercent } from '../src/rules';
 import { content, contentProblems, earlyBoardProblems, payoffProblems, floorProblems, healingProblems, defs, enemyList, heals, lookalikeProblems, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
 import type { ClassDef, EnemyDef, PieceDef } from '../src/rules';
 import { testDefs, testEnemy } from './helpers';
 
-/** Two cells, one above the other: a socket square, and a tab square below it. */
+/** Two cells, one above the other, with a socket and a tab both on the west: written so, a tab that points back. */
 const hook: PieceDef = {
   ...defs.firebrand,
   id: 'hook',
   cells: [[0, 0], [0, 1]],
-  ports: [{ x: 0, y: 0, type: 'ember', kind: 'socket' }, { x: 0, y: 1, type: 'gale', kind: 'tab' }],
+  ports: [{ x: 0, y: 0, side: 'W', type: 'ember', kind: 'socket' }, { x: 0, y: 1, side: 'W', type: 'gale', kind: 'tab' }],
 };
 
 describe('content', () => {
@@ -20,27 +20,24 @@ describe('content', () => {
   }, 20000);
 
   it('gives every piece a way to place its sockets and tabs that can start a board, so every copy can', () => {
-    const square = (x: number, y: number, kind: 'tab' | 'socket') => ({ x, y, type: 'ember' as const, kind });
-    const broken = { ...defs.firebrand, id: 'broken', ports: [square(1, 0, 'tab')] };
+    const broken = { ...defs.spark, id: 'broken', ports: [{ x: 0, y: 0, side: 'E' as const, type: 'ember' as const, kind: 'tab' as const }] };
     expect(pieceProblems(broken).join(' ')).toContain('needs a socket');
-    // Each connector takes a whole square (2026-12-13): a socket and a tab on one cell is refused.
-    const crowded = { ...broken, ports: [square(0, 0, 'socket'), square(0, 0, 'tab')] };
-    expect(pieceProblems(crowded).join(' ')).toContain('two connectors on one cell');
-    // A one-cell piece is a socket only (the owner's answer of 2026-12-13).
-    expect(pieceProblems({ ...defs.cinderfall, id: 'onetab', ports: [square(0, 0, 'tab')] }).join(' ')).toContain('a one-cell piece is a socket only');
-    expect(pieceProblems(defs.cinderfall)).toEqual([]);
-    // A connector on a cell the piece does not cover.
-    expect(pieceProblems({ ...broken, ports: [square(0, 0, 'socket'), square(2, 0, 'tab')] }).join(' ')).toContain('does not cover');
+    // Four tabs and a socket on one cell: there is no edge left for the socket.
+    const crowded = { ...broken, ports: [...(['N', 'E', 'S', 'W'] as const).map((side) => ({ x: 0, y: 0, side, type: 'ember' as const, kind: 'tab' as const })), { x: 0, y: 0, side: 'W' as const, type: 'ember' as const, kind: 'socket' as const }] };
+    expect(pieceProblems(crowded).join(' ')).toContain('two connectors on one edge');
+    // A hook's tab points into the wall at an entry as it is written, which is allowed since 2026-12-12: the spark stops there.
     expect(canStart(hook, rules)).toBe(true);
     expect(pieceProblems(hook)).toEqual([]);
+    // Two sockets must be able to sit side by side (2026-12-12): one cell has no two neighbouring edges on a side.
+    const twin = { ...defs.spark, id: 'twin', ports: [{ x: 0, y: 0, side: 'W' as const, type: 'ember' as const, kind: 'socket' as const }, { x: 0, y: 0, side: 'E' as const, type: 'ember' as const, kind: 'socket' as const }] };
+    expect(pieceProblems(twin).join(' ')).toContain('side by side');
   });
 
   it('fails when an enemy has too few simple pieces for the first few fights, or the early fights are not set out', () => {
     const brute = enemyList.find((e) => e.id === 'brute')!;
     const plain = (id: string) => content.defs[id].effects.every((e) => (e.kind === 'damage' || e.kind === 'block') && Object.keys(e).every((k) => ['kind', 'amount', 'hits'].includes(k))) && !content.defs[id].anchor;
     // Only one simple piece in its set: it cannot lay out a board of several pieces with it.
-    // One that passes the spark on: a one-cell piece is a socket only (2026-12-13), and could not be the whole board.
-    const thin = { ...brute, pool: [...brute.pool.filter((id) => !plain(id)), brute.pool.find((id) => plain(id) && content.defs[id].ports.some((p) => p.kind === 'tab'))!] };
+    const thin = { ...brute, pool: [...brute.pool.filter((id) => !plain(id)), brute.pool.find(plain)!] };
     // The early check on its own (`earlyBoardProblems`, which `runProblems` runs for every enemy), so the whole sweep is not run again.
     const problems = (run: Partial<typeof content.run>, e: EnemyDef = thin) => earlyBoardProblems({ ...content, enemies: [e], run: { ...content.run, ...run } }, e).join(' ');
     // Even without the big plain hit, one simple piece lays out its board (a second copy goes down when nothing else
@@ -100,13 +97,13 @@ describe('content', () => {
   });
 
   it('keeps "~" out of written ids, since it marks a copy', () => {
-    expect(pieceProblems({ ...defs.cinderfall, id: 'cinder~fall' }).join(' ')).toContain('marks a copy');
+    expect(pieceProblems({ ...defs.spark, id: 'spa~rk' }).join(' ')).toContain('marks a copy');
     expect([...pieceList, ...uniqueList].every((p) => baseOf(p.id) === p.id)).toBe(true);
   });
 });
 
 describe('the main effect of a piece', () => {
-  const made = (effects: PieceDef['effects']): PieceDef => ({ ...defs.cinderfall, effects });
+  const made = (effects: PieceDef['effects']): PieceDef => ({ ...defs.spark, effects });
 
   it('is the one that makes up most of its strength, and the first written of two that count the same', () => {
     expect(mainEffect(made([{ kind: 'damage', amount: 9 }, { kind: 'block', amount: 5 }]))).toBe('damage');
@@ -120,7 +117,7 @@ describe('the main effect of a piece', () => {
   });
 
   it('is damage or block for the plain pieces players start with', () => {
-    expect([mainEffect(defs.cinderfall), mainEffect(defs.stillwater), mainEffect(defs.breakwater), mainEffect(defs.inferno)]).toEqual(['damage', 'block', 'block', 'damage']);
+    expect([mainEffect(defs.spark), mainEffect(defs.ripple), mainEffect(defs.breakwater), mainEffect(defs.inferno)]).toEqual(['damage', 'block', 'block', 'damage']);
   });
 });
 
@@ -138,10 +135,10 @@ describe('healing', () => {
     const healing = (p: PieceDef, enemy?: string): PieceDef => ({ ...p, enemy, effects: [...p.effects, { kind: 'heal', amount: 10 }] });
     expect(healingProblems(content.pieces, enemyList)).toEqual([]);
     expect(healingProblems([...content.pieces.filter((p) => p.id !== classPiece.id), healing(classPiece)], enemyList)).toEqual([`${classPiece.id}: a piece that players can be given must not heal.`]);
-    expect(healingProblems([healing(defs.cinderfall)], enemyList)).toEqual(['cinderfall: a piece that players can be given must not heal.']);
-    expect(healingProblems([{ ...healing(defs.cinderfall), effects: [{ kind: 'damage', amount: 10, leech: true }] }], enemyList)).toHaveLength(1);
-    expect(healingProblems([healing(defs.cinderfall, 'brute')], enemyList)).toHaveLength(1);
-    expect(healingProblems([healing(defs.cinderfall, 'colossus')], enemyList)).toEqual([]);
+    expect(healingProblems([healing(defs.spark)], enemyList)).toEqual(['spark: a piece that players can be given must not heal.']);
+    expect(healingProblems([{ ...healing(defs.spark), effects: [{ kind: 'damage', amount: 10, leech: true }] }], enemyList)).toHaveLength(1);
+    expect(healingProblems([healing(defs.spark, 'brute')], enemyList)).toHaveLength(1);
+    expect(healingProblems([healing(defs.spark, 'colossus')], enemyList)).toEqual([]);
   });
 });
 
@@ -377,7 +374,7 @@ describe('strength follows the connectors', () => {
   });
 
   it('makes a piece with a more complex shape stronger, connectors being equal', () => {
-    expect(['cinderfall', 'firebrand', 'tidalwall', 'monsoon', 'inferno', 'cyclone', 'crossroads', 'zigzag'].map((id) => shapeComplexity(defs[id]))).toEqual([4, 4, 4, 4, 6, 6, 8, 8]);
+    expect(['spark', 'firebrand', 'tidalwall', 'monsoon', 'inferno', 'cyclone', 'crossroads', 'zigzag'].map((id) => shapeComplexity(defs[id]))).toEqual([4, 4, 4, 4, 6, 6, 8, 8]);
     check((a, b) => tabs(a) === tabs(b) && sockets(a) === sockets(b) && shapeComplexity(a) > shapeComplexity(b));
   });
 
@@ -389,34 +386,22 @@ describe('strength follows the connectors', () => {
 });
 
 describe('loops in the real pieces', () => {
-  it('lets a hook turn the spark back into each powerful piece with two sockets, shape for shape', () => {
-    // A hook stands in for the written hooks, which were merged into pieces of their own size: a socket square at one
-    // end and a tab square at the other, coloured to take the big piece's tab and feed its other socket. Every way of
-    // putting the big piece at the entry and the hook on the board is tried, hooks of two to five cells.
-    const shapes: [number, number][][] = [[[0, 0], [1, 0]], [[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 0], [2, 0]], [[0, 0], [1, 0], [1, 1], [1, 2]], [[0, 0], [0, 1], [1, 1], [2, 1], [2, 0]], [[0, 0], [1, 0], [2, 0], [2, -1], [2, -2]]];
+  it('lets each hook turn the spark back into the powerful piece of its shape', () => {
+    // The written hooks were merged into pieces of their own size; a hook made here stands in for them.
     for (const big of ['monsoon', 'meteor', 'cyclone', 'forge', 'whirlpool']) {
+      // Its socket takes the big piece's tab and its tab goes into the big piece's other socket, shape for shape.
       const tab = defs[big].ports.find((p) => p.kind === 'tab')!;
       const socket = defs[big].ports.filter((p) => p.kind === 'socket').at(-1)!;
-      const loops = shapes.some((cells) => {
-        const last = cells.at(-1)!;
-        const made: PieceDef = { ...hook, cells, ports: [{ x: 0, y: 0, type: tab.type, kind: 'socket' }, { x: last[0], y: last[1], type: socket.type, kind: 'tab' }] };
-        const withHook = { ...defs, hook: made };
-        const start = makeBoard(rules, [[{ uid: 'big', def: big, owner: 0 }, { uid: 'hook', def: 'hook', owner: 0 }]]);
-        return hangings(defs[big], { ...start.sources[0], type: null }).some((h) => {
-          const put = placePiece(start, withHook, 'big', h.x, h.y, h.rot);
-          if (!put.ok) return false;
-          for (let y = 0; y < start.height; y++) {
-            for (let x = 0; x < start.width; x++) {
-              for (const rot of [0, 1, 2, 3] as const) {
-                const r = placePiece(put.value, withHook, 'hook', x, y, rot);
-                if (r.ok && resolveChain(r.value, withHook, rules).map((s) => s.uid).join() === 'big,hook,big') return true;
-              }
-            }
-          }
-          return false;
-        });
-      });
-      expect(loops, big).toBe(true);
+      const withHook = { ...defs, hook: { ...hook, ports: [{ ...hook.ports[0], type: tab.type }, { ...hook.ports[1], type: socket.type }] } };
+      const hands = [[{ uid: 'big', def: big, owner: 0 }, { uid: 'hook', def: 'hook', owner: 0 }]];
+      let b = makeBoard(rules, hands);
+      const width = Math.max(...defs[big].cells.map(([x]) => x)) + 1;
+      for (const [uid, x] of [['big', 0], ['hook', width]] as const) {
+        const r = placePiece(b, withHook, uid, x, b.sources[0].y, 0);
+        if (!r.ok) throw new Error(`${big}: ${r.reason}`);
+        b = r.value;
+      }
+      expect(resolveChain(b, withHook, rules).map((s) => s.uid)).toEqual(['big', 'hook', 'big']);
     }
   });
 });

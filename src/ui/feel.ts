@@ -162,20 +162,15 @@ export function snap(root: ParentNode, uids: string[]): void {
       );
     }
     const id = CSS.escape(uid);
-    // Each link's tick across the seam ("Shape keys": `.link-line`, the line in the tab's colour over its dark edge)
-    // flickers gold and thicker, twice, and goes back to its own colour and width.
-    const lines = [...board.querySelectorAll<SVGLineElement>(`g[data-of="${id}"] .link-line, .link-line[data-to="${id}"]`)];
-    for (const line of lines) {
-      const stroke = line.getAttribute('stroke') ?? '#ffffff';
-      const width = Number(line.getAttribute('stroke-width') ?? '2.4');
-      const rest = { stroke, strokeWidth: `${width}` };
-      line.animate(
+    const rims = [...board.querySelectorAll<SVGPathElement>(`g[data-of="${id}"] .rim, .rim[data-to="${id}"]`)];
+    for (const rim of rims) {
+      rim.animate(
         [
-          rest,
-          { stroke: '#ffd23f', strokeWidth: `${width * 2.2}`, offset: 0.2 },
-          { ...rest, offset: 0.45 },
-          { stroke: '#ffd23f', strokeWidth: `${width * 1.9}`, offset: 0.65 },
-          rest,
+          { stroke: '#ffffff', strokeWidth: '2.6' },
+          { stroke: '#ffd23f', strokeWidth: '7', offset: 0.2 },
+          { stroke: '#ffffff', strokeWidth: '2.6', offset: 0.45 },
+          { stroke: '#ffd23f', strokeWidth: '6', offset: 0.65 },
+          { stroke: '#ffffff', strokeWidth: '2.6' },
         ],
         { duration: 520, delay: 80, easing: 'linear' },
       );
