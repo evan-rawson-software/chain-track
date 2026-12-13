@@ -35,6 +35,7 @@ These two come first when other choices conflict with them.
 - **Rust Colossus becomes the first floor's boss, for now** (2026-12-11). There were two bosses; the designer chose "Promote Rust Colossus: the hard enemy becomes the first floor's boss for now. Quick, and easy to replace later."
 - **How hard a run is, what may be changed to balance it, and how long fights last** (2026-12-11). Asked how hard a run should be, the designer answered: "About 1 in 3: every class wins 30 to 40% for the automated player; a person should do better." Asked what a balance pass may change, the designer allowed all four things offered: enemy health and strength (how tough enemies are by stop, floor and party size), piece numbers (damage, block and other amounts on existing pieces), which class has which piece (moving existing pieces between classes and the generic pool), and adding new pieces (for gaps, such as a block piece of the Stoker's own; each must differ in more than numbers). Asked how long fights should be, the designer answered: "Longer: ordinary fights 3 to 5 rounds all run, bosses 5 to 8." How the prototype was retuned is proposed; see "Balance overhaul (2026-12-11)". *(Changed 2026-12-12: the round targets give way to fights in which a good board wins in about 3 rounds; the 30% to 40% target stands. See the review's answers, question 6.)*
 - **Weaken Keeper's pool** (2026-12-13). Told that a lone Keeper won about 54% with the rainbow connectors, against 28% to 40% for the other classes, and asked how to fix it, the designer chose "Weaken Keeper's pool": lower the amounts on a few Keeper pieces until a lone Keeper wins about 40%. Which pieces and how much is proposed; see "Keeper's pool weakened (2026-12-13)".
+- **Ease enemies for parties** (2026-12-13). Told that after the Keeper's pool was weakened, parties with a Keeper had dropped under the 40–50% aimed for parties (Keeper and Weaver 37%, Stoker and Keeper 29%, 150 runs each), and asked what to do, the designer chose "Ease enemies for parties": lower the extra enemy health and/or strength an enemy gets for every player beyond the first. Which knob and by how much is proposed; see "Enemies eased for parties (2026-12-13)".
 - **Bigger numbers everywhere: health, damage and block multiplied by about 5, with a full rebalance** (2026-12-11). Asked whether it was all right that enemy pieces were a small percent as strong as written and every hit did at least 1 damage, so that on floors 1 and 2 nearly every enemy hit was exactly 1 and what mattered was how many pieces an enemy had, the designer chose "Bigger numbers everywhere: multiply all health, damage and block by about 5 so weak hits can differ (2, 3, 7). A full rebalance." The targets above for the automated player still stand. What was multiplied and how the enemies were retuned is proposed; see "Bigger numbers (built 2026-12-12)".
 - **Words: a run has three "floors", and the places along a floor are "stops"** (2026-12-11, the designer's word "floor" for the big parts of a run). Until then the game called each row of the map a floor ("Floor 3 of 9").
 - ~~**Each player's starting pieces include one piece with two outputs and one with no outputs**~~ (2026-12-07; replaced 2026-12-11 by the starting shop, above). Its idea is carried over as a proposal: every shelf in the starting shop has a piece with two tabs.
@@ -1508,7 +1509,7 @@ Everything below, how it is built and every number, is **proposed**.
 - The Burn chip: "Each time the opponent's spark starts again, it takes damage equal to its Burn, which then halves. Block stops it."
 - The log, as a side's spark starts again: "It takes N damage from burn." as before when nothing is stopped; "Its block stops N burn." when all is; "It takes N damage from burn; block stops M." when some is (and "Your …" for the party).
 
-**Party size** (`content/rules.json`): an enemy has its one-player health and 30% of it again for every player beyond the first (`enemyHealthExtraPlayerPercent`, 35 → 30), and its pieces are 16 points stronger for every player beyond the first (`foe.strengthPerExtraPlayerPercent`, 0 → 16): a party's longer path fires less often, but four players' pieces piled up enough damage that health alone could not hold them to 40–50%.
+**Party size** (`content/rules.json`): an enemy has its one-player health and 30% of it again for every player beyond the first (`enemyHealthExtraPlayerPercent`, 35 → 30), and its pieces are 16 points stronger for every player beyond the first (`foe.strengthPerExtraPlayerPercent`, 0 → 16): a party's longer path fires less often, but four players' pieces piled up enough damage that health alone could not hold them to 40–50%. *(Changed 2026-12-13: 22% and 12 points; see "Enemies eased for parties".)*
 
 **Uptake of big pieces** (the automated party alone, every reward and shop offer; taken = share of offers of that size taken; on the board = share of owned pieces of that size on the board at the end of each fight):
 
@@ -1648,7 +1649,52 @@ The other classes alone were not measured again: none of their pieces changed (S
 | careless arrange | 1 of 100 (1%) | -34 pts | ±10 pts | 0.10 | -1.30 | ±0.27 | 75.8 | matters |
 | careless events | 46 of 100 (46%) | +11 pts | ±14 pts | 1.68 | +0.28 | ±0.38 | 28.9 | empty (within noise) |
 
-**Not met or not known.** A lone Keeper is at the top of 30–40%. Both parties with a Keeper are now under the 40–50% aimed for parties (Keeper and Weaver 37%, Stoker and Keeper 29%, ±8 points at 150 runs): why a party loses more than a lone Keeper is not known (a barb or a payoff also counts the block of the other player's pieces, which may be part of it). The Keeper's fights are longer, and fatigue now deals the last blow in 14% of its elite fights and 15% of its bosses (from 5% and 10%). Careless path and careless events each came out 11 points above normal, inside the noise (±14 points at 100 runs).
+**Not met or not known.** A lone Keeper is at the top of 30–40%. Both parties with a Keeper are now under the 40–50% aimed for parties (Keeper and Weaver 37%, Stoker and Keeper 29%, ±8 points at 150 runs): why a party loses more than a lone Keeper is not known (a barb or a payoff also counts the block of the other player's pieces, which may be part of it). *(Eased the same day, by the designer's answer: see "Enemies eased for parties".)* The Keeper's fights are longer, and fatigue now deals the last blow in 14% of its elite fights and 15% of its bosses (from 5% and 10%). Careless path and careless events each came out 11 points above normal, inside the noise (±14 points at 100 runs).
+
+### Enemies eased for parties (2026-12-13)
+
+**Decided.** The designer's answer "Ease enemies for parties" (under "Run"): parties with a Keeper had dropped under 40–50% once the Keeper's pool was weakened, and the fix is to lower what an enemy gains for every player beyond the first, not to change any class. Everything below, which knobs and every number, is **proposed**. Content only (`content/rules.json`); nothing in the code.
+
+**What changed.** For every player beyond the first an enemy has 22% of its one-player health again (`enemyHealthExtraPlayerPercent`, 30 → 22) and its pieces are 12 points stronger (`foe.strengthPerExtraPlayerPercent`, 16 → 12). So against two players an enemy has 122% of its health (was 130%) at 112% of its strength (was 116%); against three, 144% at 124% (was 160% at 132%); against four, 166% at 136% (was 190% at 148%). A lone player meets the same enemies as before: both knobs are multiplied by the players beyond the first (checked: one Keeper, 100 runs, 35 of 100 with the old numbers and with the new).
+
+**Measured** (the automated party, pieces free to move, the same seeds before and after, 2000 onwards; two players 200 runs a pair, three players 150 runs a trio, four players 200 runs; noise about ±7 points at 200 runs and ±8 at 150):
+
+| Party | Before (30%, 16 points) | After (22%, 12 points) |
+|---|---|---|
+| Stoker and Keeper | 31% | 38% |
+| Stoker and Skirmisher | 36% | 38% |
+| Stoker and Weaver | 38% | 44% |
+| Keeper and Skirmisher | 42% | 47% |
+| Keeper and Weaver | 40% | 49% |
+| Skirmisher and Weaver | 39% | 43% |
+| **Two players, average** | **38%** | **43%** |
+| Stoker, Keeper and Skirmisher | 37% | 36% |
+| Keeper, Skirmisher and Weaver | 45% | 51% |
+| Stoker, Skirmisher and Weaver | 35% | 53% |
+| **Three players, average** | **39%** | **47%** |
+| Four players (one of each class) | 41% | 50% |
+
+Lone players for comparison (unchanged): Stoker 28%, Keeper 40%, Skirmisher 37%, Weaver 40%, about 36% on average.
+
+**How the numbers were picked.** Screens of 100 runs a party (six pairs, the three trios above, four players), as averages for two / three / four players: 30% and 16 points (the old numbers, 200 and 150 runs) 38 / 39 / 41%; 20% and 16 points 39 / 45 / 44%; 30% and 10 points 38 / 45 / 44%; 18% and 10 points 44 / 57 / –; 14% and 8 points 45 / 61 / –; 10% and 6 points 49 / 63 / 67%; none at all (0 and 0) 52 / 71 / 92%. At full size, 20% and 12 points gave 43 / 51 / 49% (pairs 39% to 46%, trios 45%, 54%, 53%). Two findings:
+- Health and strength did the same: what mattered was roughly how much tougher the enemy was overall (its health times its strength), whichever knob gave it.
+- Both knobs grow with every player beyond the first, so easing them helps three players about twice as much as two, and four players more still. The aim of about 45% for two players and at most 50% for three and four cannot both be met with these two knobs: two players at 45% (about 14% and 8 points) puts three players near 60% (and four players were at 67% with 10% and 6 points). 22% and 12 points is the point where every party size is inside 40–50% (43%, 47%, 50%), with two players a little under the 45% asked for.
+
+**Which decisions matter** (`npm run sim:choices -- 100 2 keeper,weaver`, 100 runs, a Keeper and a Weaver; 230 s):
+
+| Variant | Runs won | Change | Noise (2 SE) | Bosses beaten a run | Change | Noise (2 SE) | Health lost a fight | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| normal | 53 of 100 (53%) | | | 2.08 | | | 62.4 | |
+| careless start | 52 of 100 (52%) | -1 pts | ±14 pts | 1.92 | -0.16 | ±0.34 | 66.3 | empty (within noise) |
+| careless shop | 54 of 100 (54%) | +1 pts | ±14 pts | 2.13 | +0.05 | ±0.31 | 60.3 | empty (within noise) |
+| careless rewards | 49 of 100 (49%) | -4 pts | ±14 pts | 1.93 | -0.15 | ±0.33 | 61.4 | empty (within noise) |
+| careless path | 47 of 100 (47%) | -6 pts | ±14 pts | 1.89 | -0.19 | ±0.33 | 61.7 | empty (within noise) |
+| careless arrange | 0 of 100 (0%) | -53 pts | ±10 pts | 0.14 | -1.94 | ±0.24 | 167.7 | matters |
+| careless events | 45 of 100 (45%) | -8 pts | ±14 pts | 1.87 | -0.21 | ±0.33 | 59.4 | empty (within noise) |
+
+As before, arranging is the one decision that matters for the automated party. (The normal party's 53% is the first 100 of the 200 seeds above, where it won 49%.)
+
+**Not met or not known.** Two players average 43%, a little under the 45% aimed for, because three and four players would go over 50% with more easing (above). The pairs with a Stoker are lowest (38%, 38%, 44%), as the Stoker is alone (28%); Stoker and Keeper is still under 40%, and so is the trio of Stoker, Keeper and Skirmisher (36%), both within the noise of 40%. Lifting two players more than three and four would need a knob that does not grow with every player (for example a fixed easing for two players), which is a code change and was not asked for; `foe.piecesPerExtraPlayer` (2) was left as it is, as the designer named health and strength.
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.

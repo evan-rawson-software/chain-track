@@ -567,9 +567,9 @@ for every party size and every height it can meet on the floors where it appears
 so a change to a pool can fail the content test. The enemy's pieces are a percent as strong as
 written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. Against a bigger
 party an enemy has its one-player health and `enemyHealthExtraPlayerPercent` of it again for every player beyond
-the first (30 in `content/rules.json`), and its pieces are `foe.strengthPerExtraPlayerPercent` (16) points
+the first (22 in `content/rules.json`), and its pieces are `foe.strengthPerExtraPlayerPercent` (12) points
 stronger for each: tuned so parties win a little more often than a lone player, about 40–50% (the owner's
-answer of 2026-12-13; the numbers are proposed). Every
+answer of 2026-12-13; eased for parties the same day, "Ease enemies for parties"; the numbers are proposed). Every
 amount (health 200 a player, damage, block and the rest) was multiplied by 5 on 2026-12-12 (the owner's
 decision) so that this percent, not the least a hit can do (1), decides how hard an enemy hits; the
 strength rules' weights in `strength.ts` were multiplied with them. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and
