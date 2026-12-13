@@ -322,10 +322,12 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   blue for block. Orange, purple and green for the rest are a proposal (`EFFECT_COLOR` in
   `draw.ts`; `mainEffect` in `content.ts` picks the effect). A new kind of effect needs a colour
   there. A player's colour is only a dot on their pieces, shown when several play. The owner also
-  asked for tabs and sockets to stand out: tab squares are filled with the connector's colour (with a white
-  mark shaped by it: a triangle for red, a dot for blue, a square for green) and socket squares ringed in it, and a
-  link on the board is a short bridge across the edge between them (proposed, 2026-12-13; `connectorMarks` in
-  `draw.ts`). A piece's icons go on a plain cell, or else in a socket square's ring.
+  asked for tabs and sockets to stand out, and then (2026-12-13) for them to be more minimalist: "Dot and ring"
+  (decided): a tab square shows one small solid dot in its connector's colour, a socket square one small hollow ring,
+  no fills and no white shapes, and a link on the board is a thin line in the tab's colour between them
+  (`connectorMarks` in `draw.ts`; `.tab-dot`, `.socket-ring`, `.link-line`, which `snap` flickers). Proposed: the marks
+  sit in the bottom right corner of the square with a thin dark edge, so a link line runs along the squares' bottom or
+  right side; the icons go on a plain cell, or else in the handle, moved up and left and a little smaller there.
 
 ## The board
 

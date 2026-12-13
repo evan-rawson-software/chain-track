@@ -1,7 +1,8 @@
 // Drawing the board and its pieces as SVG. Each piece is one continuous outline:
 // its cells joined into a single shape with rounded corners. Since 2026-12-13 (tabs and sockets as whole squares)
-// each connector is one of its cells: a tab square is filled with its colour and a socket square ringed in it
-// (proposed), and a link on the board is a short bridge across the edge between a tab square and a socket square.
+// each connector is one of its cells. The owner's "Dot and ring" (2026-12-13, decided): a tab square shows one small
+// solid dot in its colour, a socket square one small hollow ring, with no fills and no white shapes, and a link is a
+// thin line between them. Where they sit (the bottom right corner of the square) and their sizes are proposed.
 
 import { onBoard, OPPOSITE, shapeOf, STEP } from '../rules';
 import type { Board, ChainStep, Connector, Defs, Effect, Line, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
@@ -77,9 +78,6 @@ export function foeColor(enemyId: string): string {
 const DROP = 0.075;
 
 const CORNER = 0.14; // how far each corner of a piece is rounded
-/** How far a connector square's mark sits inside its cell, as a share of a cell. */
-const INSET = 0.12;
-
 const SIDES_CLOCKWISE: Side[] = ['N', 'E', 'S', 'W'];
 
 /** Walk clockwise round a shape's cells and build its outline, closed, with rounded corners. */
@@ -127,37 +125,39 @@ function outlineOf(cells: { x: number; y: number }[], cell: number): string {
 }
 
 /**
- * The small white mark in a tab square, shaped by its colour so the colours can be told apart without colour
- * (as the knobs' heads were before 2026-12-13, and as on the connector chips): a triangle for red, a round dot for
- * blue, a square for green.
+ * A connector's mark (the owner's "Dot and ring", 2026-12-13): small, in the bottom right corner of its square
+ * (proposed), so the icons keep the middle and the countdown's dots, the owner's dot and the pin (the other three
+ * corners of the handle) stay clear. Its radius has a floor so it still shows on the smallest pictures.
  */
-function tabMark(type: Connector, cx: number, cy: number, cell: number): string {
-  const r = cell * 0.11;
-  const edge = `fill="#ffffff" stroke="${INK}" stroke-width="${cell * 0.035}"`;
-  if (type === 'tide') return `<circle cx="${cx}" cy="${cy}" r="${r}" ${edge}/>`;
-  if (type === 'ember') return `<path d="M${cx} ${cy - r * 1.35}L${cx + r * 1.3} ${cy + r * 1.05}L${cx - r * 1.3} ${cy + r * 1.05}Z" ${edge} stroke-linejoin="round"/>`;
-  return `<rect x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" rx="${r * 0.25}" ${edge}/>`;
-}
+const markR = (cell: number): number => Math.max(cell * 0.11, 2.2);
+/** The mark's centre, from the top left of its square: the same across and down. */
+const markAt = (cell: number): number => cell - markR(cell) - cell * 0.13;
+/** The dark edge round a dot, a ring and a link line, so each reads on a piece of any colour. */
+const markEdge = (cell: number): number => Math.max(cell * 0.035, 0.9);
+/** How far out a mark reaches from its centre, its dark edge included: where a link line stops. */
+const markReach = (cell: number): number => markR(cell) * 1.21 + markEdge(cell) * 0.8;
 
 /**
- * The marks that show which squares are connectors and their colour: every tab square is filled with its colour
- * (with a white mark shaped by the colour), and every socket square is ringed with a thick band of its colour. Both
- * have a dark edge, so they read on a piece of any colour. Plain squares have none.
+ * The marks that show which squares are connectors and their colour: a small solid dot in a tab square and a small
+ * hollow ring in a socket square, each in its colour with a thin dark edge; the square keeps the piece's own colour.
+ * Plain squares have none.
  */
 function connectorMarks(ports: Port[], cell: number, kind: Port['kind']): string {
   let out = '';
-  const inset = cell * INSET;
-  const size = cell - inset * 2;
+  const r = markR(cell);
+  const at = markAt(cell);
+  const edge = markEdge(cell);
   for (const port of ports) {
     if (port.kind !== kind) continue;
     const color = CONNECTOR_COLOR[port.type];
-    const [x, y] = [port.x * cell + inset, port.y * cell + inset];
+    const cx = port.x * cell + at;
+    const cy = port.y * cell + at;
     out +=
       kind === 'socket'
-        ? `<rect class="socket-sq" x="${x}" y="${y}" width="${size}" height="${size}" rx="${cell * 0.12}" fill="none" stroke="${INK}" stroke-width="${cell * 0.15}"/>` +
-          `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${cell * 0.12}" fill="none" stroke="${color}" stroke-width="${cell * 0.085}"/>`
-        : `<rect class="tab-sq" x="${x}" y="${y}" width="${size}" height="${size}" rx="${cell * 0.12}" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.055}"/>` +
-          tabMark(port.type, port.x * cell + cell / 2, port.y * cell + cell / 2, cell);
+        ? // A band of colour between two thin dark edges, the piece's own colour showing through the middle.
+          `<circle class="socket-ring" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${INK}" stroke-width="${r * 0.42 + edge * 1.6}"/>` +
+          `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${r * 0.42}"/>`
+        : `<circle class="tab-dot" cx="${cx}" cy="${cy}" r="${r * 1.1}" fill="${color}" stroke="${INK}" stroke-width="${edge}"/>`;
   }
   return out;
 }
@@ -186,9 +186,9 @@ function glyphs(effects: Effect[]): Glyph[] {
  * side, more in rows of two. Two icons go one above the other when `stacked`,
  * which is when a socket takes room at the side.
  */
-function label(effects: Effect[], cx: number, cy: number, cell: number, stacked = false): string {
+function label(effects: Effect[], cx: number, cy: number, cell: number, stacked = false, scale = 1): string {
   const list = glyphs(effects);
-  const size = cell * (list.length === 1 ? 0.44 : list.length === 2 ? 0.34 : 0.29);
+  const size = cell * scale * (list.length === 1 ? 0.44 : list.length === 2 ? 0.34 : 0.29);
   const gap = size * 1.08;
   const rows = Math.ceil(list.length / 2);
   let out = '';
@@ -207,14 +207,17 @@ function label(effects: Effect[], cx: number, cy: number, cell: number, stacked 
 }
 
 /**
- * Where to centre the label: in the handle cell when it is plain, else in the first plain cell, else in a socket
- * square (whose ring leaves its middle clear). Never in a tab square, which is filled with its colour.
+ * Where to centre the label: in the handle cell when it is plain, else in the first plain cell, else in the handle,
+ * whatever it is. In a connector square (proposed) the label moves up and left and is a little smaller (`scale`), clear
+ * of the mark in the bottom right corner and of the link lines that run from it along the square's bottom and right.
  */
-function labelCentre(cells: { x: number; y: number }[], ports: Port[], handle: { x: number; y: number }, cell: number): { x: number; y: number; stacked: boolean } {
+function labelCentre(cells: { x: number; y: number }[], ports: Port[], handle: { x: number; y: number }, cell: number): { x: number; y: number; stacked: boolean; scale: number; marked: boolean } {
   const portOf = (c: { x: number; y: number }) => ports.find((p) => p.x === c.x && p.y === c.y);
   const ordered = [handle, ...cells.filter((c) => c.x !== handle.x || c.y !== handle.y)];
-  const at = ordered.find((c) => !portOf(c)) ?? ordered.find((c) => portOf(c)?.kind === 'socket') ?? handle;
-  return { x: at.x * cell + cell / 2, y: at.y * cell + cell / 2, stacked: false };
+  const plain = ordered.find((c) => !portOf(c));
+  const at = plain ?? handle;
+  const shift = plain ? 0 : cell * 0.08;
+  return { x: at.x * cell + cell / 2 - shift, y: at.y * cell + cell / 2 - shift, stacked: false, scale: plain ? 1 : 0.86, marked: !plain };
 }
 
 /** A small picture of one piece on its own, for the spare pieces and the detail panel. */
@@ -230,10 +233,10 @@ export function pieceSvg(def: PieceDef, rot: Rot, cell: number, showHandle = fal
     `<svg viewBox="${-pad} ${-pad} ${w} ${h}" width="${w}" height="${h}" class="piece-svg" aria-hidden="true">` +
     `<path d="${outline}" transform="translate(0 ${cell * DROP})" fill="${INK}"/>` +
     `<path d="${outline}" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.06}" stroke-linejoin="round"/>` +
+    (def.anchor ? `<circle cx="${at.x}" cy="${at.y}" r="${cell * (at.marked ? 0.34 : 0.4)}" fill="none" stroke="${INK}" stroke-width="${cell * 0.05}" stroke-dasharray="${cell * 0.1} ${cell * 0.08}"/>` : '') +
+    label(def.effects, at.x, at.y, cell, at.stacked, at.scale) +
     connectorMarks(shape.ports, cell, 'socket') +
     connectorMarks(shape.ports, cell, 'tab') +
-    (def.anchor ? `<circle cx="${at.x}" cy="${at.y}" r="${cell * 0.4}" fill="none" stroke="${INK}" stroke-width="${cell * 0.05}" stroke-dasharray="${cell * 0.1} ${cell * 0.08}"/>` : '') +
-    label(def.effects, at.x, at.y, cell, at.stacked) +
     (showHandle ? `<circle cx="${shape.handle.x * cell + cell * 0.2}" cy="${shape.handle.y * cell + cell * 0.2}" r="${cell * 0.08}" fill="#fff" stroke="${INK}" stroke-width="${cell * 0.03}"/>` : '') +
     '</svg>'
   );
@@ -335,7 +338,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   for (const b of bands) out += `<rect class="aim" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="${b.color}" fill-opacity="${b.waiting ? 0.14 : 0.32}" pointer-events="none"/>`;
 
   // Pieces: every shadow first, so that no shadow falls across another piece; then the bodies; then
-  // the tab squares and the bridges of the links, so that every link can be seen.
+  // the tab squares' dots and the links' lines, so that every link can be seen.
   let shadows = '';
   let bodies = '';
   let overlays = '';
@@ -365,11 +368,11 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     // A lighter copy of the piece, hidden until it fires: then it is uncovered from left to right, like a bar filling,
     // over the time the spark takes to cross it. It lies under the icons so they stay sharp.
     bodies += `<path class="wipe" d="${outline.d}" pointer-events="none"/>`;
-    bodies += connectorMarks(shape.ports, CELL, 'socket');
-    if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
+    if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * (at.marked ? 0.34 : 0.4)}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
     if (isJammed) bodies += iconAt('jam', at.x - 9, at.y - 4, 18, INK);
     // No number for the firing order: the owner had it removed. The order is read by following the spark from piece to piece.
-    else bodies += label(p.def.effects, at.x, at.y, CELL, at.stacked);
+    else bodies += label(p.def.effects, at.x, at.y, CELL, at.stacked, at.scale);
+    bodies += connectorMarks(shape.ports, CELL, 'socket');
     // With several players, a dot in the owner's colour in the corner of the handle cell says whose piece it is.
     if (!view.foe && board.benches.length > 1) {
       bodies += `<circle cx="${shape.handle.x * CELL + 10}" cy="${shape.handle.y * CELL + 10}" r="5.5" fill="${OWNER_COLOR[p.owner]}" stroke="${INK}" stroke-width="2"/>`;
@@ -382,27 +385,27 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     }
     bodies += '</g>';
 
-    // Over everything: the tab squares in their colours, and a bridge across the edge to each socket square a tab
-    // square feeds (proposed, 2026-12-13), in the tab's colour with a white rim.
-    let rims = '';
+    // Over everything: the tab squares' dots, and a thin line in the tab's colour from each dot across the shared edge
+    // to the ring of every socket square it feeds ("Dot and ring", 2026-12-13), stopping at the edge of each.
+    let lines = '';
+    const reach = markReach(CELL);
+    const at0 = markAt(CELL);
     for (const link of view.links) {
       if (link.from !== p.uid) continue;
       const port = shape.ports.find((q) => q.kind === 'tab' && q.x === link.x - p.placed.x && q.y === link.y - p.placed.y);
       if (!port) continue;
       const { dx, dy } = STEP[link.side];
-      const mx = (port.x + 0.5 + dx / 2) * CELL;
-      const my = (port.y + 0.5 + dy / 2) * CELL;
-      // Long across the edge, short along it.
-      const [w, h] = dx !== 0 ? [CELL * 0.44, CELL * 0.3] : [CELL * 0.3, CELL * 0.44];
-      const box = `x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}" rx="${CELL * 0.08}"`;
-      rims += `<rect class="bridge" ${box} fill="${CONNECTOR_COLOR[port.type]}" stroke="${INK}" stroke-width="2.4"/>`;
-      // `rim`, and the piece it links into: after a drop, the links a piece makes flicker (`snap` in feel.ts).
-      rims += `<rect class="rim" data-to="${link.to}" x="${mx - w / 2 + 3}" y="${my - h / 2 + 3}" width="${w - 6}" height="${h - 6}" rx="${CELL * 0.05}" fill="none" stroke="#ffffff" stroke-width="2.6"/>`;
+      const [x0, y0] = [port.x * CELL + at0 + dx * reach, port.y * CELL + at0 + dy * reach];
+      const [x1, y1] = [(port.x + dx) * CELL + at0 - dx * reach, (port.y + dy) * CELL + at0 - dy * reach];
+      const ends = `x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}"`;
+      lines += `<line class="link-edge" ${ends} stroke="${INK}" stroke-width="${CELL * 0.11}" stroke-linecap="round"/>`;
+      // `link-line`, and the piece it links into: after a drop, the links a piece makes flicker (`snap` in feel.ts).
+      lines += `<line class="link-line" data-to="${link.to}" ${ends} stroke="${CONNECTOR_COLOR[port.type]}" stroke-width="${CELL * 0.05}" stroke-linecap="round"/>`;
     }
     // A countdown's dots go over the tabs, so a tab never hides one.
     const countdown = view.pips?.[p.uid];
     const dots = countdown ? pips(shape.handle, countdown.left, countdown.of) : '';
-    overlays += `<g pointer-events="none" data-of="${p.uid}" ${move}${hit ? '' : ' opacity="0.55"'}>${connectorMarks(shape.ports, CELL, 'tab')}${rims}${dots}</g>`;
+    overlays += `<g pointer-events="none" data-of="${p.uid}" ${move}${hit ? '' : ' opacity="0.55"'}>${lines}${connectorMarks(shape.ports, CELL, 'tab')}${dots}</g>`;
   }
   out += shadows + bodies + overlays;
 
