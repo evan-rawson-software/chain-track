@@ -33,6 +33,8 @@ import type { Buy, LongPlan, Place, WalkPlan } from './plan';
  *   (what each side has lost this round), for the spark show (2026-12-12)
  * - screen feel (2026-12-12): `.strip-coins` (the coin counter, which counts to its new amount), `.reward .piece-card` and
  *   `.piece-card.trophy` (the beaten enemy's own piece, last, in its trophy frame), and the end of a fight's ending (`.end-flash`)
+ * - the screens' moving transitions (feel.ts) are View Transitions, whose animations are on `::view-transition` pseudo-elements
+ * - an event's choices are `.choice-button`; the party's health above them is the meter named "Party health" (2026-12-12)
  */
 const RUN_KEY = 'chain-run-v2';
 
@@ -75,6 +77,7 @@ const shots = new WeakMap<TestInfo, number>();
  */
 async function look(page: Page, info: TestInfo, name: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
+  await settled(page);
   expect(errors.get(page) ?? [], `errors by "${name}"`).toEqual([]);
   if (phone(info)) {
     const wide = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: window.innerWidth }));
@@ -89,6 +92,34 @@ async function look(page: Page, info: TestInfo, name: string): Promise<void> {
   shots.set(info, n);
   const which = info.title.split(':')[0].replace(/\W+/g, '-');
   await page.screenshot({ path: join(info.project.testDir, 'out', `${info.project.name}-${which}-${String(n).padStart(2, '0')}-${name}.png`), fullPage: true });
+}
+
+/**
+ * A new screen moves into place over the old one (feel.ts, the View Transitions API): wait until it has, so that a
+ * screenshot shows the screen and not the two screens crossing.
+ */
+async function settled(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => !((a.effect as KeyframeEffect | null)?.pseudoElement ?? '').startsWith('::view-transition')),
+  );
+}
+
+/**
+ * The party's health is seen at every event, above its choices (the owner's words of 2026-12-12: "You need to be able
+ * to see your health at rest sites"): the meter is in the window and says the health the run has.
+ */
+async function healthShown(page: Page, name: string): Promise<void> {
+  await settled(page);
+  const run = await runOf(page);
+  const meter = page.getByRole('meter', { name: 'Party health' });
+  await expect(meter, `the party's health on "${name}"`).toBeVisible();
+  await expect(meter).toHaveText(`${run.health} / ${run.maxHealth}`);
+  const seen = await meter.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const choice = document.querySelector('.choice-button')?.getBoundingClientRect();
+    return { inside: r.top >= 0 && r.bottom <= window.innerHeight, near: !choice || Math.abs(choice.top - r.bottom) < 40 };
+  });
+  expect(seen, `the party's health in the window and by the choices on "${name}"`).toEqual({ inside: true, near: true });
 }
 
 /**
@@ -388,9 +419,11 @@ test('the long walk: menu, starting shop, fight, reward, shop, event, leave and 
   await expect(page.getByRole('heading', { name: 'The map' })).toBeVisible();
   await travelTo(page, walk.event.index, 'Event');
   await expect(page.getByRole('heading', { name: walk.event.name })).toBeVisible();
+  await healthShown(page, 'event');
   await look(page, info, 'event');
   await page.getByRole('button', { name: walk.event.label }).click();
   await expect(page.getByText(walk.event.outcome)).toBeVisible();
+  await healthShown(page, 'event-chosen');
   await look(page, info, 'event-chosen');
   await page.getByRole('button', { name: 'Move on' }).click();
   await expect(page.getByRole('heading', { name: 'The map' })).toBeVisible();
