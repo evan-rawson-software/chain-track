@@ -43,6 +43,8 @@ export interface StartPlan {
   fight: number;
   /** How long the fight lasts, in beats (2026-12-12: a fight has no rounds; it plays to its end by itself). */
   beats: number;
+  /** The party's block as the fight ends (block lasts the whole fight): over 0, the walk sees it on the health bar as the fight plays. */
+  block: number;
 }
 
 export interface LongPlan extends StartPlan {
@@ -122,12 +124,14 @@ function placeSpares(run: Run): { run: Run; places: Place[] } {
   return { run, places };
 }
 
-/** Travel to the fight at stop 1 and start it: it plays to its end. */
-function firstFight(run: Run): { run: Run; fight: number } | string {
+/** Travel to the fight at stop 1 and start it: it plays to its end. `block`: the party's block as it ended. */
+function firstFight(run: Run): { run: Run; fight: number; block: number } | string {
   const fight = placeOfKind(run, 'fight');
   if (fight === null) return 'no fight at stop 1';
-  run = must(must(run, { kind: 'travel', index: fight }), { kind: 'beginFight' });
-  return { run, fight };
+  const begun = applyAction(must(run, { kind: 'travel', index: fight }), content, { kind: 'beginFight' });
+  if (!begun.ok) throw new Error(`The plan's beginFight was refused: ${begun.reason}`);
+  const last = begun.value.events.filter((ev) => ev.type === 'piece').pop();
+  return { run: begun.value.run, fight, block: last?.type === 'piece' ? last.partyBlock : 0 };
 }
 
 /** A run as the lobby starts it with nothing chosen: the first class (and the classes after it for more seats), pieces can move. */
@@ -181,6 +185,7 @@ function longWalk(seed: number, take: boolean): string | LongPlan {
     places: placed.places,
     fight: fought.fight,
     beats,
+    block: fought.block,
     take,
     shop: { index: shopAt, buy: shopBuy?.buy ?? null },
     event: { index: eventAt, name: event.name, label: event.choices[index].label, outcome: event.choices[index].outcome },
@@ -196,7 +201,7 @@ function losingWalk(seed: number): string | StartPlan {
   const fought = firstFight(must(placed.run, { kind: 'leave' }));
   if (typeof fought === 'string') return fought;
   if (fought.run.fight?.result !== 'lost') return `first fight ${fought.run.fight?.result}`;
-  return { seed, buys: [first.buy], rerollAfter: null, places: placed.places, fight: fought.fight, beats: fought.run.fight.beats ?? 0 };
+  return { seed, buys: [first.buy], rerollAfter: null, places: placed.places, fight: fought.fight, beats: fought.run.fight.beats ?? 0, block: fought.block };
 }
 
 /** The first seed from 1 on that goes the way the walk needs. */

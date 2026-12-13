@@ -105,7 +105,7 @@ export type Cue =
   | { kind: 'punch'; at: number; side: SideName; uid: string; power: number }
   /**
    * What a piece does flies from it (`from`, in cells of its own board) to where it lands: the other side's health bar, its
-   * own side's block counter or bar, or the lines it aims at on the other board (`lanes`, with `to` their middle in cells).
+   * own side's block bar or health bar, or the lines it aims at on the other board (`lanes`, with `to` their middle in cells).
    * It lands at `end`, when its number, counter or marks show. `size` is its share of the target's full health, 0 to 1.
    * Left out under reduced motion, where everything lands as the piece fires.
    */
@@ -137,7 +137,7 @@ export type Cue =
   | { kind: 'marks'; at: number; side: SideName; marks: Marks }
   /** A health bar moves. */
   | { kind: 'bar'; at: number; side: SideName; health: number; max: number }
-  /** A block counter changes. `gain` when it goes up: the counter pops. */
+  /** A side's block changes (the blue bar on its health bar). `gain` when it goes up: the bar pops. */
   | { kind: 'block'; at: number; side: SideName; value: number; gain?: boolean }
   /**
    * A number shows on a health bar where the hit lands: what that side lost or gained at this moment. `size`, 0 to 1, is
@@ -259,7 +259,7 @@ export function direct(input: DirectorInput): Cue[] {
   let ends = 0;
   /** The latest moment anything lands: the fight does not end before it. */
   let latest = 0;
-  /** The bars, block counters, numbers and their weight for a moment. `hit`: it came from pieces or burn, not fatigue. */
+  /** The bars, the block on them, numbers and their weight for a moment. `hit`: it came from pieces or burn, not fatigue. */
   const state = (at: number, health: Record<SideName, number>, block: Record<SideName, number> | null, hit: boolean) => {
     latest = Math.max(latest, at);
     let held = false;
@@ -433,7 +433,7 @@ function middlesOf(board: Board, defs: Defs): Map<string, { x: number; y: number
   );
 }
 
-/** What flies from a piece that fires, one bolt for each place it lands: the opponent's bar, its own bar or block counter, or lines on the opponent's board. */
+/** What flies from a piece that fires, one bolt for each place it lands: the opponent's bar, its own bar or block bar, or lines on the opponent's board. */
 function boltsOf(ev: PieceEvent, onto: Board, max: Record<SideName, number>): Pick<Extract<Cue, { kind: 'bolt' }>, 'target' | 'onto' | 'to' | 'tone' | 'size'>[] {
   const own = ev.side;
   const other: SideName = own === 'party' ? 'foe' : 'party';
@@ -668,7 +668,7 @@ export function endingOf(input: EndingInput): Cue[] {
 const EMPTY: Marks = { jamColumns: [], jamRows: [], cutColumns: [], cutRows: [] };
 
 /**
- * The cues that leave the stage as the fight left it, all at time 0: for each side the last bar, block counter, marks
+ * The cues that leave the stage as the fight left it, all at time 0: for each side the last bar, block, marks
  * and tally (and, for an ending, an emptied or greyed board and its new rows), the last words, the summary, and the end. What only moves (sparks, fills, numbers, bolts) is left out. For Skip.
  */
 export function endState(cues: Cue[]): Cue[] {

@@ -1,7 +1,7 @@
 // The player: shows a fight that the rules have already played (2026-12-12: fights have no rounds; each side's spark
 // starts again on its own timer until one side falls). It asks the director for the fight's cues and plays them
 // against the stage in one requestAnimationFrame loop: the sparks run, pieces fill and punch as they are crossed, what
-// they do flies to where it lands, the bars, numbers, block counters and jams follow, and the ticker says what each
+// they do flies to where it lands, the bars, numbers, the block on the bars and jams follow, and the ticker says what each
 // piece did. Speed (which can change while the fight plays), Skip, hit-stops and reduced motion are handled here and
 // nowhere else. When the last cue has played, the fight goes into the Combat log and the screen takes over again.
 //
@@ -256,7 +256,7 @@ export function makePlayer(app: App, stage: Stage) {
         if (launching.length === 0) return;
         const ways = launching.map((cue) => {
           const from = stage.onScreen(cue.side, cue.from.x, cue.from.y);
-          const to = cue.onto === 'bar' ? stage.barEdge(cue.target) : cue.onto === 'block' ? stage.chipPoint(cue.target) : cue.to ? stage.onScreen(cue.target, cue.to.x, cue.to.y) : null;
+          const to = cue.onto === 'bar' ? stage.barEdge(cue.target) : cue.onto === 'block' ? stage.blockPoint(cue.target) : cue.to ? stage.onScreen(cue.target, cue.to.x, cue.to.y) : null;
           return { cue, from, to };
         });
         launching = [];
@@ -377,9 +377,9 @@ export function makePlayer(app: App, stage: Stage) {
         hold = null;
       }
 
-      /** A block counter pops as it goes up. */
+      /** A side's block bar pops as it goes up: it swells upwards from the health bar it rides on, and settles. */
       function pop(el: Element): void {
-        if (!reduced) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.28)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+        if (!reduced) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04, 1.3)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
       }
 
       // ---- the endings ----
@@ -542,7 +542,7 @@ export function makePlayer(app: App, stage: Stage) {
             break;
           case 'block':
             stage.setBlock(cue.side, cue.value);
-            if (cue.gain) pop(stage.blockChip(cue.side));
+            if (cue.gain) pop(stage.block(cue.side));
             break;
           case 'float': {
             const el = stage.float(cue.side, cue.text, cue.tone, cue.size, cue.place);

@@ -18,6 +18,8 @@
   --yellow: #ffd23f;
   --mint: #7df2a8;
   --red: #f03e5a;
+  /* Block: the blue of a block piece (BLUE in draw.ts), and of the block riding on a health bar. */
+  --block: #6cb8ff;
   /* Reds and greens dark enough to read as text on a white card. */
   --bad: #b3142e;
   --good: #0f7a43;
@@ -459,11 +461,60 @@ button:disabled {
   color: var(--ink);
 }
 
+/*
+ * A side's block in a fight (the owner's words, 2026-12-13: "Display block as a blue bar over top of the health bar";
+ * the look is proposed): a blue bar riding on the top edge of the health bar, from the end its health fills from, as
+ * long as the block's share of full health (--share, set by `setBlock` in stage.ts; at most the whole bar), never
+ * shorter than its number, which sits at the bar's outer end. It is above the bar, not over the health, so both read at
+ * once however much block piles up. Hidden while the side has none. It grows and shrinks as the health does.
+ */
+.stage-bar {
+  margin-top: 13px;
+}
+
+.block-bar {
+  position: absolute;
+  z-index: 2;
+  left: -3px;
+  /* Its bottom edge lies over the health bar's top edge. */
+  bottom: calc(100% - 1px);
+  width: calc((100% + 6px) * var(--share, 0));
+  min-width: max-content;
+  height: 18px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  background: var(--block);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transform-origin: left bottom;
+  transition: width 0.3s ease;
+}
+
+.block-bar.zero {
+  visibility: hidden;
+}
+
+.block-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.block-n .icon {
+  vertical-align: 0;
+}
+
 .float {
   /*
    * A number where a hit lands: on the bar, at the edge of what is left (--at, the health after it as a share of full
    * health), sized by the hit's share of full health (--size, 0 to 1). It pops in place rather than rising, so it stays
-   * clear of the block counter above the bar. The player puts it there and takes it away.
+   * clear of the block riding on the bar. The player puts it there and takes it away.
    */
   position: absolute;
   left: calc(var(--at, 0.9) * 100%);
@@ -508,7 +559,7 @@ button:disabled {
   }
 }
 
-/* What a side has lost to hits and burn in the fight, beside its block counter: from its first hit until the next fight starts. */
+/* What a side has lost to hits and burn in the fight, beside its name: from its first hit until the next fight starts. */
 .tally {
   display: inline-flex;
   align-items: center;
@@ -2515,13 +2566,20 @@ h2 .coins-beside {
   }
 
   :is(.screen-fight, .screen-arrange) :is(.enemy, .party-board) > .bar {
-    margin-top: 4px;
+    margin-top: 16px;
     height: 21px;
   }
 
-  /* The enemy's bar empties towards the middle, as the party's does. */
+  /* The enemy's bar empties towards the middle, as the party's does, and its block rides on it from the same end. */
   :is(.screen-fight, .screen-arrange) .enemy > .bar .fill {
     margin-left: auto;
+  }
+
+  :is(.screen-fight, .screen-arrange) .enemy > .bar .block-bar {
+    left: auto;
+    right: -3px;
+    justify-content: flex-end;
+    transform-origin: right bottom;
   }
 
   /* The enemy's bar empties the other way here, so its numbers sit at the other end of what is left. */
@@ -2529,7 +2587,7 @@ h2 .coins-beside {
     left: calc((1 - var(--at, 0.9)) * 100%);
   }
 
-  /* The enemy's tally sits by its block counter, which is at the middle of the screen here. */
+  /* The enemy's tally sits at the middle of the screen here, by the party's. */
   :is(.screen-fight, .screen-arrange) .enemy > .who .tally {
     margin-left: 0;
     margin-right: auto;

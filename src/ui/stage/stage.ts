@@ -60,8 +60,13 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     return { wrap, art, sparks, drawn: '', last: null, marks: null, pieces: new Map() };
   }
 
-  function chip(id: string, label: string): HTMLElement {
-    return h('span', { class: 'chip block-chip zero', id, title: label }, icon('block'), h('span', { class: 'n' }, '0'));
+  /**
+   * A side's block (the owner's words, 2026-12-13: "Display block as a blue bar over top of the health bar"): a blue bar
+   * riding on the top edge of the side's health bar, from the end the health fills from, as long as the block's share of
+   * full health (up to the whole bar), with the block's number in it. Hidden while the side has none. The look is proposed.
+   */
+  function blockBar(id: string, label: string): HTMLElement {
+    return h('div', { class: 'block-bar zero', id, title: `${label}: 0` }, h('span', { class: 'block-n' }, icon('block'), h('span', { class: 'n' }, '0')));
   }
 
   /** What a side has lost to hits and burn in the fight, beside its name: hidden until the first hit of a fight, kept until the next fight starts. */
@@ -69,8 +74,9 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     return h('span', { class: 'tally', id, hidden: true }, h('span', { class: 'n' }, '0'));
   }
 
-  function bar(id: string, cls: string): HTMLElement {
-    return h('div', { class: `bar ${cls}`, id }, h('div', { class: 'fill' }), h('span', { class: 'bar-text' }));
+  /** A side's health bar, with its block riding on it (`block`). */
+  function bar(id: string, cls: string, block: HTMLElement): HTMLElement {
+    return h('div', { class: `bar stage-bar ${cls}`, id }, h('div', { class: 'fill' }), h('span', { class: 'bar-text' }), block);
   }
 
   /** The parts that stay. Made again only for another fight. */
@@ -82,12 +88,12 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     foe.wrap.dataset.vt = 'place';
     party.wrap.dataset.vt = 'board';
     const enemyName = h('h2', {});
-    const enemyWho = h('div', { class: 'who' }, enemyName, tally('enemy-tally'), chip('enemy-block', 'Enemy block'));
-    const enemyBar = bar('enemy-health', 'enemy-bar');
+    const enemyWho = h('div', { class: 'who' }, enemyName, tally('enemy-tally'));
+    const enemyBar = bar('enemy-health', 'enemy-bar', blockBar('enemy-block', 'Enemy block'));
     const enemy = h('section', { class: 'enemy panel' });
     const ticker = h('div', { class: 'ticker', id: 'ticker', 'aria-live': 'polite' });
-    const partyWho = h('div', { class: 'who' }, h('h2', {}, 'Party'), tally('party-tally'), chip('party-block', 'Party block'));
-    const partyBar = bar('party-health', 'party-bar');
+    const partyWho = h('div', { class: 'who' }, h('h2', {}, 'Party'), tally('party-tally'));
+    const partyBar = bar('party-health', 'party-bar', blockBar('party-block', 'Party block'));
     const partyPanel = h('section', { class: 'board-panel panel party-board' });
     const side = h('div', { class: 'col-side' });
     const main = h('div', { class: 'col-main' });
@@ -183,21 +189,33 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     return s.pieces.get(uid) ?? null;
   }
 
-  // ---- the health bars, block counters, numbers and words ----
+  // ---- the health bars, the block on them, numbers and words ----
+
+  /** Each side's full health and block as last set, so the block's bar can be as long as its share of full health. */
+  const held: Record<SideName, { max: number; block: number }> = { party: { max: 0, block: 0 }, foe: { max: 0, block: 0 } };
 
   function setBar(side: SideName, value: number, max: number): void {
-    const el = side === 'party' ? ready().partyBar : ready().enemyBar;
+    const el = barOf(side);
     el.querySelector<HTMLElement>('.fill')!.style.width = `${Math.max(0, Math.min(100, (value / max) * 100))}%`;
     el.querySelector<HTMLElement>('.bar-text')!.textContent = `${value} / ${max}`;
+    if (held[side].max !== max) {
+      held[side].max = max;
+      setBlock(side, held[side].block);
+    }
   }
 
+  /** A side's block: the blue bar on its health bar, as long as the block's share of full health (at most the whole bar), with its number. */
   function setBlock(side: SideName, value: number): void {
-    const chipEl = blockChip(side);
-    chipEl.querySelector('.n')!.textContent = String(value);
-    chipEl.classList.toggle('zero', value === 0);
+    held[side].block = value;
+    const el = blockOf(side);
+    const max = held[side].max;
+    el.style.setProperty('--share', (max > 0 ? Math.max(0, Math.min(1, value / max)) : 0).toFixed(4));
+    el.querySelector('.n')!.textContent = String(value);
+    el.title = `${side === 'party' ? 'Party' : 'Enemy'} block: ${value}`;
+    el.classList.toggle('zero', value === 0);
   }
 
-  const blockChip = (side: SideName): HTMLElement => (side === 'party' ? ready().partyWho : ready().enemyWho).querySelector<HTMLElement>('.block-chip')!;
+  const blockOf = (side: SideName): HTMLElement => barOf(side).querySelector<HTMLElement>('.block-bar')!;
   const barOf = (side: SideName): HTMLElement => (side === 'party' ? ready().partyBar : ready().enemyBar);
 
   /** What a side has lost to hits and burn in the fight, or null to hide it (as a fight starts). */
@@ -221,8 +239,8 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
   }
 
   /**
-   * Where things fly to, on the screen (for the overlay): the edge of what is left of a side's health bar, or its block
-   * counter. Reading these makes the browser lay the page out, so the player reads them once a moment at most.
+   * Where things fly to, on the screen (for the overlay): the edge of what is left of a side's health bar, or the end of
+   * the block on it. Reading these makes the browser lay the page out, so the player reads them once a moment at most.
    */
   function barEdge(side: SideName): { x: number; y: number } {
     const bar = barOf(side).getBoundingClientRect();
@@ -232,9 +250,13 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     return { x: edge, y: bar.top + bar.height / 2 };
   }
 
-  function chipPoint(side: SideName): { x: number; y: number } {
-    const box = blockChip(side).getBoundingClientRect();
-    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  /** The far end of a side's block bar, where block lands (with none, the bar's number is still laid out where it will show). */
+  function blockPoint(side: SideName): { x: number; y: number } {
+    const bar = barOf(side).getBoundingClientRect();
+    const box = blockOf(side).getBoundingClientRect();
+    // A block bar that starts from the right of its health bar (the enemy's on a phone) ends on its left.
+    const end = bar.right - box.right > box.left - bar.left ? box.right : box.left;
+    return { x: end, y: box.top + box.height / 2 };
   }
 
   /** What a big hit on a side shakes: its board and its health bar. */
@@ -354,12 +376,13 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     punched,
     setBar,
     setBlock,
-    blockChip,
+    /** A side's block bar, on its health bar. */
+    block: blockOf,
     bar: barOf,
     setTally,
     float,
     barEdge,
-    chipPoint,
+    blockPoint,
     shaken,
     setTicker,
     frame,

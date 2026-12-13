@@ -227,7 +227,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   **The spark show** (built 2026-12-12, the owner's "Full show"; the details are proposed): the spark
   grows and glows with its Charge (`power` on a `spark` cue); each piece punches as it fires, a little
   harder than the one before it (`punch`); what it does flies from it to where it lands (`bolt`: the
-  other side's bar, its own block counter or bar, or the lines it aims at) and lands `FLIGHT` of a beat
+  other side's bar, its own block bar or health bar, or the lines it aims at) and lands `FLIGHT` of a beat
   later, when the bar, number, counter or hatching change; a jam or a cut sweeps its lines (`sweep`); a
   cut or a sever puffs where the spark loses its Charge or stops (`puff`); burn and thorns flicker the
   bar of the side that pays (`sting`; burn as that side's spark starts again); a smash slams down its lines, and a guard that stops it punches
@@ -275,11 +275,19 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   it begins nothing on the board can be moved (below).
 - **On a wide screen the party's health is above its board, as the enemy's is above the enemy's**
   (the owner's request of 2026-12-11): before and in a fight, the stage's party card (`partyCard` in
-  `stage/stage.ts`: the "Party" line with its block counter and the health bar, made like the
+  `stage/stage.ts`: the "Party" line with its tally and the health bar, made like the
   enemy's) has them at the top of the board's section; there is no separate party card. On a phone
   the owner chose the one-screen fight instead (2026-12-12): the same elements are laid out with
   both bars at the top (see above). Keep the ids `party-health`, `party-block`, `enemy-health` and
   `enemy-block`, and the stage's `setBar` and `setBlock`, which tests and tools look for.
+- **Block is a blue bar on the health bar** (the owner's words, 2026-12-13: "Display block as a blue
+  bar over top of the health bar"; the look is proposed, docs/DESIGN.md "Block as a blue bar on the
+  health bar"). There is no block chip: each side's block is `.block-bar` (`#party-block`,
+  `#enemy-block`) inside its health bar (`#party-health`, `#enemy-health`), riding on the bar's top
+  edge in the block blue (`--block`, BLUE in `draw.ts`), as long as the block's share of full health
+  (at most the bar), from the end the health fills from, with its number (`.n`) at the outer end,
+  hidden while the side has none. `setBlock` sets it (from the full health `setBar` was last given);
+  block flies to its far end (`blockPoint`). It moves as the health bar does, not under reduced motion.
 - **The way back to the menu is the small button at the top left** (`menuButton` in `parts.ts`),
   on every screen in a run. The owner had the "Leave for now" button removed from the buttons at
   the bottom.
