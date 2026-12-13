@@ -253,7 +253,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const twice = loops > 0 ? ` ${loops === 1 ? 'One piece takes the spark twice, so it fires twice.' : `${loops} pieces take the spark twice, so they fire twice.`}` : '';
     const status =
       onBoardCount === 0
-        ? 'The board is empty. Drag a piece to the gold arrow, with its socket facing the arrow.'
+        ? 'The board is empty. Drag a piece so a socket square is next to the gold arrow.'
         : reached === onBoardCount
           ? onBoardCount === 1
             ? '1 piece connected.'
@@ -408,7 +408,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const step = firings[0]?.s;
     const notes: HTMLElement[] = [];
     const sockets = def.ports.filter((port) => port.kind === 'socket').length;
-    if (sockets > 1) notes.push(h('li', {}, 'Fires once per socket the spark enters.'));
+    if (sockets > 1) notes.push(h('li', {}, 'Fires once per socket square the spark enters.'));
     if (step) {
       // The numbers are not drawn on the piece, so with Charge this is where they are: what it comes to where it stands now.
       // Its place in the order is not said. With no Charge nothing is added: the owner had the "Here:" line removed.

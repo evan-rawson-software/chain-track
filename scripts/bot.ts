@@ -4,27 +4,16 @@
 
 import {
   defOf,
+  hangings,
   makeRng,
   occupancy,
-  onBoard,
-  OPPOSITE,
+  openingsOf,
   pathOf,
   placePiece,
   playFight,
-  shapeOf,
   STEP,
 } from '../src/rules';
-import type { Adjustment, Board, Connector, Defs, Fight, Rot, Rules, Side } from '../src/rules';
-
-const ROTS: Rot[] = [0, 1, 2, 3];
-
-interface Opening {
-  x: number;
-  y: number;
-  /** The side of that cell a new piece's connector must be on. */
-  side: Side;
-  type: Connector | null;
-}
+import type { Adjustment, Board, Defs, Fight, Opening, Rules, Side } from '../src/rules';
 
 /**
  * How far into a fight the bot looks when it scores a board, in beats: about 23 seconds at normal speed, the length an
@@ -48,21 +37,9 @@ export function makeBot(defs: Defs, rules: Rules) {
     return damage - 1.5 * taken - (played.result === 'lost' ? 2500 : 0) + 0.5 * reached;
   }
 
-  /** Empty cells where a new piece's socket could link on: in front of an open tab, or at a source. */
+  /** Empty cells where a new piece's socket square could link on: beside an open tab square, or at a source. */
   function openings(board: Board): Opening[] {
-    const grid = occupancy(board, defs);
-    const free = (x: number, y: number) => x >= 0 && y >= 0 && x < board.width && y < board.height && grid[y * board.width + x] === null;
-    const out: Opening[] = [];
-    for (const s of board.sources) if (free(s.x, s.y)) out.push({ x: s.x, y: s.y, side: s.side, type: null });
-    for (const p of onBoard(board, defs)) {
-      for (const port of p.ports) {
-        if (port.kind !== 'tab') continue;
-        const x = port.x + STEP[port.side].dx;
-        const y = port.y + STEP[port.side].dy;
-        if (free(x, y)) out.push({ x, y, side: OPPOSITE[port.side], type: port.type });
-      }
-    }
-    return out;
+    return openingsOf(board, defs);
   }
 
   /** Room to build on: the free cells that can be reached from each open tab. Used when pieces will not be movable later. */
@@ -88,20 +65,10 @@ export function makeBot(defs: Defs, rules: Rules) {
     return Math.min(180, total * 10);
   }
 
-  /** Every way to put this piece so one of its connectors meets an opening. */
+  /** Every way to put this piece so one of its socket squares lies on an opening. */
   function attachments(board: Board, uid: string, at: Opening[]): Adjustment[] {
     const def = defOf(board, defs, uid);
-    const out: Adjustment[] = [];
-    for (const o of at) {
-      for (const rot of ROTS) {
-        const shape = shapeOf(def, rot);
-        for (const port of shape.ports) {
-          if (port.kind !== 'socket' || port.side !== o.side || (o.type !== null && port.type !== o.type)) continue;
-          out.push({ kind: 'place', uid, x: o.x - port.x + shape.handle.x, y: o.y - port.y + shape.handle.y, rot });
-        }
-      }
-    }
-    return out;
+    return at.flatMap((o) => hangings(def, o).map((h): Adjustment => ({ kind: 'place', uid, x: h.x, y: h.y, rot: h.rot })));
   }
 
   /**

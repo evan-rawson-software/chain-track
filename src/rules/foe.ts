@@ -4,7 +4,7 @@
 // changes it during the fight (the owner's decision, 2026-12-12: "Never during a fight").
 //
 // Every piece it adds is a copy (see copies.ts) rolled to fit where it goes: the
-// socket that takes the spark has the shape of the tab it hangs from (any shape
+// socket square that takes the spark lies beside the tab square it hangs from and has its colour (any colour
 // at an entry), and the rest of its connectors are rolled as any copy's are,
 // leaning by its effect only, since an enemy has no class. The copies are kept
 // on the board itself (`Board.defs`), so they go when the fight ends. A rare
@@ -14,12 +14,13 @@
 // simple pieces: none of its own, and nothing but plain damage and block by
 // the run's data.
 
-import { boardFrame, defOf, occupancy, onBoard, OPPOSITE, placePiece, shapeOf, STEP } from './board';
-import { baseOf, copyId, drawType, effectLeaning, rollPlaces, turnsBetween } from './copies';
+import { boardFrame, defOf, hangings, onBoard, openingsOf, placePiece } from './board';
+import type { Opening } from './board';
+import { baseOf, copyId, drawType, effectLeaning, rollPlaces } from './copies';
 import { makeRng } from './rng';
 import { isSimple, isThreat } from './strength';
 import type { Rng } from './rng';
-import type { Board, Connector, Defs, EnemyDef, PieceDef, Placed, Rot, Rules, Side, SimpleRule } from './types';
+import type { Board, Defs, EnemyDef, PieceDef, Rot, Rules, SimpleRule } from './types';
 
 /**
  * Threats (proposed, 2026-12-12): how many the enemy keeps on its board, and the party's board it aims them at.
@@ -118,61 +119,33 @@ function emptyFoe(rules: Rules, players: number, gained: number): Board {
   return { ...boardFrame(rules, players, gained), pieces: {}, placed: [], benches: [[]] };
 }
 
-/** Somewhere a new piece could take the spark: an empty entry cell, or the empty cell a tab points at. */
-interface Slot {
-  x: number;
-  y: number;
-  /** The side of that cell the socket must be on. */
-  side: Side;
-  /** The shape the socket must be. Any shape fits an entry. */
-  type: Connector | null;
-}
-
-function openSlots(board: Board, defs: Defs): Slot[] {
-  const grid = occupancy(board, defs);
-  const empty = (x: number, y: number) => x >= 0 && y >= 0 && x < board.width && y < board.height && grid[y * board.width + x] === null;
-  const slots: Slot[] = [];
-  for (const s of board.sources) if (empty(s.x, s.y)) slots.push({ x: s.x, y: s.y, side: s.side, type: null });
-  for (const p of onBoard(board, defs)) {
-    for (const port of p.ports) {
-      if (port.kind !== 'tab') continue;
-      const [x, y] = [port.x + STEP[port.side].dx, port.y + STEP[port.side].dy];
-      if (empty(x, y)) slots.push({ x, y, side: OPPOSITE[port.side], type: port.type });
-    }
-  }
-  return slots;
-}
+/** Somewhere a new piece could take the spark: an empty entry cell, or an empty cell beside a tab square (`openingsOf`). */
+const openSlots = (board: Board, defs: Defs): Opening[] => openingsOf(board, defs);
 
 const ROTS: Rot[] = [0, 1, 2, 3];
 
 /**
  * Put a spare piece where it takes the spark. Returns the first spot that
  * leaves the board at least `need` places to grow from, or failing that the
- * first spot of any kind. `not` rules out the spot a moved piece came from.
+ * first spot of any kind.
  */
-function attach(board: Board, defs: Defs, uid: string, rng: Rng, need: number, not: Placed | null, aim?: Board): { board: Board; open: boolean } | null {
+function attach(board: Board, defs: Defs, uid: string, rng: Rng, need: number, aim?: Board): { board: Board; open: boolean } | null {
   const def = defOf(board, defs, uid);
   // Aimed: every place is tried, and the one aimed best is taken.
   const found: { board: Board; open: boolean; score: number }[] = [];
   const aimed = aim !== undefined && isThreat(def);
   let closing: Board | null = null;
   for (const slot of shuffled(openSlots(board, defs), rng)) {
-    for (const rot of shuffled(ROTS, rng)) {
-      const shape = shapeOf(def, rot);
-      for (const port of shape.ports) {
-        if (port.kind !== 'socket' || port.side !== slot.side || (slot.type !== null && port.type !== slot.type)) continue;
-        const [left, top] = [slot.x - port.x, slot.y - port.y];
-        if (not && not.x === left && not.y === top && not.rot === rot) continue;
-        const placed = placePiece(board, defs, uid, left + shape.handle.x, top + shape.handle.y, rot);
-        if (!placed.ok) continue;
-        const open = openSlots(placed.value, defs).length >= need;
-        if (aimed) {
-          found.push({ board: placed.value, open, score: aimScore(placed.value, uid, defs, aim) });
-          continue;
-        }
-        if (open) return { board: placed.value, open: true };
-        closing ??= placed.value;
+    for (const h of hangings(def, slot, shuffled(ROTS, rng))) {
+      const placed = placePiece(board, defs, uid, h.x, h.y, h.rot);
+      if (!placed.ok) continue;
+      const open = openSlots(placed.value, defs).length >= need;
+      if (aimed) {
+        found.push({ board: placed.value, open, score: aimScore(placed.value, uid, defs, aim) });
+        continue;
       }
+      if (open) return { board: placed.value, open: true };
+      closing ??= placed.value;
     }
   }
   if (aimed) return bestOf(found);
@@ -184,9 +157,9 @@ const FITS = 3;
 
 /**
  * Put down a new copy of `def` as piece `uid`, rolled to fit where it goes: its
- * connectors are rolled as any copy's, one of its sockets is turned to face the
- * open place and given the shape of the tab there (any shape at an entry), and
- * the rest take shapes by the effect's leaning. Like `attach`, it returns the
+ * connectors are rolled as any copy's, one of its socket squares is put on the
+ * open cell and given the colour of the tab square there (any colour at an entry), and
+ * the rest take colours by the effect's leaning. Like `attach`, it returns the
  * first that leaves `need` places to grow from, or failing that the first that fits.
  */
 function attachCopy(board: Board, defs: Defs, def: PieceDef, uid: string, rng: Rng, rules: Rules, need: number, aim?: Board): { board: Board; open: boolean } | null {
@@ -201,24 +174,25 @@ function attachCopy(board: Board, defs: Defs, def: PieceDef, uid: string, rng: R
       const at = sockets[rng.int(sockets.length)];
       const ports = places.map((p, i) => ({ ...p, type: i === at && slot.type !== null ? slot.type : drawType(rng, rules.connectors.generic, lean) }));
       const copy: PieceDef = { ...def, id: copyId(def.id, uid), base: baseOf(def.id), ports };
-      const rot = turnsBetween(places[at].side, slot.side);
-      const shape = shapeOf(copy, rot);
-      const port = shape.ports[at];
       const spare: Board = {
         ...board,
         defs: { ...board.defs, [copy.id]: copy },
         pieces: { ...board.pieces, [uid]: { uid, def: copy.id, owner: 0 } },
         benches: [[...board.benches[0], uid]],
       };
-      const placed = placePiece(spare, defs, uid, slot.x - port.x + shape.handle.x, slot.y - port.y + shape.handle.y, rot);
-      if (!placed.ok) continue;
-      const open = openSlots(placed.value, defs).length >= need;
-      if (aimed) {
-        found.push({ board: placed.value, open, score: aimScore(placed.value, uid, defs, aim) });
-        continue;
+      // The socket square that takes the spark lies on the open cell, turned whichever way stands on the board.
+      for (const h of hangings(copy, slot, shuffled(ROTS, rng)).filter((h) => h.socket === at)) {
+        const placed = placePiece(spare, defs, uid, h.x, h.y, h.rot);
+        if (!placed.ok) continue;
+        const open = openSlots(placed.value, defs).length >= need;
+        if (aimed) {
+          found.push({ board: placed.value, open, score: aimScore(placed.value, uid, defs, aim) });
+          continue;
+        }
+        if (open) return { board: placed.value, open: true };
+        closing ??= placed.value;
+        break;
       }
-      if (open) return { board: placed.value, open: true };
-      closing ??= placed.value;
     }
   }
   if (aimed) return bestOf(found);
@@ -271,7 +245,7 @@ function grow(
       if (!written || not.includes(baseOf(def)) || full !== crowded || (full && !isOrdinary(defs, def))) continue;
       // A rare piece made for the fight goes down as it is; anything else as a new copy that fits.
       const grown = written.rare
-        ? attach({ ...board, pieces: { ...board.pieces, [uid]: { uid, def, owner: 0 } }, benches: [[...board.benches[0], uid]] }, defs, uid, rng, need, null, aim)
+        ? attach({ ...board, pieces: { ...board.pieces, [uid]: { uid, def, owner: 0 } }, benches: [[...board.benches[0], uid]] }, defs, uid, rng, need, aim)
         : attachCopy(board, defs, written, uid, rng, rules, need, aim);
       if (grown?.open) return { board: grown.board, uid };
       if (grown) closing ??= grown.board;

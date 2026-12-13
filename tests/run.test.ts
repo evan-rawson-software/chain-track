@@ -847,8 +847,8 @@ describe('nothing on the board changes once a fight begins (the owner\'s decisio
         expect(arrange(r, c, { kind: 'place', uid: ee, x: 3, y: 1, rot: 0 }).ok).toBe(false);
         expect(arrange(r, c, { kind: 'place', uid: ee, x: 0, y: 1, rot: 1 }).ok).toBe(false);
         expect(arrange(r, c, { kind: 'bench', uid: ee }).ok).toBe(false);
-        expect(arrange(r, c, { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 }).ok).toBe(false);
-        expect(applyAction(r, c, { kind: 'arrange', op: { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 } }).ok).toBe(false);
+        expect(arrange(r, c, { kind: 'place', uid: blk, x: 2, y: 1, rot: 0 }).ok).toBe(false);
+        expect(applyAction(r, c, { kind: 'arrange', op: { kind: 'place', uid: blk, x: 2, y: 1, rot: 0 } }).ok).toBe(false);
       }
       // A round leaves the party's board as it was.
       expect(fightRound(run, c).run.fight!.board).toEqual(run.fight!.board);
@@ -867,7 +867,7 @@ describe('fixed mode: pieces that have been through a fight stay where they are'
     run = must(travel(run, content, 0));
     expect(arrange(run, content, { kind: 'place', uid: ee, x: 2, y: 1, rot: 0 }).ok).toBe(false);
     expect(arrange(run, content, { kind: 'bench', uid: ee }).ok).toBe(false);
-    run = must(arrange(run, content, { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 }));
+    run = must(arrange(run, content, { kind: 'place', uid: blk, x: 2, y: 1, rot: 0 }));
     expect(arrange(run, content, { kind: 'bench', uid: blk }).ok).toBe(true);
   });
 
@@ -881,7 +881,7 @@ describe('fixed mode: pieces that have been through a fight stay where they are'
   it('lets a shop free a fixed piece for a fee that rises each time, and will not buy a fixed piece', () => {
     let run = must(travel(runOn(['fight', 'shop'], content, 1, 'fixed'), content, 0));
     const [ee, blk] = run.board.benches[0];
-    run = must(arrange(run, content, { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 }));
+    run = must(arrange(run, content, { kind: 'place', uid: blk, x: 2, y: 1, rot: 0 }));
     run = must(travel(must(pickReward(winFight(run), content, 0, null)), content, 0));
     run = holding(run, 100);
     expect(sell(run, content, ee).ok).toBe(false);
@@ -961,7 +961,7 @@ describe('events', () => {
   it('gives and offers a player generic pieces and pieces of their own class, and no other class\'s', () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 30; seed++) {
-      for (const e of [event('e', [{ op: 'gainPiece', size: 1 }]), event('e', [{ op: 'pick', sizes: [1, 3] }])]) {
+      for (const e of [event('e', [{ op: 'gainPiece', size: 2 }]), event('e', [{ op: 'pick', sizes: [2, 3] }])]) {
         const c = contentWith([e]);
         let run: Run = { ...begin(c, 2, seed, 'free'), map: line('event', 'fight') };
         run = must(chooseEvent(must(travel(run, c, 0)), c, 0));
@@ -984,7 +984,7 @@ describe('events', () => {
   });
 
   it('takes a piece of the size named from each player who has one, a spare one first', () => {
-    const { run, c } = at(event('e', [{ op: 'losePiece', size: 1 }]), 1);
+    const { run, c } = at(event('e', [{ op: 'losePiece', size: 2 }]), 1);
     const [ee, blk] = run.board.benches[0];
     const placed = must(arrange({ ...run, phase: 'arrange' }, c, { kind: 'place', uid: ee, x: 0, y: 1, rot: 0 }));
     const after = must(chooseEvent({ ...placed, phase: 'event' }, c, 0));
@@ -1111,7 +1111,7 @@ describe('the starting shop', () => {
   });
 
   it('lets the pieces just bought be arranged, unlike any other shop', () => {
-    const run = must(buy(start(1), content, 0, 0));
+    const run = must(buy(holding(start(1), 100), content, 0, 0));
     const uid = run.board.benches[0][0];
     const placed = arrange(run, content, { kind: 'place', uid, x: 0, y: run.board.sources[0].y, rot: 0 });
     expect(placed.ok).toBe(true);
@@ -1156,7 +1156,7 @@ describe('the starting shop', () => {
   });
 
   it('is left for the map, with floor 1 ahead and the coins not spent', () => {
-    const run = must(buy(start(1), content, 0, 0));
+    const run = must(buy(holding(start(1), 100), content, 0, 0));
     const on = must(leave(run, content));
     expect([on.phase, on.shop, on.path, on.purses]).toEqual(['map', null, [], run.purses]);
     expect(on.board.benches[0].length).toBe(1);
@@ -1164,7 +1164,7 @@ describe('the starting shop', () => {
   });
 
   it('is not left until the player has bought a piece', () => {
-    const run = start(1);
+    const run = holding(start(1), 100);
     expect(stillToBuy(run, content)).toEqual([0]);
     expect(leave(run, content)).toEqual({ ok: false, reason: 'Buy a piece first.' });
     const bought = must(buy(run, content, 0, 0));
@@ -1271,7 +1271,8 @@ describe('the shop', () => {
     const run = shop();
     const bar = run.board.benches[0][2];
     const after = must(sell(run, content, bar));
-    expect(after.purses).toEqual([110]);
+    // The bar is three cells: half of 30.
+    expect(after.purses).toEqual([115]);
     expect(after.board.pieces[bar]).toBeUndefined();
     expect(after.board.benches[0]).not.toContain(bar);
     expect(sell(after, content, bar).ok).toBe(false);
@@ -1444,19 +1445,21 @@ describe('fewer repeats', () => {
   });
 
   it('offers and gives pieces at an event that the player does not own, of the sizes the event names', () => {
-    const one = content.pieces.filter((p) => p.cells.length === 1 && !classes[1].pool.includes(p.id)).map((p) => p.id);
+    const two = content.pieces.filter((p) => p.cells.length === 2 && !classes[1].pool.includes(p.id)).map((p) => p.id);
     const left = ['tt', 'stag', 'burn'];
-    const c: Content = { ...contentWith([event('e', [{ op: 'pick', sizes: [1] }], [{ op: 'gainPiece', size: 2 }])]), run: rep.run };
+    const c: Content = { ...contentWith([event('e', [{ op: 'pick', sizes: [2] }], [{ op: 'gainPiece', size: 3 }])]), run: rep.run };
+    // The three-cell pieces this player (class a) may take.
+    const threes = content.pieces.filter((p) => p.cells.length === 3 && !classes[1].pool.includes(p.id)).map((p) => p.id);
     for (const seed of seeds.slice(0, 15)) {
-      const run = owning({ ...must(travel({ ...begin(c, 1, seed, 'free'), map: line('event', 'fight') }, c, 0)) }, c, [one.filter((id) => !left.includes(id))]);
+      const run = owning({ ...must(travel({ ...begin(c, 1, seed, 'free'), map: line('event', 'fight') }, c, 0)) }, c, [two.filter((id) => !left.includes(id))]);
       expect(must(chooseEvent(run, c, 0)).offers![0]!.map(baseOf).sort()).toEqual([...left].sort());
-      // Two-cell pieces are bar and jamwide: owning bar, the player is given jamwide; owning both, one of them.
-      const two = (owned: string[]) => {
+      // Owning every three-cell piece but one, the player is given that one; owning them all, one of them.
+      const given = (owned: string[]) => {
         const r = must(chooseEvent(owning(run, c, [owned]), c, 1));
         return baseOf(r.event!.changes[0].def);
       };
-      expect(two(['bar'])).toBe('jamwide');
-      expect(['bar', 'jamwide']).toContain(two(['bar', 'jamwide']));
+      expect(given(threes.slice(1))).toBe(threes[0]);
+      expect(threes).toContain(given(threes));
     }
   });
 });

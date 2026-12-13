@@ -689,7 +689,7 @@ interface Entry {
 
 /**
  * Each stop on a board's path, when the spark reaches it (in beats, as the rules count it: `reachedAt` in fight.ts) and
- * where it comes in: at an entry's edge, or across the edge between the tab of the piece before and its socket.
+ * where it comes in: at an entry's edge, or across the edge between the tab square of the piece before and its socket square.
  */
 export function visitsOf(board: Board, defs: Defs): { path: Visit[]; times: number[]; entries: Entry[]; pieces: Map<string, OnBoard> } {
   const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
@@ -701,17 +701,17 @@ export function visitsOf(board: Board, defs: Defs): { path: Visit[]; times: numb
   });
   const entries = path.map((visit): Entry => {
     const piece = pieces.get(visit.uid)!;
-    const socketAt = (side: keyof typeof STEP) => piece.ports.find((p) => p.kind === 'socket' && p.x === visit.entry.x && p.y === visit.entry.y && p.side === side);
+    const socket = piece.ports.find((p) => p.kind === 'socket' && p.x === visit.entry.x && p.y === visit.entry.y);
     if (visit.parent < 0 || !visit.exit) {
-      // In from an entry: the source the piece's socket faces.
-      const source = board.sources.find((s) => s.x === visit.entry.x && s.y === visit.entry.y && socketAt(s.side));
-      return { point: source ? edgePoint(source.x, source.y, source.side) : null, glow: source ? socketAt(source.side)!.type : null };
+      // In from an entry: across its edge into the socket square on the entry cell.
+      const source = board.sources.find((s) => s.x === visit.entry.x && s.y === visit.entry.y);
+      return { point: source ? edgePoint(source.x, source.y, source.side) : null, glow: socket?.type ?? null };
     }
-    // Across the edge between the tab's cell and the socket's cell.
+    // Across the edge between the tab square and the socket square.
     const from = visit.exit;
     const parent = pieces.get(path[visit.parent].uid)!;
     const side = (Object.keys(STEP) as (keyof typeof STEP)[]).find((k) => from.x + STEP[k].dx === visit.entry.x && from.y + STEP[k].dy === visit.entry.y);
-    const tab = side ? parent.ports.find((p) => p.kind === 'tab' && p.x === from.x && p.y === from.y && p.side === side) : undefined;
+    const tab = parent.ports.find((p) => p.kind === 'tab' && p.x === from.x && p.y === from.y);
     return { point: side ? edgePoint(from.x, from.y, side) : null, glow: tab?.type ?? null };
   });
   return { path, times, entries, pieces };

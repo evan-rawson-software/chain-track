@@ -24,8 +24,7 @@ import {
   locate,
   makeRng,
   mayTake,
-  occupancy,
-  onBoard,
+  openingsOf,
   partyCoins,
   pathOf,
   pieceStrength,
@@ -35,7 +34,6 @@ import {
   shapeOf,
   shopHeals,
   SHELF_NEEDS,
-  STEP,
 } from '../src/rules';
 import type { Action, Board, Content, Defs, Fight, FightEvent, Mode, PieceDef, Run } from '../src/rules';
 import { makeBot } from './bot';
@@ -206,15 +204,7 @@ export function want(content: Content, run: Run, def: PieceDef): number {
   const strength = tried(content, run, def);
   if (run.mode !== 'fixed') return strength;
   const defs = runDefs(run, content);
-  const grid = occupancy(run.board, defs);
-  const open = new Set<string>();
-  for (const p of onBoard(run.board, defs)) {
-    for (const port of p.ports) {
-      if (port.kind !== 'tab') continue;
-      const [x, y] = [port.x + STEP[port.side].dx, port.y + STEP[port.side].dy];
-      if (x >= 0 && y >= 0 && x < run.board.width && y < run.board.height && grid[y * run.board.width + x] === null) open.add(port.type);
-    }
-  }
+  const open = new Set(openingsOf(run.board, defs).filter((o) => o.type !== null).map((o) => o.type));
   const fits = run.board.placed.length === 0 || def.ports.some((port) => port.kind === 'socket' && open.has(port.type));
   const tabs = def.ports.filter((port) => port.kind === 'tab').length;
   return strength + (fits ? 500 : 0) + (tabs > 0 ? 100 : 0);

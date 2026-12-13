@@ -26,11 +26,11 @@ export const rules: Rules = rulesJson as Rules;
  * The written pieces. Their `ports` say only how many sockets and how many tabs
  * each piece has: every copy a player is offered, and every piece on an
  * enemy's board, rolls where its connectors sit and their shapes (copies.ts).
- * Where they are written is used only if a roll never works out, and by
+ * Where they are written (which cells) is used only if a roll never works out, and by
  * anything that uses a written piece as it is.
  */
-export const pieceList: PieceDef[] = piecesJson as PieceDef[];
-export const enemyList: EnemyDef[] = enemiesJson as EnemyDef[];
+export const pieceList: PieceDef[] = piecesJson as unknown as PieceDef[];
+export const enemyList: EnemyDef[] = enemiesJson as unknown as EnemyDef[];
 export const runRules: RunRules = runJson as unknown as RunRules;
 export const eventList: EventDef[] = eventsJson as EventDef[];
 export const classList: ClassDef[] = classesJson as ClassDef[];
@@ -78,14 +78,12 @@ export function pieceProblems(p: PieceDef): string[] {
   if (p.cells.length < least || p.cells.length > most) out.push(`${p.id}: ${p.rare ? 'a rare' : 'an ordinary'} piece has ${least} to ${most} cells.`);
   if (p.ports.length === 0) out.push(`${p.id}: no connectors.`);
   for (const port of p.ports) {
-    if (!CONNECTORS.includes(port.type) || !SIDES.includes(port.side) || (port.kind !== 'tab' && port.kind !== 'socket')) {
-      out.push(`${p.id}: unknown connector, side or kind.`);
-    }
+    if (!CONNECTORS.includes(port.type) || (port.kind !== 'tab' && port.kind !== 'socket')) out.push(`${p.id}: unknown connector colour or kind.`);
     else if (!has(port.x, port.y)) out.push(`${p.id}: a connector is on a cell the piece does not cover.`);
-    else if (has(port.x + STEP[port.side].dx, port.y + STEP[port.side].dy)) {
-      out.push(`${p.id}: a connector points into the piece itself.`);
-    }
   }
+  // Each connector is a whole square (2026-12-13): one on a cell at most, and a one-cell piece is a socket only.
+  if (new Set(p.ports.map((port) => `${port.x},${port.y}`)).size !== p.ports.length) out.push(`${p.id}: two connectors on one cell: each takes a whole square.`);
+  if (p.cells.length === 1 && p.ports.some((port) => port.kind === 'tab')) out.push(`${p.id}: a one-cell piece is a socket only: it takes the spark and ends it there.`);
   if (p.effects.length === 0) out.push(`${p.id}: no effect.`);
   const whole = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
   for (const e of p.effects) {
@@ -110,7 +108,6 @@ export function pieceProblems(p: PieceDef): string[] {
   for (const e of p.effects) if ('lasting' in e) out.push(`${p.id}: Lasting is no more: block lasts the whole fight, and burn halves each spark.`);
   if (p.fuse !== undefined && !whole(p.fuse)) out.push(`${p.id}: a countdown must be a whole number of sparks above 0.`);
   if (!p.ports.some((port) => port.kind === 'socket')) out.push(`${p.id}: it needs a socket.`);
-  else if (new Set(p.ports.map((port) => `${port.x},${port.y},${port.side}`)).size !== p.ports.length) out.push(`${p.id}: two connectors on one edge.`);
   // Every copy must be able to start a board, so there must be a way to place its sockets and tabs that can.
   // A written piece with two sockets has them side by side on every copy (2026-12-12): there must be such a placing that can start.
   else if (!p.rare && portCounts(p).sockets === 2 && !firstStartable(p, rules)) out.push(`${p.id}: no placing with its two sockets side by side lets it take the spark at the entry of the smallest board.`);

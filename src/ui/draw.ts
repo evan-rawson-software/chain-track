@@ -1,6 +1,7 @@
-// Drawing the board and its pieces as SVG. Each piece is one continuous jigsaw
-// outline: its cells joined into a single shape with rounded corners, a knob on
-// a neck for each tab and a matching cut-out for each socket.
+// Drawing the board and its pieces as SVG. Each piece is one continuous outline:
+// its cells joined into a single shape with rounded corners. Since 2026-12-13 (tabs and sockets as whole squares)
+// each connector is one of its cells: a tab square is filled with its colour and a socket square ringed in it
+// (proposed), and a link on the board is a short bridge across the edge between a tab square and a socket square.
 
 import { onBoard, OPPOSITE, shapeOf, STEP } from '../rules';
 import type { Board, ChainStep, Connector, Defs, Effect, Line, Link, Marks, PieceDef, Port, Rot, Side } from '../rules';
@@ -9,9 +10,6 @@ import { iconAt } from './icons';
 
 export const CELL = 48;
 /** Margins round the board, in the same units: room for the spark arrows, the numbers and the pieces' shadows. */
-// Room round the cells for the column and row numbers, and for a tab that faces the edge of the board (allowed since
-// 2026-12-12): a knob reaches DEPTH of a cell out, so the margins hold one, and the column and row numbers
-// stand past it.
 export const MARGIN = { left: 22, top: 32, right: 32, bottom: 18 };
 
 // The "Pop" look: flat bright colour, one dark outline colour, hard shadows.
@@ -78,69 +76,20 @@ export function foeColor(enemyId: string): string {
 /** How far a piece's shadow drops, as a share of a cell. */
 const DROP = 0.075;
 
-// Knob proportions, as shares of a cell.
-/** How far a tab's knob reaches out of its piece, as a share of a cell. A piece's fill runs across its outline, knobs and all. */
-export const DEPTH = 0.32;
-const BASE = 0.21; // half the width of the flare where the neck meets the edge
-const NECK = 0.09; // half the width of the neck
-const CORNER = 0.14; // how far each corner is rounded
+const CORNER = 0.14; // how far each corner of a piece is rounded
+/** How far a connector square's mark sits inside its cell, as a share of a cell. */
+const INSET = 0.12;
 
 const SIDES_CLOCKWISE: Side[] = ['N', 'E', 'S', 'W'];
-const portKey = (p: { x: number; y: number; side: Side }) => `${p.x},${p.y},${p.side}`;
 
-interface Outline {
-  /** The whole outline, closed. */
-  d: string;
-  /** Just the curve of each knob, by connector, for drawing rims over the outline. */
-  knobs: Map<string, { d: string; head: { x: number; y: number } }>;
-}
-
-/**
- * The curve of one knob, starting from the point BASE before the middle of the
- * edge and ending BASE after it. `pt(along, out)` turns knob coordinates into
- * drawing coordinates; `out` is away from the piece for a tab and into it for a
- * socket, so a tab and the socket it fits trace the same curve.
- *
- * Every knob has the same flared neck, which is what makes it lock. The head is
- * round for blue (tide), pointed for red (ember) and square for green (gale).
- */
-function knobCurve(type: Connector, cell: number, pt: (along: number, out: number) => string, sweep: 0 | 1): { d: string; headOut: number } {
-  const w = cell * BASE;
-  const nk = cell * NECK;
-  const depth = cell * DEPTH;
-  if (type === 'tide') {
-    const r = cell * 0.15;
-    const centre = depth - r;
-    const o1 = centre - Math.sqrt(r * r - nk * nk);
-    return {
-      d: `C${pt(-w * 0.3, 0)} ${pt(-nk, o1 * 0.2)} ${pt(-nk, o1)}A${r} ${r} 0 1 ${sweep} ${pt(nk, o1)}C${pt(nk, o1 * 0.2)} ${pt(w * 0.3, 0)} ${pt(w, 0)}`,
-      headOut: centre,
-    };
-  }
-  const o1 = cell * 0.08;
-  const half = cell * (type === 'ember' ? 0.19 : 0.145);
-  const head =
-    type === 'ember'
-      ? `L${pt(-half, o1)}L${pt(0, depth)}L${pt(half, o1)}`
-      : `L${pt(-half, o1)}L${pt(-half, depth)}L${pt(half, depth)}L${pt(half, o1)}`;
-  return {
-    d: `C${pt(-w * 0.3, 0)} ${pt(-nk, o1 * 0.2)} ${pt(-nk, o1)}${head}L${pt(nk, o1)}C${pt(nk, o1 * 0.2)} ${pt(w * 0.3, 0)} ${pt(w, 0)}`,
-    headOut: type === 'ember' ? o1 + (depth - o1) * 0.42 : (o1 + depth) / 2,
-  };
-}
-
-/** Walk clockwise round a shape's cells and build its jigsaw outline. */
-function outlineOf(cells: { x: number; y: number }[], ports: Port[], cell: number): Outline {
+/** Walk clockwise round a shape's cells and build its outline, closed, with rounded corners. */
+function outlineOf(cells: { x: number; y: number }[], cell: number): string {
   const has = (x: number, y: number) => cells.some((c) => c.x === x && c.y === y);
-  const portAt = new Map(ports.map((p) => [portKey(p), p]));
   interface Edge {
     x0: number;
     y0: number;
     x1: number;
     y1: number;
-    cx: number;
-    cy: number;
-    side: Side;
   }
   const edges: Edge[] = [];
   for (const c of cells) {
@@ -154,7 +103,7 @@ function outlineOf(cells: { x: number; y: number }[], ports: Port[], cell: numbe
             : side === 'S'
               ? [c.x + 1, c.y + 1, c.x, c.y + 1]
               : [c.x, c.y + 1, c.x, c.y];
-      edges.push({ x0, y0, x1, y1, cx: c.x, cy: c.y, side });
+      edges.push({ x0, y0, x1, y1 });
     }
   }
   const from = new Map(edges.map((e) => [`${e.x0},${e.y0}`, e]));
@@ -163,7 +112,6 @@ function outlineOf(cells: { x: number; y: number }[], ports: Port[], cell: numbe
 
   const f = (n: number) => n.toFixed(2);
   const r = cell * CORNER;
-  const knobs: Outline['knobs'] = new Map();
   let d = '';
   loop.forEach((e, i) => {
     const tx = e.x1 - e.x0;
@@ -171,43 +119,45 @@ function outlineOf(cells: { x: number; y: number }[], ports: Port[], cell: numbe
     const start = `${f(e.x0 * cell + tx * r)} ${f(e.y0 * cell + ty * r)}`;
     // Round the corner coming into this edge. On a straight run this is just a straight line.
     d += i === 0 ? `M${start}` : `Q${f(e.x0 * cell)} ${f(e.y0 * cell)} ${start}`;
-    const port = portAt.get(portKey({ x: e.cx, y: e.cy, side: e.side }));
-    if (port) {
-      const out = port.kind === 'tab' ? 1 : -1;
-      const mx = ((e.x0 + e.x1) / 2) * cell;
-      const my = ((e.y0 + e.y1) / 2) * cell;
-      const nx = STEP[e.side].dx * out;
-      const ny = STEP[e.side].dy * out;
-      const xy = (along: number, o: number) => ({ x: mx + tx * along + nx * o, y: my + ty * along + ny * o });
-      const pt = (along: number, o: number) => `${f(xy(along, o).x)} ${f(xy(along, o).y)}`;
-      const curve = knobCurve(port.type, cell, pt, port.kind === 'tab' ? 1 : 0);
-      d += `L${pt(-cell * BASE, 0)}${curve.d}`;
-      knobs.set(portKey(port), { d: `M${pt(-cell * BASE, 0)}${curve.d}`, head: xy(0, curve.headOut) });
-    }
     d += `L${f(e.x1 * cell - tx * r)} ${f(e.y1 * cell - ty * r)}`;
   });
   const first = loop[0];
   d += `Q${f(first.x0 * cell)} ${f(first.y0 * cell)} ${f(first.x0 * cell + (first.x1 - first.x0) * r)} ${f(first.y0 * cell + (first.y1 - first.y0) * r)}Z`;
-  return { d, knobs };
+  return d;
 }
 
 /**
- * The marks that show what kind each connector is: every tab is filled with
- * its colour, and every socket is lined with a thick band of its colour. Both
- * have a dark edge, so they read on a piece of any colour.
+ * The small white mark in a tab square, shaped by its colour so the colours can be told apart without colour
+ * (as the knobs' heads were before 2026-12-13, and as on the connector chips): a triangle for red, a round dot for
+ * blue, a square for green.
  */
-function connectorMarks(outline: Outline, ports: Port[], cell: number, kind: Port['kind']): string {
+function tabMark(type: Connector, cx: number, cy: number, cell: number): string {
+  const r = cell * 0.11;
+  const edge = `fill="#ffffff" stroke="${INK}" stroke-width="${cell * 0.035}"`;
+  if (type === 'tide') return `<circle cx="${cx}" cy="${cy}" r="${r}" ${edge}/>`;
+  if (type === 'ember') return `<path d="M${cx} ${cy - r * 1.35}L${cx + r * 1.3} ${cy + r * 1.05}L${cx - r * 1.3} ${cy + r * 1.05}Z" ${edge} stroke-linejoin="round"/>`;
+  return `<rect x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" rx="${r * 0.25}" ${edge}/>`;
+}
+
+/**
+ * The marks that show which squares are connectors and their colour: every tab square is filled with its colour
+ * (with a white mark shaped by the colour), and every socket square is ringed with a thick band of its colour. Both
+ * have a dark edge, so they read on a piece of any colour. Plain squares have none.
+ */
+function connectorMarks(ports: Port[], cell: number, kind: Port['kind']): string {
   let out = '';
+  const inset = cell * INSET;
+  const size = cell - inset * 2;
   for (const port of ports) {
     if (port.kind !== kind) continue;
-    const knob = outline.knobs.get(portKey(port));
-    if (!knob) continue;
     const color = CONNECTOR_COLOR[port.type];
+    const [x, y] = [port.x * cell + inset, port.y * cell + inset];
     out +=
       kind === 'socket'
-        ? `<path d="${knob.d}" fill="none" stroke="${INK}" stroke-width="${cell * 0.15}" stroke-linejoin="round" stroke-linecap="round"/>` +
-          `<path d="${knob.d}" fill="none" stroke="${color}" stroke-width="${cell * 0.085}" stroke-linejoin="round" stroke-linecap="round"/>`
-        : `<path d="${knob.d}Z" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.055}" stroke-linejoin="round"/>`;
+        ? `<rect class="socket-sq" x="${x}" y="${y}" width="${size}" height="${size}" rx="${cell * 0.12}" fill="none" stroke="${INK}" stroke-width="${cell * 0.15}"/>` +
+          `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${cell * 0.12}" fill="none" stroke="${color}" stroke-width="${cell * 0.085}"/>`
+        : `<rect class="tab-sq" x="${x}" y="${y}" width="${size}" height="${size}" rx="${cell * 0.12}" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.055}"/>` +
+          tabMark(port.type, port.x * cell + cell / 2, port.y * cell + cell / 2, cell);
   }
   return out;
 }
@@ -256,35 +206,32 @@ function label(effects: Effect[], cx: number, cy: number, cell: number, stacked 
   return out;
 }
 
-/** Where to centre the label in the handle cell: nudged away from any socket cut into that cell. */
-function labelCentre(ports: Port[], handle: { x: number; y: number }, cell: number): { x: number; y: number; stacked: boolean } {
-  let x = handle.x * cell + cell / 2;
-  let y = handle.y * cell + cell / 2;
-  let stacked = false;
-  for (const p of ports) {
-    if (p.kind !== 'socket' || p.x !== handle.x || p.y !== handle.y) continue;
-    x -= STEP[p.side].dx * cell * DEPTH * 0.62;
-    y -= STEP[p.side].dy * cell * DEPTH * 0.62;
-    if (STEP[p.side].dx !== 0) stacked = true;
-  }
-  return { x, y, stacked };
+/**
+ * Where to centre the label: in the handle cell when it is plain, else in the first plain cell, else in a socket
+ * square (whose ring leaves its middle clear). Never in a tab square, which is filled with its colour.
+ */
+function labelCentre(cells: { x: number; y: number }[], ports: Port[], handle: { x: number; y: number }, cell: number): { x: number; y: number; stacked: boolean } {
+  const portOf = (c: { x: number; y: number }) => ports.find((p) => p.x === c.x && p.y === c.y);
+  const ordered = [handle, ...cells.filter((c) => c.x !== handle.x || c.y !== handle.y)];
+  const at = ordered.find((c) => !portOf(c)) ?? ordered.find((c) => portOf(c)?.kind === 'socket') ?? handle;
+  return { x: at.x * cell + cell / 2, y: at.y * cell + cell / 2, stacked: false };
 }
 
 /** A small picture of one piece on its own, for the spare pieces and the detail panel. */
 export function pieceSvg(def: PieceDef, rot: Rot, cell: number, showHandle = false): string {
   const shape = shapeOf(def, rot);
-  const pad = cell * (DEPTH + 0.1);
+  const pad = cell * 0.12;
   const w = shape.width * cell + pad * 2;
   const h = shape.height * cell + pad * 2;
   const color = pieceColor(def);
-  const outline = outlineOf(shape.cells, shape.ports, cell);
-  const at = labelCentre(shape.ports, shape.handle, cell);
+  const outline = outlineOf(shape.cells, cell);
+  const at = labelCentre(shape.cells, shape.ports, shape.handle, cell);
   return (
     `<svg viewBox="${-pad} ${-pad} ${w} ${h}" width="${w}" height="${h}" class="piece-svg" aria-hidden="true">` +
-    `<path d="${outline.d}" transform="translate(0 ${cell * DROP})" fill="${INK}"/>` +
-    `<path d="${outline.d}" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.06}" stroke-linejoin="round"/>` +
-    connectorMarks(outline, shape.ports, cell, 'socket') +
-    connectorMarks(outline, shape.ports, cell, 'tab') +
+    `<path d="${outline}" transform="translate(0 ${cell * DROP})" fill="${INK}"/>` +
+    `<path d="${outline}" fill="${color}" stroke="${INK}" stroke-width="${cell * 0.06}" stroke-linejoin="round"/>` +
+    connectorMarks(shape.ports, cell, 'socket') +
+    connectorMarks(shape.ports, cell, 'tab') +
     (def.anchor ? `<circle cx="${at.x}" cy="${at.y}" r="${cell * 0.4}" fill="none" stroke="${INK}" stroke-width="${cell * 0.05}" stroke-dasharray="${cell * 0.1} ${cell * 0.08}"/>` : '') +
     label(def.effects, at.x, at.y, cell, at.stacked) +
     (showHandle ? `<circle cx="${shape.handle.x * cell + cell * 0.2}" cy="${shape.handle.y * cell + cell * 0.2}" r="${cell * 0.08}" fill="#fff" stroke="${INK}" stroke-width="${cell * 0.03}"/>` : '') +
@@ -354,12 +301,10 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   // Column and row numbers.
   for (let x = 0; x < board.width; x++) {
     const hot = jamColumns.includes(x) || cutColumns.includes(x) || aimed('columns', x);
-    // Above the knob of a tab that faces the top edge, so the number is never under it.
     out += `<text class="axis${hot ? ' hot' : ''}" x="${x * CELL + CELL / 2}" y="-21" font-size="11" text-anchor="middle">${x + 1}</text>`;
   }
   for (let y = 0; y < board.height; y++) {
     const hot = jamRows.includes(y) || cutRows.includes(y) || aimed('rows', y);
-    // Past the knob of a tab that faces the right-hand edge, so the number is never under it.
     out += `<text class="axis${hot ? ' hot' : ''}" x="${W + 24}" y="${y * CELL + CELL / 2}" font-size="11" text-anchor="middle" dominant-baseline="central">${y + 1}</text>`;
   }
 
@@ -390,7 +335,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   for (const b of bands) out += `<rect class="aim" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="${b.color}" fill-opacity="${b.waiting ? 0.14 : 0.32}" pointer-events="none"/>`;
 
   // Pieces: every shadow first, so that no shadow falls across another piece; then the bodies; then
-  // the tabs, so that every tab can be seen sitting in its socket.
+  // the tab squares and the bridges of the links, so that every link can be seen.
   let shadows = '';
   let bodies = '';
   let overlays = '';
@@ -400,7 +345,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     const isJammed = hit !== undefined && !hit.fired && hit.skipped !== 'fuse';
     const shape = shapeOf(p.def, p.placed.rot);
     const color = pieceColor(p.def);
-    const outline = outlineOf(shape.cells, shape.ports, CELL);
+    const outline = { d: outlineOf(shape.cells, CELL) };
     const classes = ['pc'];
     if (view.fresh?.includes(p.uid)) classes.push('fresh');
     if (!hit) classes.push('unreached');
@@ -408,7 +353,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     if (view.selected === p.uid) classes.push('selected');
     if (view.locked?.includes(p.uid)) classes.push('locked');
     const move = `transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL})"`;
-    const at = labelCentre(shape.ports, shape.handle, CELL);
+    const at = labelCentre(shape.cells, shape.ports, shape.handle, CELL);
     // A piece the spark reaches stands up off the board. One it does not reach lies flat and faded.
     if (hit) shadows += `<path class="shadow" data-sh="${p.uid}" d="${outline.d}" transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL + CELL * DROP})" fill="${INK}" pointer-events="none"/>`;
     bodies += `<g class="${classes.join(' ')}" data-uid="${p.uid}" ${move}>`;
@@ -420,7 +365,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     // A lighter copy of the piece, hidden until it fires: then it is uncovered from left to right, like a bar filling,
     // over the time the spark takes to cross it. It lies under the icons so they stay sharp.
     bodies += `<path class="wipe" d="${outline.d}" pointer-events="none"/>`;
-    bodies += connectorMarks(outline, shape.ports, CELL, 'socket');
+    bodies += connectorMarks(shape.ports, CELL, 'socket');
     if (p.def.anchor) bodies += `<circle cx="${at.x}" cy="${at.y}" r="${CELL * 0.4}" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="5 4"/>`;
     if (isJammed) bodies += iconAt('jam', at.x - 9, at.y - 4, 18, INK);
     // No number for the firing order: the owner had it removed. The order is read by following the spark from piece to piece.
@@ -437,19 +382,27 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     }
     bodies += '</g>';
 
-    // Over everything: the tabs in their colours, and a white rim where one sits in a socket.
+    // Over everything: the tab squares in their colours, and a bridge across the edge to each socket square a tab
+    // square feeds (proposed, 2026-12-13), in the tab's colour with a white rim.
     let rims = '';
-    for (const port of shape.ports) {
-      if (port.kind !== 'tab') continue;
-      const link = view.links.find((l) => l.from === p.uid && l.x === port.x + p.placed.x && l.y === port.y + p.placed.y && l.side === port.side);
-      const knob = outline.knobs.get(portKey(port));
+    for (const link of view.links) {
+      if (link.from !== p.uid) continue;
+      const port = shape.ports.find((q) => q.kind === 'tab' && q.x === link.x - p.placed.x && q.y === link.y - p.placed.y);
+      if (!port) continue;
+      const { dx, dy } = STEP[link.side];
+      const mx = (port.x + 0.5 + dx / 2) * CELL;
+      const my = (port.y + 0.5 + dy / 2) * CELL;
+      // Long across the edge, short along it.
+      const [w, h] = dx !== 0 ? [CELL * 0.44, CELL * 0.3] : [CELL * 0.3, CELL * 0.44];
+      const box = `x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}" rx="${CELL * 0.08}"`;
+      rims += `<rect class="bridge" ${box} fill="${CONNECTOR_COLOR[port.type]}" stroke="${INK}" stroke-width="2.4"/>`;
       // `rim`, and the piece it links into: after a drop, the links a piece makes flicker (`snap` in feel.ts).
-      if (link && knob) rims += `<path class="rim" data-to="${link.to}" d="${knob.d}" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+      rims += `<rect class="rim" data-to="${link.to}" x="${mx - w / 2 + 3}" y="${my - h / 2 + 3}" width="${w - 6}" height="${h - 6}" rx="${CELL * 0.05}" fill="none" stroke="#ffffff" stroke-width="2.6"/>`;
     }
     // A countdown's dots go over the tabs, so a tab never hides one.
     const countdown = view.pips?.[p.uid];
     const dots = countdown ? pips(shape.handle, countdown.left, countdown.of) : '';
-    overlays += `<g pointer-events="none" data-of="${p.uid}" ${move}${hit ? '' : ' opacity="0.55"'}>${connectorMarks(outline, shape.ports, CELL, 'tab')}${rims}${dots}</g>`;
+    overlays += `<g pointer-events="none" data-of="${p.uid}" ${move}${hit ? '' : ' opacity="0.55"'}>${connectorMarks(shape.ports, CELL, 'tab')}${rims}${dots}</g>`;
   }
   out += shadows + bodies + overlays;
 
@@ -467,9 +420,9 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     out += `<rect class="aim-edge" x="${b.x + 1.5}" y="${b.y + 1.5}" width="${b.w - 3}" height="${b.h - 3}" rx="6" fill="none" stroke="${b.color}" stroke-width="3"${b.waiting ? ' stroke-dasharray="6 5" stroke-opacity="0.8"' : ''} pointer-events="none"/>`;
   }
 
-  // Where the spark comes in: a gold point that reaches into the first piece's socket.
+  // Where the spark comes in: a gold point at the entry cell, gold when a socket square lies on that cell.
   for (const s of board.sources) {
-    const taken = pieces.some((p) => p.ports.some((port) => port.kind === 'socket' && port.x === s.x && port.y === s.y && port.side === s.side));
+    const taken = pieces.some((p) => p.ports.some((port) => port.kind === 'socket' && port.x === s.x && port.y === s.y));
     const d = STEP[OPPOSITE[s.side]];
     const mx = s.x * CELL + CELL / 2 - (d.dx * CELL) / 2;
     const my = s.y * CELL + CELL / 2 - (d.dy * CELL) / 2;

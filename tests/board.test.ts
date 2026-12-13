@@ -5,21 +5,22 @@ import { board, testDefs as defs, testRules as rules } from './helpers';
 const at = (b: ReturnType<typeof board>, x: number, y: number) => occupancy(b, defs)[y * b.width + x];
 
 describe('shapes', () => {
-  it('turns a piece a quarter turn clockwise, cells and connectors together', () => {
-    // ell is  X X   with connectors west of the first cell and south of the last.
-    //           X
+  it('turns a piece a quarter turn clockwise, cells and connector squares together', () => {
+    // ell is  S X   with a socket square on its first cell and a tab square on its last.
+    //           T
     const turned = shapeOf(defs.ell, 1);
     expect(turned.cells).toEqual([{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]);
     expect(turned.ports).toEqual([
-      { x: 1, y: 0, side: 'N', type: 'ember', kind: 'socket' },
-      { x: 0, y: 1, side: 'W', type: 'ember', kind: 'tab' },
+      { x: 1, y: 0, type: 'ember', kind: 'socket' },
+      { x: 0, y: 1, type: 'ember', kind: 'tab' },
     ]);
     expect(turned.handle).toEqual({ x: 1, y: 0 });
   });
 
   it('keeps the cell count and comes back after four turns', () => {
     for (const rot of [0, 1, 2, 3] as const) expect(shapeOf(defs.ell, rot).cells).toHaveLength(3);
-    expect(shapeOf(defs.bar, 2).ports.map((p) => p.side).sort()).toEqual(['E', 'W']);
+    // Half way round, the bar's socket square is at its east end and its tab square at the west.
+    expect(shapeOf(defs.bar, 2).ports.map((p) => [p.kind, p.x, p.y])).toEqual([['socket', 2, 0], ['tab', 0, 0]]);
   });
 });
 
@@ -43,8 +44,8 @@ describe('placing pieces', () => {
 
   it('refuses a piece that would hang off the board', () => {
     const b = board(1, ['bar']);
-    expect(placePiece(b, defs, 'bar', 7, 0, 0).ok).toBe(false);
-    expect(placePiece(b, defs, 'bar', 5, 0, 0).ok).toBe(true);
+    expect(placePiece(b, defs, 'bar', 10, 0, 0).ok).toBe(false);
+    expect(placePiece(b, defs, 'bar', 9, 0, 0).ok).toBe(true);
     expect(placePiece(b, defs, 'bar', 0, 3, 1).ok).toBe(false);
   });
 
@@ -70,90 +71,82 @@ describe('placing pieces', () => {
   });
 });
 
-describe('tabs and sockets', () => {
+describe('tabs and sockets as whole squares (the owner\'s decision, 2026-12-13)', () => {
   const links = (b: ReturnType<typeof board>) => linksOf(b, defs).map((l) => `${l.from}>${l.to}`).sort();
 
-  it('links two pieces where a tab sits in a socket of the same shape', () => {
-    const b = board(1, ['et@0,1', 'tt@1,1']);
+  it('links a tab square to a socket square of the same colour beside it, one way', () => {
+    // et's blue tab square at 1,1 is beside tt's blue socket square at 2,1.
+    const b = board(1, ['et@0,1', 'tt@2,1']);
     expect(findProblem(b, defs)).toBeNull();
-    expect(links(b)).toEqual(['et>tt', 'tt>et']);
+    expect(links(b)).toEqual(['et>tt']);
+    expect(linksOf(b, defs)[0]).toEqual({ from: 'et', to: 'tt', x: 1, y: 1, side: 'E' });
   });
 
-  it('refuses a tab against a socket of another shape', () => {
-    const r = placePiece(board(1, ['ee@0,1', 'tt']), defs, 'tt', 1, 1, 0);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toBe("ee's red tab does not fit tt's blue socket.");
-    // The same refusal when the socket is the piece being placed second.
-    const second = placePiece(board(1, ['tt@1,1', 'ee']), defs, 'ee', 0, 1, 0);
-    expect(second.ok).toBe(false);
-    // Players read the connector by its colour, never by its id.
-    if (!second.ok) expect(second.reason).toBe("ee's red tab does not fit tt's blue socket.");
+  it('links side to side in any direction: above, below, either side', () => {
+    // ee's tab square at 1,1; an ee below it, turned so its socket square is at 1,2.
+    expect(links(board(1, ['ee@0,1', 'ee#2@1,2']))).toEqual(['ee>ee#2']);
+    // And one above it, at 1,0.
+    expect(links(board(1, ['ee@0,1', 'ee#2@1,0']))).toEqual(['ee>ee#2']);
+    // Corner to corner is not beside: no link.
+    expect(links(board(1, ['ee@0,1', 'ee#2@2,2']))).toEqual([]);
   });
 
-  it('refuses a tab against another tab', () => {
-    const r = placePiece(board(1, ['ee@2,1', 'tabs']), defs, 'tabs', 3, 1, 0);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toMatch(/A tab needs a socket/);
+  it('feeds every socket square beside a tab square: the spark splits to all of them', () => {
+    // ee's tab square at 1,1 has sockets beside it at 2,1, 1,0 and 1,2.
+    const b = board(1, ['ee@0,1', 'ee#2@2,1', 'end@1,0', 'end#2@1,2']);
+    expect(links(b)).toEqual(['ee>ee#2', 'ee>end', 'ee>end#2']);
+    expect(pathOf(b, defs).map((v) => v.uid)).toEqual(['ee', 'end', 'ee#2', 'end#2']);
   });
 
-  it('lets a tab face a flat side of another piece: the spark goes no further that way (the owner\'s rule, 2026-12-12)', () => {
-    // "end" has a socket on the west and is flat everywhere else, so come at it from the east.
-    const r = placePiece(board(1, ['end@2,1', 'tabs']), defs, 'tabs', 3, 1, 0);
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(linksOf(r.value, defs).filter((l) => l.from === 'tabs')).toEqual([]);
-  });
-
-  it('lets a tab face the edge of the board', () => {
-    const r = placePiece(board(1, ['ee']), defs, 'ee', 7, 1, 0);
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(linksOf(r.value, defs)).toEqual([]);
-    // Turned half way round, the tab points inwards and the socket faces the wall, which is fine too.
-    expect(placePiece(board(1, ['ee']), defs, 'ee', 7, 1, 2).ok).toBe(true);
-  });
-
-  it('lets a flat side be put down in front of a tab that faced an empty cell', () => {
-    // ee's tab faces the empty cell east of it; then "end" is put in that cell with its flat side to the tab.
-    const first = board(1, ['ee@3,1', 'end']);
-    expect(findProblem(first, defs)).toBeNull();
-    // "end" turned half way round has its socket on the east and is flat on the west, where ee's tab is.
-    const r = placePiece(first, defs, 'end', 4, 1, 2);
+  it('never refuses a piece for its connectors: a tab beside another colour, a tab or a plain square feeds nothing', () => {
+    // ee's red tab square beside tt's blue socket square.
+    const r = placePiece(board(1, ['ee@0,1', 'tt']), defs, 'tt', 2, 1, 0);
     expect(r.ok).toBe(true);
     if (r.ok) expect(links(r.value)).toEqual([]);
+    // A tab square beside another tab square.
+    const tabs = placePiece(board(1, ['ee@0,1', 'tabs']), defs, 'tabs', 2, 1, 0);
+    expect(tabs.ok && links(tabs.value)).toEqual([]);
+    // A tab square beside a plain square: bar's middle cell, at 2,1.
+    expect(links(board(1, ['ee@0,1', 'bar@2,0:1']))).toEqual([]);
   });
 
-  it('lets a tab point at an empty cell', () => {
-    expect(findProblem(board(1, ['ee@3,1']), defs)).toBeNull();
+  it('lets a tab square lie against the edge of the board', () => {
+    const r = placePiece(board(1, ['ee']), defs, 'ee', 10, 1, 0);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(linksOf(r.value, defs)).toEqual([]);
+    expect(placePiece(board(1, ['ee']), defs, 'ee', 11, 1, 2).ok).toBe(true);
   });
 
-  it('lets a socket face a flat edge or another socket, with no link', () => {
-    // ee#2's socket faces the flat east side of "end".
-    expect(links(board(1, ['end@2,1', 'ee#2@3,1']))).toEqual([]);
-    // Two sockets face each other: "end", and "end" turned half way round.
-    expect(links(board(1, ['end@3,1', 'end#2@2,1:2']))).toEqual([]);
-    // Plain edges touching, one piece above the other.
-    expect(links(board(1, ['ee@2,1', 'tt@2,0']))).toEqual([]);
+  it('never links a piece to itself', () => {
+    // A tab square beside its own socket square.
+    expect(links(board(1, ['ee@0,1']))).toEqual([]);
   });
 
-  it('links after a turn brings a tab into a socket', () => {
-    // bend has a west socket and a south tab. Three turns put the tab on the east.
-    expect(links(board(1, ['ee@1,1', 'bend@0,1:3']))).toEqual(['bend>ee', 'ee>bend']);
+  it('lets two socket squares lie side by side, with no link', () => {
+    expect(links(board(1, ['end@2,1', 'end#2@3,1']))).toEqual([]);
+  });
+
+  it('links after a turn brings a tab square beside a socket square', () => {
+    // bend's tab square is below its socket square. Three turns put it east of the socket square: bend at 0,1 has its
+    // tab square at 1,1, beside ee's socket square at 2,1.
+    expect(links(board(1, ['ee@2,1', 'bend@0,1:3']))).toEqual(['bend>ee']);
   });
 
   it('links pieces of different players on the shared board', () => {
-    const b = board(2, ['ee@0,2', '2.ee#2@1,2']);
+    const b = board(2, ['ee@0,2', '2.ee#2@2,2']);
     expect(b.pieces['ee#2'].owner).toBe(1);
-    expect(linksOf(b, defs)).toHaveLength(2);
+    expect(linksOf(b, defs)).toHaveLength(1);
   });
 
-  it('lists the cells where a piece may go', () => {
+  it('lists the cells where a piece may go: anywhere it fits and overlaps nothing', () => {
     const spots = legalSpots(board(1, ['ee@3,1', 'tt']), defs, 'tt', 0);
     const has = (x: number, y: number) => spots.some((s) => s.x === x && s.y === y);
     expect(has(3, 1)).toBe(false); // taken
-    expect(has(2, 1)).toBe(false); // its tide tab would meet an ember socket
-    expect(has(4, 1)).toBe(false); // an ember tab would meet its tide socket
-    expect(has(7, 2)).toBe(true); // its tab faces the edge of the board, which is allowed (2026-12-12)
-    expect(has(3, 0)).toBe(true); // plain edges touch
-    expect(spots).toHaveLength(8 * 4 - 3);
+    expect(has(2, 1)).toBe(false); // would overlap
+    expect(has(5, 1)).toBe(true); // beside ee's tab square, of another colour: no link, and allowed
+    expect(has(10, 2)).toBe(true); // its tab square against the edge of the board
+    expect(has(11, 2)).toBe(false); // off the board
+    expect(spots).toHaveLength(11 * 4 - 3);
   });
 });
 

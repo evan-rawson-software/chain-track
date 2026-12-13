@@ -4,22 +4,23 @@
 // sit, and their shapes. So two copies of one piece can link differently.
 //
 // The rules of a roll (proposed; the owner decided only that connectors are
-// random per copy, may lean on the pool and the effect, and keep their counts):
-//  - as many sockets and as many tabs as the written piece has;
-//  - each on an outer edge of the piece, never two on one edge, every edge as likely;
-//  - a piece with two sockets has them side by side (the owner's decision, 2026-12-12): on the same side of
-//    the piece, on two neighbouring cells (`socketPairs`), so a two-tab piece or two neighbours can feed both;
-//  - the copy can start a board: turned some way, one of its sockets takes the
-//    spark at the entry of the smallest board with the piece standing legally.
-//    Positions are rolled again until that holds;
-//  - each connector's shape is drawn by weight: the pool's leaning times the
+// random per copy, may lean on the pool and the effect, and keep their counts,
+// and on 2026-12-13 that each is a whole square of the piece):
+//  - as many socket squares and as many tab squares as the written piece has,
+//    each on a cell of its own, every cell as likely; the other cells are plain;
+//  - a piece with two sockets has them side by side (the owner's decision, 2026-12-12, read for squares as
+//    two cells next to each other, `socketPairs`), so one tab square or two neighbours can feed both;
+//  - the copy can start a board: turned some way, one of its socket squares lies on
+//    the entry cell of the smallest board with the piece standing on the board.
+//    Places are rolled again until that holds;
+//  - each connector's colour is drawn by weight: the pool's leaning times the
 //    main effect's leaning (`ConnectorRules`).
 
-import { makeBoard, OPPOSITE, occupancy, onBoard, pathOf, placePiece, shapeOf, STEP } from './board';
+import { hangings, makeBoard, openingsOf, pathOf, placePiece } from './board';
 import type { Rng } from './rng';
 import { mainEffect } from './strength';
-import { CONNECTORS, SIDES } from './types';
-import type { Board, Connector, Defs, Leaning, PieceDef, PieceInstance, Port, Rot, Rules, Side } from './types';
+import { CONNECTORS } from './types';
+import type { Board, Connector, Defs, Leaning, PieceDef, PieceInstance, Port, Rules } from './types';
 
 /** What separates the piece's id from the rest of a copy's id. Written ids never contain it. */
 export const COPY_MARK = '~';
@@ -43,15 +44,10 @@ export function portCounts(def: PieceDef): { sockets: number; tabs: number } {
   return { sockets, tabs: def.ports.length - sockets };
 }
 
-type Edge = { x: number; y: number; side: Side };
+type Cell = { x: number; y: number };
 
-/** Every outer edge of a piece's cells (one not shared with another of its cells), in a fixed order. */
-export function outerEdges(cells: [number, number][]): Edge[] {
-  const has = (x: number, y: number) => cells.some(([cx, cy]) => cx === x && cy === y);
-  const out: Edge[] = [];
-  for (const [x, y] of cells) for (const side of SIDES) if (!has(x + STEP[side].dx, y + STEP[side].dy)) out.push({ x, y, side });
-  return out;
-}
+/** A piece's cells as `Cell`s, in the order written. */
+const cellsOf = (cells: [number, number][]): Cell[] => cells.map(([x, y]) => ({ x, y }));
 
 /** The leaning a piece's main effect gives its connectors. */
 export function effectLeaning(def: PieceDef, rules: Rules): Leaning {
@@ -75,8 +71,8 @@ function smallestBoard(rules: Rules, pieces: PieceDef[]): { board: Board; defs: 
 }
 
 /**
- * Can this piece start a board? Turned some way, one of its sockets takes the
- * spark at an entry of the smallest board (one player), with the piece
+ * Can this piece start a board? Turned some way, one of its socket squares lies on
+ * an entry cell of the smallest board (one player), with the piece
  * standing legally there on its own. Asked of the rules' own `placePiece` and `pathOf`.
  */
 export function canStart(def: PieceDef, rules: Rules): boolean {
@@ -84,7 +80,7 @@ export function canStart(def: PieceDef, rules: Rules): boolean {
   // It is always asked of the smallest board (one player, no rows gained), whose size the key holds. That is
   // still right in a run whose board has grown: rows are only ever added, at the bottom, and the entries stay
   // where they were, so a piece that can start the smallest board can start every board it will meet.
-  const key = JSON.stringify([rules.boardWidth, rules.rowsBase, rules.rowsPerPlayer, def.cells, def.ports.map((p) => [p.x, p.y, p.side, p.kind])]);
+  const key = JSON.stringify([rules.boardWidth, rules.rowsBase, rules.rowsPerPlayer, def.cells, def.ports.map((p) => [p.x, p.y, p.kind])]);
   const known = startable.get(key);
   if (known !== undefined) return known;
   const answer = startsFrom(def, rules);
@@ -98,42 +94,35 @@ const startable = new Map<string, boolean>();
 function startsFrom(def: PieceDef, rules: Rules): boolean {
   const { board, defs } = smallestBoard(rules, [def]);
   for (const source of board.sources) {
-    for (const rot of [0, 1, 2, 3] as Rot[]) {
-      const shape = shapeOf(def, rot);
-      for (const port of shape.ports) {
-        if (port.kind !== 'socket' || port.side !== source.side) continue;
-        const placed = placePiece(board, defs, 'probe0', source.x - port.x + shape.handle.x, source.y - port.y + shape.handle.y, rot);
-        if (placed.ok && pathOf(placed.value, defs).length > 0) return true;
-      }
+    for (const h of hangings(def, { x: source.x, y: source.y, type: null })) {
+      const placed = placePiece(board, defs, 'probe0', h.x, h.y, h.rot);
+      if (placed.ok && pathOf(placed.value, defs).length > 0) return true;
     }
   }
   return false;
 }
 
 /**
- * Every pair of outer edges where a piece's two sockets may sit (the owner's decision, 2026-12-12: "Sockets rolled
- * side by side"): the same side of two neighbouring cells, so the edges are next to each other along that side.
- * In a fixed order. Empty for a piece whose shape has no such pair.
+ * Every pair of cells where a piece's two socket squares may sit (the owner's decision, 2026-12-12: "Sockets rolled
+ * side by side", read for squares on 2026-12-13 as two cells next to each other), in a fixed order.
  */
-export function socketPairs(cells: [number, number][]): [Edge, Edge][] {
-  const edges = outerEdges(cells);
-  const out: [Edge, Edge][] = [];
-  for (const a of edges) {
-    // The neighbour along the side: to the east for a north or south edge, to the south for an east or west one.
-    const along = a.side === 'N' || a.side === 'S' ? { dx: 1, dy: 0 } : { dx: 0, dy: 1 };
-    const b = edges.find((e) => e.side === a.side && e.x === a.x + along.dx && e.y === a.y + along.dy);
-    if (b) out.push([a, b]);
+export function socketPairs(cells: [number, number][]): [Cell, Cell][] {
+  const all = cellsOf(cells);
+  const out: [Cell, Cell][] = [];
+  for (const a of all) {
+    for (const b of all) {
+      if ((b.x === a.x + 1 && b.y === a.y) || (b.x === a.x && b.y === a.y + 1)) out.push([a, b]);
+    }
   }
   return out;
 }
 
-/** Can these edges hold a piece's sockets: any edges for one socket, side by side for two (`socketPairs`)? */
+/** Are a piece's socket squares side by side: any cell for one socket, two cells next to each other for two? */
 export function socketsSideBySide(ports: Port[]): boolean {
   const sockets = ports.filter((p) => p.kind === 'socket');
   if (sockets.length !== 2) return true;
   const [a, b] = sockets;
-  if (a.side !== b.side) return false;
-  return a.side === 'N' || a.side === 'S' ? a.y === b.y && Math.abs(a.x - b.x) === 1 : a.x === b.x && Math.abs(a.y - b.y) === 1;
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
 }
 
 function shuffle<T>(list: T[], rng: Rng): T[] {
@@ -146,26 +135,26 @@ function shuffle<T>(list: T[], rng: Rng): T[] {
 }
 
 /**
- * Where a copy's connectors sit, and which are sockets: as many of each as the
- * piece has, on different outer edges, every edge as likely, rolled again until
- * the copy can start a board. If no roll does in `connectors.tries`, the first
- * placing that can, in a fixed order, is used (`firstStartable`). Shapes are
+ * Which of a copy's cells are its socket and tab squares: as many of each as the
+ * piece has, each on a cell of its own, every cell as likely, two sockets side by side,
+ * rolled again until the copy can start a board. If no roll does in `connectors.tries`, the first
+ * placing that can, in a fixed order, is used (`firstStartable`). Colours are
  * left as written, to be drawn after.
  */
 export function rollPlaces(rng: Rng, def: PieceDef, rules: Rules): Port[] {
   const { sockets, tabs } = portCounts(def);
-  const edges = outerEdges(def.cells);
+  const cells = cellsOf(def.cells);
   const pairs = socketPairs(def.cells);
   for (let attempt = 0; attempt < rules.connectors.tries; attempt++) {
-    let chosen: Edge[];
+    let chosen: Cell[];
     if (sockets === 2 && pairs.length > 0) {
-      // Two sockets go side by side; the tabs take other edges, every one as likely.
+      // Two sockets go side by side; the tabs take other cells, every one as likely.
       const pair = pairs[rng.int(pairs.length)];
-      const rest = edges.filter((e) => !pair.some((q) => q.x === e.x && q.y === e.y && q.side === e.side));
+      const rest = cells.filter((c) => !pair.some((q) => q.x === c.x && q.y === c.y));
       chosen = [...pair, ...shuffle(rest, rng).slice(0, tabs)];
-    } else chosen = shuffle(edges, rng).slice(0, sockets + tabs);
+    } else chosen = shuffle(cells, rng).slice(0, sockets + tabs);
     if (chosen.length < sockets + tabs) break;
-    const ports: Port[] = chosen.map((e, i) => ({ ...e, type: CONNECTORS[0], kind: i < sockets ? 'socket' : 'tab' }));
+    const ports: Port[] = chosen.map((c, i) => ({ ...c, type: CONNECTORS[0], kind: i < sockets ? 'socket' : 'tab' }));
     if (canStart({ ...def, ports }, rules)) return ports;
   }
   return firstStartable(def, rules) ?? def.ports.map((p) => ({ ...p }));
@@ -180,24 +169,23 @@ function choose(n: number, k: number, from = 0): number[][] {
 }
 
 /**
- * The first placing of a piece's sockets and tabs on its outer edges, in a
+ * The first placing of a piece's socket and tab squares on its cells, in a
  * fixed order, with which it can start a board; null when there is none. The
  * content check asks this of every written piece, so a roll always has
  * somewhere to fall back on.
  */
 export function firstStartable(def: PieceDef, rules: Rules): Port[] | null {
   const { sockets, tabs } = portCounts(def);
-  const edges = outerEdges(def.cells);
-  // Two sockets only side by side (`socketPairs`).
-  const key = (e: Edge) => `${e.x},${e.y},${e.side}`;
-  const pairs = new Set(socketPairs(def.cells).map(([a, b]) => `${key(a)}|${key(b)}`));
-  for (const socketAt of choose(edges.length, sockets)) {
-    if (sockets === 2 && !pairs.has(`${key(edges[socketAt[0]])}|${key(edges[socketAt[1]])}`) && !pairs.has(`${key(edges[socketAt[1]])}|${key(edges[socketAt[0]])}`)) continue;
-    const rest = edges.map((_, i) => i).filter((i) => !socketAt.includes(i));
+  const cells = cellsOf(def.cells);
+  for (const socketAt of choose(cells.length, sockets)) {
+    const socketCells = socketAt.map((i) => cells[i]);
+    // Two sockets only side by side.
+    if (sockets === 2 && Math.abs(socketCells[0].x - socketCells[1].x) + Math.abs(socketCells[0].y - socketCells[1].y) !== 1) continue;
+    const rest = cells.map((_, i) => i).filter((i) => !socketAt.includes(i));
     for (const tabAt of choose(rest.length, tabs)) {
       const ports: Port[] = [
-        ...socketAt.map((i): Port => ({ ...edges[i], type: CONNECTORS[0], kind: 'socket' })),
-        ...tabAt.map((i): Port => ({ ...edges[rest[i]], type: CONNECTORS[0], kind: 'tab' })),
+        ...socketCells.map((c): Port => ({ ...c, type: CONNECTORS[0], kind: 'socket' })),
+        ...tabAt.map((i): Port => ({ ...cells[rest[i]], type: CONNECTORS[0], kind: 'tab' })),
       ];
       if (canStart({ ...def, ports }, rules)) return ports;
     }
@@ -216,15 +204,10 @@ export function makeCopy(rng: Rng, def: PieceDef, id: string, pool: Leaning, rul
   return { ...def, id, base: baseOf(def.id), ports };
 }
 
-/** The quarter turns that bring a connector on `from` round to `to`. */
-export function turnsBetween(from: Side, to: Side): Rot {
-  return ((SIDES.indexOf(to) - SIDES.indexOf(from) + 4) % 4) as Rot;
-}
-
 /**
  * Could these pieces all be put on the smallest board together, so that the
  * spark reaches every one of them? Searched exactly: the first piece goes at
- * an entry, and each one after hangs from a tab of one already down. Any
+ * an entry, and each one after hangs from a tab square of one already down. Any
  * arrangement in which the spark reaches them all can be built that way, in the
  * order the spark reaches them, and part of a legal board is always legal.
  */
@@ -236,28 +219,14 @@ export function canLinkAll(pieces: PieceDef[], rules: Rules): boolean {
 
   const search = (board: Board, left: string[]): boolean => {
     if (left.length === 0) return new Set(pathOf(board, defs).map((v) => v.uid)).size === uids.length;
-    const grid = occupancy(board, defs);
-    const free = (x: number, y: number) => x >= 0 && y >= 0 && x < board.width && y < board.height && grid[y * board.width + x] === null;
-    // Where the next piece's socket can go: an entry, for the first; in front of an open tab after that.
-    const slots: { x: number; y: number; side: Side; type: Connector | null }[] = [];
-    if (board.placed.length === 0) for (const s of board.sources) slots.push({ ...s, type: null });
-    for (const p of onBoard(board, defs)) {
-      for (const port of p.ports) {
-        if (port.kind !== 'tab') continue;
-        const [x, y] = [port.x + STEP[port.side].dx, port.y + STEP[port.side].dy];
-        if (free(x, y)) slots.push({ x, y, side: OPPOSITE[port.side], type: port.type });
-      }
-    }
+    // Where the next piece's socket square can go: an entry, for the first; beside an open tab square after that.
+    const slots = openingsOf(board, defs).filter((o) => (board.placed.length === 0 ? o.type === null : o.type !== null));
     for (const uid of left) {
       const def = defs[board.pieces[uid].def];
       for (const slot of slots) {
-        for (const rot of [0, 1, 2, 3] as Rot[]) {
-          const shape = shapeOf(def, rot);
-          for (const port of shape.ports) {
-            if (port.kind !== 'socket' || port.side !== slot.side || (slot.type !== null && port.type !== slot.type)) continue;
-            const placed = placePiece(board, defs, uid, slot.x - port.x + shape.handle.x, slot.y - port.y + shape.handle.y, rot);
-            if (placed.ok && search(placed.value, left.filter((u) => u !== uid))) return true;
-          }
+        for (const h of hangings(def, slot)) {
+          const placed = placePiece(board, defs, uid, h.x, h.y, h.rot);
+          if (placed.ok && search(placed.value, left.filter((u) => u !== uid))) return true;
         }
       }
     }
