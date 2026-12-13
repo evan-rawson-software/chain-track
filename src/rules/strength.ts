@@ -1,18 +1,52 @@
 // How strong a piece is and what kind of piece it is, worked out from its
 // effects alone. No content is read here, so the run's rules can use it too.
 
+import { spreadOf } from './spread';
 import type { Effect, PieceDef, SimpleRule } from './types';
+
+/**
+ * Big pieces hit harder (the owner's answer of 2026-12-13: "price speed in: a 3–4 cell piece gets bigger numbers to
+ * make up for slowing the spark, so big and small pieces stay worth taking"). Every beat a piece holds the spark up
+ * beyond the first counts this percent against what its effects are worth (proposed, from the measured cost of a beat
+ * on a side's spark), so a slower piece needs numbers this much bigger for the same strength.
+ */
+export const SPEED_PERCENT = 25;
+
+/**
+ * The beats a piece can hold the spark up on its branch: the longest way through its cells, side to side, counting
+ * both ends (its diameter). A connector's place is rolled for each copy, so this goes by the shape alone: 1 for one
+ * cell, 2 for two, 3 for a bar or an L of three, a square or a T of four, 4 for a bar, an L or a zigzag of four.
+ */
+export function beatsOf(p: Pick<PieceDef, 'cells'>): number {
+  const cells = p.cells.map(([x, y]) => ({ x, y }));
+  return Math.max(1, ...cells.map((c) => spreadOf(cells, c)));
+}
+
+/** What a piece's numbers are multiplied by to make up for its beats, in percent: 100 for one cell. */
+export function speedPercent(p: Pick<PieceDef, 'cells'>): number {
+  return 100 + SPEED_PERCENT * (beatsOf(p) - 1);
+}
 
 /**
  * A rough measure of how hard a piece hits, for checking that strength follows
  * the connectors: damage counts every hit, block and heal count as written, and
  * a point of extra Charge counts as 20. Effects that are not amounts (a percent,
  * a count of hits stopped, a stagger) are weighed in the same units as a hit,
- * so their weights were multiplied by 5 with every amount (2026-12-12).
+ * so their weights were multiplied by 5 with every amount (2026-12-12). Since
+ * 2026-12-13 what its amounts are worth is priced for speed (`speedPercent`, `SPED`).
  */
 export function pieceStrength(p: PieceDef): number {
-  return p.effects.reduce((n, e) => n + effectStrength(e), 0) + (p.anchor ? 10 : 0);
+  const amounts = p.effects.filter((e) => SPED.includes(e.kind)).reduce((n, e) => n + effectStrength(e), 0);
+  const rest = p.effects.filter((e) => !SPED.includes(e.kind)).reduce((n, e) => n + effectStrength(e), 0);
+  return Math.floor((amounts * 100) / speedPercent(p)) + rest + (p.anchor ? 10 : 0);
 }
+
+/**
+ * The effects whose numbers a slower piece makes up for with bigger ones (2026-12-13): amounts. Counts, percents and
+ * what has no number (a ward, weaken, expose, bash, barb, extra Charge, a stagger, a jam) are worth what they were,
+ * and so is a smash, an enemy's threat, whose size is tuned on its own.
+ */
+export const SPED: Effect['kind'][] = ['damage', 'block', 'heal', 'thorns', 'strip', 'backlash', 'burn', 'steal', 'ignite'];
 
 /** What one effect adds to a piece's strength. */
 export function effectStrength(e: Effect): number {

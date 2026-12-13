@@ -40,8 +40,8 @@ describe('Ignite', () => {
 
   it('works on the enemy\'s board: the party burns as its spark starts again once the enemy\'s ignited attack has fired', () => {
     // The enemy's ign fires at beat 0 and its ee at beat 1 (12 damage, and burn 5 on the party: ign has no Charge).
-    // The party's spark starts again at beat 4 and takes the 5.
-    const r = playFight(fight(['blk@0,1', 'blk#2@1,1', 'blk#3@2,1'], ['ign@0,1', 'ee@1,1']), defs, rules, 5);
+    // The party's spark starts again at beat 4 and takes the 5 (it has no block to stop it).
+    const r = playFight(fight(['ee#5@0,1', 'ee#6@1,1', 'ee#7@2,1'], ['ign@0,1', 'ee@1,1']), defs, rules, 5);
     const ticks = r.events.filter((ev): ev is Extract<FightEvent, { type: 'spark' }> => ev.type === 'spark' && ev.side === 'party').map((ev) => ev.burnTaken);
     expect(ticks).toEqual([0, 5]);
   });

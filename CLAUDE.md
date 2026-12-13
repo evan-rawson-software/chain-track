@@ -155,8 +155,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   …" (`trophy` in `runscreens.ts`); tooltips stay as they are.*)
   Say what a piece does and, with Charge, what that comes to. Write an added amount as "+N", not "N more",
   several hits and doubling as "×N" ("Deal 1 damage ×4", ", ×2 while the opponent is at half health or less"),
-  "per", not "for each" ("+2 per spark"), "until its spark starts again" for what a side holds for a
-  while (`untilText`; there are no rounds since 2026-12-12), "the opponent",
+  "per", not "for each" ("+2 per spark"), "through its next spark" for what a side holds for a
+  while (`untilText`, from `rules.fight.lasts`: 2 since 2026-12-13; 1 reads "until its spark starts again"), "the opponent",
   not "the other side", "you" and "your", not "your side", and "takes N damage", not "takes N". The
   Charge line reads "Charge 2 (+40%): 9 damage." in the same words as the description above it
   (`resultText` in `text.ts`). The fight's log uses the same style but stays in the third person
@@ -390,7 +390,11 @@ that read the spark's path (`readsPath` in `strength.ts`) are priced by what the
 strength tests leave them out.* *With the spark timers (2026-12-12) block lasts the whole fight: every
 block amount was multiplied by 0.6 and a point of block counts 5/3 in `pieceStrength`, a bash's percent
 8/5, a point of burn 2 (proposed), so pieces kept their strength. A piece's cells now also cost its
-branch a beat each of every spark; the strength rules do not price that in (a question for the owner).*
+branch a beat each of every spark.* **Big pieces hit harder** (the owner's answer of 2026-12-13, "price speed
+in"): `pieceStrength` divides a piece's amounts (`SPED`: damage, block, burn and the like, not counts, percents
+or a smash) by its speed percent, 100% + 25% (`SPEED_PERCENT`, proposed) for every beat after the first that
+the spark takes to cross it (`beatsOf`, its widest spread), so written big pieces carry bigger numbers
+(`generate.ts` raises rare pieces' amounts the same way). A new big piece needs its amounts raised to match.
 
 **Path-reading pieces** (the owner's answer of 2026-12-12; how they work is proposed, docs/DESIGN.md
 "Path-reading pieces"). `playFight` keeps a **record of each spark** for each side (`Fired` in `types.ts`,
@@ -444,9 +448,11 @@ as its piece fires (the owner's rule), so block only stops later hits, and the f
 moment either side reaches 0. **Block lasts the whole fight** (decided): only hits use it. **Other
 effects last a number of sparks** (decided; the numbers are proposed, `rules.fight.lasts`): what lands on a
 side (weaken, expose, jams, cuts, severs, staggers) until that side's spark has started again `landed` times,
-what a side gives itself (thorns, wards, echoes) until its own has started again `own` times (both 1).
-**Burn** (decided) is stacks on a side: each time its spark starts again it takes that much, which then
-halves; it is not a hit, so block does not stop it (proposed). Charge, each socket's one firing, the record,
+what a side gives itself (thorns, wards, echoes) until its own has started again `own` times (both 2: the
+owner's answer of 2026-12-13, "they last through the target's next whole spark", for `landed`; `own` proposed;
+the tests' rules keep 1). **Burn** (decided) is stacks on a side: each time its spark starts again it takes
+that much, which then halves; block stops it and is used up by it like any hit (the owner's answer of
+2026-12-13), but it is not a hit for wards, weaken, expose or thorns. Charge, each socket's one firing, the record,
 Ignite, Prime, Barb and the guards that stop a smash are for one spark of their side; `grow` is "+N per spark".
 Countdowns (`fuse`) count their side's sparks, kept inside `playFight`. Put any new state of a fight there,
 so a saved or sent fight plays the same. Lasting was retired (2026-12-12). Fights are tuned so a good board
@@ -531,7 +537,9 @@ for every party size and every height it can meet on the floors where it appears
 so a change to a pool can fail the content test. The enemy's pieces are a percent as strong as
 written (`Fight.foePercent`), set by tier, floor and stop, mode and party size in `run.ts`. Against a bigger
 party an enemy has its one-player health and `enemyHealthExtraPlayerPercent` of it again for every player beyond
-the first (35 in `content/rules.json`, proposed 2026-12-12: a bigger party's longer path fires less often). Every
+the first (30 in `content/rules.json`), and its pieces are `foe.strengthPerExtraPlayerPercent` (16) points
+stronger for each: tuned so parties win a little more often than a lone player, about 40–50% (the owner's
+answer of 2026-12-13; the numbers are proposed). Every
 amount (health 200 a player, damage, block and the rest) was multiplied by 5 on 2026-12-12 (the owner's
 decision) so that this percent, not the least a hit can do (1), decides how hard an enemy hits; the
 strength rules' weights in `strength.ts` were multiplied with them. `atStrength` and `effectsAt` in `fight.ts` hold that scaling for both `fire` and

@@ -571,8 +571,8 @@ const otherOf = (side: SideName): SideName => (side === 'party' ? 'foe' : 'party
  *
  * Block lasts the whole fight (decided). What a side holds for a while (weaken, expose, jams, cuts, severs, staggers,
  * thorns, wards and echoes) lasts until that side's spark has started again `rules.fight.lasts` times (proposed).
- * Burn is stacks on a side: each time its spark starts again it takes that much, which then halves (decided; that block
- * does not stop it is proposed). Charge, the record of the spark, Ignite, Prime, Barb, guards and each socket's one
+ * Burn is stacks on a side: each time its spark starts again it takes that much, through its block, which then halves
+ * (decided). Charge, the record of the spark, Ignite, Prime, Barb, guards and each socket's one
  * firing are for one spark. Countdowns count their side's sparks. Fatigue comes by time.
  *
  * At one moment, sparks start again first (the party's, then the enemy's), then pieces fire (the party's first, and
@@ -709,11 +709,12 @@ export function playFight(fight: Fight, defs: Defs, rules: Rules, until = Infini
     }
     blew[side] = new Set();
     freshSpark(walks[side], n, fusesOf[side]);
-    // Burn: not a hit, so block does not stop it (proposed); then the stacks halve.
-    const burnTaken = Math.min(health[side], burn[side]);
-    health[side] -= burnTaken;
+    // Burn: block stops it, and is used up by it, as by any hit (the owner's answer of 2026-12-13); it is not a hit, so
+    // wards, weaken, expose and thorns do not touch it. Then the stacks halve.
+    const burnt = burn[side];
+    const burnTaken = burnt > 0 ? hurt(side, burnt) : 0;
     burn[side] = Math.floor(burn[side] / 2);
-    events.push({ type: 'spark', side, spark: n, time: now, burnTaken, ...snapshot() });
+    events.push({ type: 'spark', side, spark: n, time: now, burn: burnt, burnTaken, ...snapshot() });
   };
 
   const act = (side: SideName, index: number): void => {
@@ -829,7 +830,7 @@ export function playFight(fight: Fight, defs: Defs, rules: Rules, until = Infini
   let tick = 0;
   const tickAt = () => (fatigue && fatigue.from > 0 ? fatigue.from + tick * Math.max(1, fatigue.every) : Infinity);
   // Each side's first spark starts at beat 0.
-  for (const side of SIDES) events.push({ type: 'spark', side, spark: 1, time: 0, burnTaken: 0, ...snapshot() });
+  for (const side of SIDES) events.push({ type: 'spark', side, spark: 1, time: 0, burn: 0, burnTaken: 0, ...snapshot() });
   let result: Fight['result'] = 'ongoing';
   for (;;) {
     // The next thing to happen: a side's next piece, or its spark starting again once its last has finished, or fatigue.

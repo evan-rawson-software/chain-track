@@ -621,9 +621,17 @@ describe('wards, expose, burn, stealing block and echoes', () => {
     expect(back.fight.party.health).toBe(30 - 2);
   });
 
-  it('is not stopped by block (proposed, 2026-12-12): it is not a hit', () => {
-    // The enemy blocks 10 a spark; burn still takes its 2 as the enemy's spark starts again.
-    expect(all(fight(['burn@0,1'], ['blk@0,1']), 5).fight.enemy.health).toBe(1000 - 2);
+  it('is stopped by block, which it uses up, as any hit (the owner\'s answer of 2026-12-13)', () => {
+    // The enemy blocks 10 a spark; its burn of 2 ticks into that block as its spark starts again at beat 4.
+    const r = all(fight(['burn@0,1'], ['blk@0,1']), 5);
+    expect(r.fight.enemy.health).toBe(1000);
+    const tick = r.events.find((ev): ev is Extract<FightEvent, { type: 'spark' }> => ev.type === 'spark' && ev.side === 'foe' && ev.spark === 2)!;
+    expect([tick.burn, tick.burnTaken, tick.enemyBlock]).toEqual([2, 0, 8]);
+  });
+
+  it('is not a hit: no ward stops it and it sets off no thorns', () => {
+    const r = all(fight(['burn@0,1'], ['ward2@0,1', 'thorn@1,1']), 5);
+    expect([r.fight.enemy.health, r.fight.party.health]).toEqual([1000 - 2, 30]);
   });
 
   it('ends the fight when burn takes the last health, as that side\'s spark starts again', () => {
@@ -784,6 +792,19 @@ describe('separate spark timers (the owner\'s decision, 2026-12-12)', () => {
       [1, 0, 0], [1, 1, 1], [1, 2, 2], [1, 3, 3],
       [2, 4, 0], [2, 5, 1], [2, 6, 2], [2, 7, 3],
     ]);
+  });
+
+  it('keeps what lands on a side through that side\'s next whole spark when the rules say two (the owner\'s answer of 2026-12-13)', () => {
+    const two = { ...rules, fight: { ...rules.fight, lasts: { landed: 2, own: 2 } } };
+    // The enemy's jam lands on row 1 at beat 0, after the party's first piece; with two it holds through the party's second spark too.
+    const once = playFight(fight(ROW, ['jamr@0,1']), defs, rules, 8);
+    const twice = playFight({ ...fight(ROW, ['jamr@0,1']), foe: board(1, ['jamr@0,1']) }, defs, two, 8);
+    expect(fired(once.events, 'party')).toEqual([true, false, false, false, true, false, false, false]);
+    expect(fired(twice.events, 'party')).toEqual([true, false, false, false, false, false, false, false]);
+    // A ward the party raises at beat 2 of its first spark still stands as its second starts at beat 4, when the enemy's
+    // hit lands; with one it has gone by then, and the party's next ward comes only at beat 6.
+    const warded = (r: typeof rules) => pieces(playFight(fight(['bar@0,1', 'ward@2,1'], ['blk@0,1', 'blk#2@1,1', 'blk#3@2,1', 'blk#4@3,1', 'end@4,1']), defs, r, 5).events).filter((ev) => ev.side === 'foe' && ev.step.uid === 'end').map((ev) => ev.warded);
+    expect([warded(rules), warded(two)]).toEqual([[0], [1]]);
   });
 
   it('gives a side with nothing on its path a spark of the least length', () => {

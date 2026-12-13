@@ -33,14 +33,16 @@ describe('the Charge line on a piece', () => {
 describe('the words for a fight with no rounds (2026-12-12)', () => {
   it('say how long what a side holds lasts, in its sparks', () => {
     expect(untilText('its', 1)).toBe('until its spark starts again');
-    expect(untilText('your', 2)).toBe('until your spark has started again twice');
-    expect(untilText('its', 3)).toBe('until its spark has started again 3 times');
+    // Two (the owner's answer of 2026-12-13): the rest of this spark and the whole of the next.
+    expect(untilText('your', 2)).toBe('through your next spark');
+    expect(untilText('its', 3)).toBe('through its next 2 sparks');
+    expect(untilText('its')).toBe('through its next spark');
   });
 
   it('name burn as stacks, with a Burn chip that says what they do', () => {
     expect(effectText({ kind: 'burn', amount: 10 })).toBe('Burn 10');
     expect(keywordsOf(defs.burn).map((k) => k.name)).toEqual(['Burn']);
-    expect(KEYWORDS.burn.about).toBe("Each time the opponent's spark starts again, it takes damage equal to its Burn, which then halves.");
+    expect(KEYWORDS.burn.about).toBe("Each time the opponent's spark starts again, it takes damage equal to its Burn, which then halves. Block stops it.");
     expect(resultText({ kind: 'burn', value: 6, hits: 1 })).toBe('Burn 6');
     expect(resultText({ kind: 'burn', value: 6, hits: 1, ignited: true }, true)).toBe('ignited: 6 burn on the opponent');
   });
@@ -49,6 +51,9 @@ describe('the words for a fight with no rounds (2026-12-12)', () => {
     const f = startFight(board(1, ['burn@0,1']), testEnemy(1000), rules, defs, { foe: board(1, []) });
     const lines = playFight(f, defs, rules, 5).events.map((ev) => fightLine(ev, (p) => p.step.uid)).filter((l) => l !== '');
     expect(lines).toEqual(['burn: 2 burn on the opponent.', 'It takes 2 damage from burn.', 'burn: 2 burn on the opponent.']);
+    // Block stops burn (2026-12-13): the log says so.
+    const blocked = startFight(board(1, ['burn@0,1']), testEnemy(1000), rules, defs, { foe: board(1, ['blk@0,1']) });
+    expect(playFight(blocked, defs, rules, 5).events.map((ev) => fightLine(ev, (p) => p.step.uid))).toContain('Its block stops 2 burn.');
   });
 
   it('sum up the fight after the fact: what the party dealt and took in hits and burn, not fatigue', () => {
@@ -63,7 +68,7 @@ describe('the words for a fight with no rounds (2026-12-12)', () => {
 
 describe('the words for a weaken', () => {
   it('say how much less damage the opponent deals, with no minus sign (as on Lull)', () => {
-    expect(effectText({ kind: 'weaken', amount: 20 })).toBe('The opponent deals 20% less damage until its spark starts again');
+    expect(effectText({ kind: 'weaken', amount: 20 })).toBe('The opponent deals 20% less damage through its next spark');
     expect(resultText({ kind: 'weaken', value: 20, hits: 1 })).toBe('the opponent deals 20% less damage');
   });
 });
@@ -71,7 +76,7 @@ describe('the words for a weaken', () => {
 describe('the words for threats', () => {
   it('describe a smash and a sever in the house style, with the Countdown chip beside them', () => {
     expect(effectText({ kind: 'smash', amount: 60, line: 'columns' })).toBe('Deal 60 damage, unless the opponent has fired a block piece in the same columns');
-    expect(effectText({ kind: 'sever', line: 'rows' })).toBe("The opponent's pieces after its first piece in the same rows lose their Charge, until its spark starts again");
+    expect(effectText({ kind: 'sever', line: 'rows' })).toBe("The opponent's pieces after its first piece in the same rows lose their Charge, through its next spark");
     // Block softens a smash (2026-12-12), so it has no Piercing chip.
     expect(keywordsOf({ ...defs.smashc, fuse: 2 }).map((k) => k.name)).toEqual(['Countdown']);
   });

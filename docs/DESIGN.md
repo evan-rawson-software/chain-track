@@ -118,6 +118,10 @@ These two come first when other choices conflict with them.
 ### Combat
 - ~~**Fights run in rounds.**~~ Replaced on 2026-12-12: fights have no rounds; see the next items and "Separate spark timers" under "The prototype".
 - **Each side's spark runs on its own timer** (2026-12-12). The designer: "I want the rounds to happen automatically" (22:52), then "As soon as the last spark ends, start it again until the combat ends. Your spark and your opponents trigger on separate timers" (22:53). Asked how long effects last with no rounds: "Block lasts until combat ends. Other effects last a fixed number of sparks. For example, burn ticks every time the opponents spark restarts and then loses half its stacks". Asked when the enemy's board changes: "Never during a fight". Asked about fatigue: "After a set time: after about 30 seconds of fight at normal speed, both sides start losing a growing share of their health every few seconds." How it is built is proposed; see "Separate spark timers (built 2026-12-12)".
+- **Big pieces hit harder** (2026-12-13). Asked whether the strength rules should price in what a piece's cells cost in speed, the designer chose "Big pieces hit harder: price speed in: a 3–4 cell piece gets bigger numbers to make up for slowing the spark, so big and small pieces stay worth taking." The older strength rules (more inputs stronger, more outputs weaker, no output strongest, complex shapes stronger) stay. How much is proposed; see "Speed, burn, how long effects last and party size (built 2026-12-13)".
+- **Block stops burn** (2026-12-13). The designer chose "Block stops burn: burn is used up against block like any hit; stacked block also shuts burn out." (This replaces Claude's proposal that burn ignore block.)
+- **What lands on a side lasts two sparks** (2026-12-13). The designer chose "Two sparks: they last through the target's next whole spark, so they always catch something." (weaken, expose, jams, cuts, severs, staggers).
+- **A bigger party is tuned to a win rate** (2026-12-13). The designer chose "Tune to a win rate: keep the 35% as a starting point and tune it so parties win a little more often than a lone player (about 40–50%)."
 - **The enemy shows what it will do each round**, as in Slay the Spire. Since 2026-12-07 what it shows is its board (below), not a written move.
 - **Some of what the enemy does targets the arrangement itself.**
 - ~~**Players get a few adjustments between rounds.**~~ Replaced on 2026-12-12, see the next item.
@@ -1391,8 +1395,8 @@ Everything below, how it is built and every number, is **proposed**.
 - The rules play the whole fight at once, as the fight starts: `beginFight` (the action) gives the run with the fight as it ended and every event, with its time and its side's spark number. The fight keeps the health each side began with (`Fight.start`), so it can be played again from its start (`fightAtStart`), which gives the same result on any device (a whole-run test checks it after every fight). A fight with no fatigue that has not ended by beat 2000 is lost by the party (`mostBeats`; only the tests' fights have no fatigue).
 - At one moment: sparks that start again first (the party's, then the enemy's), then pieces (the party's first, and on one board in the order of the path), then fatigue (the enemy's first).
 - **Block lasts the whole fight** (decided): it piles up and only hits use it.
-- **What a side holds for a while** lasts until that side's spark has started again once (`rules.fight.lasts`, 1 and 1): what lands on a side (weaken, expose, a jam, a cut, a sever, a stagger) until its own spark starts again; what a side gives itself (thorns, a ward, an echo) the same, by its own sparks. A ward, an echo or a stagger not used up by then is gone.
-- **Burn** (decided: "ticks every time the opponents spark restarts and then loses half its stacks"): stacks on a side. Each time that side's spark starts again it takes damage equal to its stacks, which then halve, rounded down; a side's first spark has nothing to tick. Burn is not a hit: block does not stop it (proposed, since block now piles up all fight; until now block stopped burn), and thorns, wards, weaken and expose do not touch it. Ignite adds stacks as before.
+- **What a side holds for a while** lasts until that side's spark has started again once (`rules.fight.lasts`, 1 and 1) *(changed 2026-12-13 by the designer's answer: 2 and 2, see "Speed, burn, how long effects last and party size")*: what lands on a side (weaken, expose, a jam, a cut, a sever, a stagger) until its own spark starts again; what a side gives itself (thorns, a ward, an echo) the same, by its own sparks. A ward, an echo or a stagger not used up by then is gone.
+- **Burn** (decided: "ticks every time the opponents spark restarts and then loses half its stacks"): stacks on a side. Each time that side's spark starts again it takes damage equal to its stacks, which then halve, rounded down; a side's first spark has nothing to tick. Burn is not a hit: block does not stop it (proposed, since block now piles up all fight; until now block stopped burn) *(changed 2026-12-13, decided: block stops burn)*, and thorns, wards, weaken and expose do not touch it. Ignite adds stacks as before.
 - **What was "this round" is now "this spark"** for a side's own bookkeeping: Charge, each socket firing once, the record that path-reading payoffs read, Ignite, Prime and Barb, and the guards that stop a smash (a block or ward piece that has fired in its side's current spark). `grow` ("+N per round") is "+N per spark" of its side.
 - **Countdowns** count their own side's sparks: a countdown of 2 waits two sparks and fires in the third, then starts again; one that is due and does not fire (jammed, staggered) stays due.
 - **The enemy's board never changes in a fight** (decided): it is laid out once (`makeFoe`, its threats aimed at the party's board as it stands when the fight is met) and stays. The board changes between rounds (`changeFoe`, the threat's move, the white ring on new or moved pieces) are gone, with `foe.changesPerRound` and `foe.movePercent`. The threat marks on the party's board stand for the whole fight.
@@ -1419,7 +1423,7 @@ Everything below, how it is built and every number, is **proposed**.
 - Payoffs: "… before it this round" → "… before it in this spark". Grow: "+N per round" → "+N per spark". Countdown: "Fires this round." / "Fires in 2 rounds." → "Fires in every third spark." (and "every second", "every 5th").
 - Fatigue chip: "Both sides lose health at the end of each round, more each round." → "Both sides lose health every few seconds, more each time." The Lasting chip is gone.
 - The tally's tooltip: "Dealt this round: N" → "Dealt in this fight: N". Settings: "How fast a round plays back." → "How fast a fight plays back.", with Normal, Fast and Fastest.
-- When the words say "until its spark starts again", the rule's number is 1; with another number they say "until its spark has started again twice" (`untilText`).
+- When the words say "until its spark starts again", the rule's number is 1; with another number they say "until its spark has started again twice" (`untilText`). *(Changed 2026-12-13: with 2, the words say "through its next spark"; see below.)*
 
 **The automated party** scores a board by playing the first 48 beats (about 23 s) of the fight against the enemy's opening board (`LOOK_AHEAD` in `scripts/bot.ts`), and drafts by the same score; the enemy's countdown threats land within that stretch, so the old "every countdown due" trick is gone.
 
@@ -1473,6 +1477,77 @@ The enemy's spark averages 6.3 beats. Damage a second rises with a longer path u
 (Measured just before the last Keeper Barb and Weaver change, which do not touch a lone Stoker's pieces.)
 
 **Not met or not known.** The Keeper's fights are the longest (median 20 s) and fatigue deals the last blow in 12% of its ordinary fights: its block piles up and few enemies get through it, so it wins slowly. The Skirmisher and the Weaver are at the low end of 30% to 40%, and the noise is about ±13 points at 50 runs. Whether one spark of a jam, a weaken or a stagger is long enough to matter now that the two sides' sparks drift apart (`lasts` is a number in the rules), and whether burn that ignores block is right, are open.
+
+### Speed, burn, how long effects last and party size (built 2026-12-13)
+
+**Decided** (the designer's answers to the open questions of "Separate spark timers", 2026-12-13, the chosen options' words):
+1. Speed and strength: "Big pieces hit harder: price speed in: a 3–4 cell piece gets bigger numbers to make up for slowing the spark, so big and small pieces stay worth taking." The older strength rules stay as they are.
+2. Burn and block: "Block stops burn: burn is used up against block like any hit; stacked block also shuts burn out."
+3. How long effects last: "Two sparks: they last through the target's next whole spark, so they always catch something." So `rules.fight.lasts.landed` is 2.
+4. Party size: "Tune to a win rate: keep the 35% as a starting point and tune it so parties win a little more often than a lone player (about 40–50%)."
+(Not asked: the 6-beat least spark stays as proposed.)
+
+Everything below, how it is built and every number, is **proposed**.
+
+**Speed in the strength rules** (`pieceStrength` in `src/rules/strength.ts`).
+- A piece's **beats** (`beatsOf`) are the most beats the spark can take to cross it: the longest spread from any of its cells to its farthest cell (1 for one cell, 2 for two, 3 for a straight three or an L, 3 for a square of four, 4 for a straight four).
+- Its amounts are worth 25% less for every beat after the first (`SPEED_PERCENT`, `speedPercent`: 100%, 125%, 150%, 175%): `pieceStrength` divides the amounts by that. So a straight four needs 175% of a one-cell piece's numbers, per cell, to be as strong. Only amounts are priced this way (damage, block, thorns, strip, backlash, burn, steal, ignite, heal: `SPED`); counts and percents (ward, echo, stagger, jam, cut, sever, weaken, expose, bash, barb, prime) and a smash are not, since a slower spark does not make a ward stop fewer hits.
+- Why 25%: a cell costs its branch a beat of every spark, and a party's spark is 6 to 12 beats, so a cell is roughly a tenth of a spark; but a big piece also takes one socket and one place on the path where two small ones take two, so it costs less than a tenth per cell. 25% a beat (about 8% to 12% a cell) is between. Tried: 0, 20, 40 and 80 (below).
+- Every written piece's amounts (and its `grow`, `near` and `per` amounts) were multiplied by its speed percent, so its strength stayed where it was and the older strength rules still hold; enemies' own pieces too. Heavy pieces (the big hit) and generated rare pieces were not; rare pieces now get their amounts raised the same way as they are made (`generate.ts`). Ram's bash was cut to 49% so that Seawall stays stronger than it (the strength test).
+- Content tests: the beats of shapes, that speed prices amounts and not counts, and that a plain damage piece of 3 or more beats has about its speed percent more damage for its strength.
+
+**Burn and block** (`playFight`): as a side's spark starts again its burn is a hit on its block: block takes what it can and is used up by it, the rest is damage, then the burn halves. It is still not a hit for wards, weaken, expose or thorns. The spark event says how much burn ticked (`burn`) and how much got through (`burnTaken`); the tally counts what got through.
+
+**How long effects last** (`rules.fight.lasts` in `content/rules.json`): `landed` 2, by the decision; `own` (thorns, wards, echoes) also 2, by the same reasoning: with 1, a ward or thorns given late in a spark lasted only to the end of that spark and often caught nothing, so a side's own effects also last through its next whole spark. The tests' rules keep 1 and 1, and a test checks 2.
+
+**Words changed.**
+- `untilText`: 1 "until its spark starts again" (kept), 2 "through its next spark", N "through its next N−1 sparks". So: Weaken "The opponent deals N% less damage through its next spark"; Expose "The opponent takes +N% damage through its next spark"; Thorns "The opponent takes N damage each time it hits you, through your next spark"; Ward "Ignore the next hit, through your next spark"; jam, cut, sever "…, through its next spark".
+- The Burn chip: "Each time the opponent's spark starts again, it takes damage equal to its Burn, which then halves. Block stops it."
+- The log, as a side's spark starts again: "It takes N damage from burn." as before when nothing is stopped; "Its block stops N burn." when all is; "It takes N damage from burn; block stops M." when some is (and "Your …" for the party).
+
+**Party size** (`content/rules.json`): an enemy has its one-player health and 30% of it again for every player beyond the first (`enemyHealthExtraPlayerPercent`, 35 → 30), and its pieces are 16 points stronger for every player beyond the first (`foe.strengthPerExtraPlayerPercent`, 0 → 16): a party's longer path fires less often, but four players' pieces piled up enough damage that health alone could not hold them to 40–50%.
+
+**Uptake of big pieces** (the automated party alone, every reward and shop offer; taken = share of offers of that size taken; on the board = share of owned pieces of that size on the board at the end of each fight):
+
+| Size | Taken, before | On the board, before | Taken, after | On the board, after |
+| --- | --- | --- | --- | --- |
+| 1 cell | 39% | 53% | 36% | 52% |
+| 2 cells | 46% | 43% | 47% | 45% |
+| 3 cells | 26% | 44% | 26% | 47% |
+| 4 cells | 14% | 52% | 14% | 53% |
+| 5 or more | 22% | 56% | 24% | 57% |
+
+(Before: 40 runs on the content of "Separate spark timers"; after: 100 runs on the final content, all four classes.) The automated party drafts by playing 48 beats with the piece on its board, and there a big piece's slower spark outweighs its bigger numbers: at 0%, 20%, 40% and 80% a beat, 4-cell pieces were taken 14%, 14%, 17% and 19% of the times offered. So the uptake numbers barely move with the pricing; once on the board, big pieces stay there about as often as small ones. Whether people take them more is for playtests.
+
+**Tuning** (content and the numbers above only; seeds 2000 onwards).
+- Enemies (`tiers` in `content/run.json`): health ordinary 45% → 75% (+10% → +16% a stop), elite 60% → 100% (+10% → +16%), boss 120% → 135%; strength ordinary 20% → 17%, elite 21% → 18%, boss 33% → 25%. Fights had got shorter and enemies hit harder with effects lasting two sparks and burn stopped by block; longer fights with softer hits put the decisions back in arranging.
+- Keeper: Barbed Wire's barb 30% → 80%, Palisade's 18% → 50% (block stops burn and lasts all fight, so a Keeper's damage came mostly from barbs); Ram's bash 25% → 49%, Battering Ram's 13% → 25%, Citadel's 13% → 25%; Keeper's path-reading damage ×1.6.
+- Skirmisher: path-reading damage ×1.8. Stoker: path-reading damage and Ignite ×1.3 (block now eats burn). Weaver: path-reading damage and block ×0.75 (it was over).
+
+**Measured after tuning** (100 runs a class alone):
+
+| Party | Runs won | Ordinary fights, median | Elite | Boss | Fatigue came / dealt the last blow (ordinary · elite · boss) |
+| --- | --- | --- | --- | --- | --- |
+| Stoker | 31% | 10.1 s | 15.4 s | 22.1 s | 5/3 · 6/4 · 12/9 % |
+| Keeper | 44% | 14.9 s | 21.6 s | 27.8 s | 12/6 · 7/5 · 12/9 % |
+| Skirmisher | 34% | 9.1 s | 13.4 s | 17.3 s | 6/4 · 7/7 · 9/8 % |
+| Weaver | 39% | 15.4 s | 24.0 s | 28.3 s | 15/10 · 12/6 · 14/11 % |
+
+Parties (40 runs each): four players (one of each class) 45%, Keeper and Weaver 53%, Stoker and Keeper 38%, Skirmisher and Weaver 35%. With 8 points of strength a player instead of 16 (60 runs): Stoker and Keeper 40%, Skirmisher and Weaver 48%, Keeper and Weaver 58%, four players 63% (30 runs).
+
+**Which decisions matter** (`npm run sim:choices`, 30 runs, one Stoker):
+
+| Variant | Runs won | Change | Noise (2 SE) | Bosses beaten a run | Change | Noise (2 SE) | Health lost a fight | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| normal | 12 of 30 (40%) | | | 1.57 | | | 37.7 | |
+| careless start | 12 of 30 (40%) | +0 pts | ±25 pts | 1.53 | -0.03 | ±0.68 | 39.4 | empty (within noise) |
+| careless shop | 10 of 30 (33%) | -7 pts | ±25 pts | 1.37 | -0.20 | ±0.68 | 38.9 | empty (within noise) |
+| careless rewards | 7 of 30 (23%) | -17 pts | ±24 pts | 0.97 | -0.60 | ±0.67 | 38.5 | empty (within noise) |
+| careless path | 11 of 30 (37%) | -3 pts | ±25 pts | 1.57 | +0.00 | ±0.67 | 35.4 | empty (within noise) |
+| careless arrange | 0 of 30 (0%) | -40 pts | ±18 pts | 0.07 | -1.50 | ±0.49 | 70.4 | matters |
+| careless events | 11 of 30 (37%) | -3 pts | ±25 pts | 1.53 | -0.03 | ±0.67 | 36.0 | empty (within noise) |
+
+**Not met or not known.** Ordinary fights are 9 to 15 s at the median, under the 15 to 25 s aimed for, for the Stoker and the Skirmisher most (their boards are fast and hit hard; longer would mean still more enemy health, and lone runs already sit at 31% and 34%). Fatigue deals the last blow in under 10% of each class's fights overall, but in 10% of the Weaver's ordinary fights and 8% to 11% of the bosses. The Keeper (44%) is a little over 30–40% and its fights are no longer the longest; the Stoker is at the bottom edge. Parties of two vary by class pair, 35% to 53%, around the 40–50% aimed for; the noise is about ±15 points at 40 runs. Careless rewards cost 17 points, inside the noise at 30 runs.
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.

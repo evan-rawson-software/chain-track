@@ -6,11 +6,12 @@ import { rules } from '../rules/content';
 
 /**
  * How long what a side holds lasts, in words (2026-12-12: fights have no rounds; what lands on a side lasts until its
- * spark has started again `rules.fight.lasts.landed` times, what a side gives itself `lasts.own` times). `whose` is
- * the side that holds it: "its" for the opponent, "your" for you.
+ * spark has started again `rules.fight.lasts.landed` times, what a side gives itself `lasts.own` times; both 2 since
+ * the owner's answer of 2026-12-13, "Two sparks": the rest of this spark and the whole of the next). `whose` is the side
+ * that holds it: "its" for the opponent, "your" for you. "through its next spark", "through its next 2 sparks".
  */
 export function untilText(whose: 'its' | 'your', times: number = whose === 'its' ? rules.fight.lasts.landed : rules.fight.lasts.own): string {
-  return times <= 1 ? `until ${whose} spark starts again` : `until ${whose} spark has started again ${times === 2 ? 'twice' : `${times} times`}`;
+  return times <= 1 ? `until ${whose} spark starts again` : times === 2 ? `through ${whose} next spark` : `through ${whose} next ${times - 1} sparks`;
 }
 
 /**
@@ -32,7 +33,7 @@ export const KEYWORDS = {
   // A piece that fires only every few sparks (2026-12-12): the dots on it are the sparks it waits.
   countdown: { name: 'Countdown', about: 'Fires only when its dots run out, then starts again.' },
   // Burn as stacks (the owner's rule of 2026-12-12, in the owner's example's words).
-  burn: { name: 'Burn', about: "Each time the opponent's spark starts again, it takes damage equal to its Burn, which then halves." },
+  burn: { name: 'Burn', about: "Each time the opponent's spark starts again, it takes damage equal to its Burn, which then halves. Block stops it." },
   // Path-reading pieces (2026-12-12, proposed): set-ups for the pieces after them, and a payoff that stands alone.
   ignite: { name: 'Ignite', about: 'Your attacks after it on its branch also add this much burn.' },
   prime: { name: 'Prime', about: 'Your next attack after it on its branch deals ×2.' },
@@ -270,7 +271,13 @@ export function fightLine(
     const wards = ev.warded === 1 ? ' A ward stops one hit.' : ev.warded > 1 ? ` Wards stop ${ev.warded} hits.` : '';
     return `${name}${charge}${ev.step.twice ? ', twice' : ''}: ${rest.map((r) => resultText(r, true)).join(', ')}.${stopped}${wards}${thorns}${stops}`;
   }
-  if (ev.type === 'spark') return ev.burnTaken > 0 ? `${ev.side === 'party' ? 'You take' : 'It takes'} ${ev.burnTaken} damage from burn.` : '';
+  if (ev.type === 'spark') {
+    if (ev.burn <= 0) return '';
+    const who = ev.side === 'party' ? 'You take' : 'It takes';
+    // Block stops burn (2026-12-13): say what it stopped.
+    if (ev.burnTaken <= 0) return `${ev.side === 'party' ? 'Your' : 'Its'} block stops ${ev.burn} burn.`;
+    return ev.burnTaken < ev.burn ? `${who} ${ev.burnTaken} damage from burn; block stops ${ev.burn - ev.burnTaken}.` : `${who} ${ev.burnTaken} damage from burn.`;
+  }
   // In the log's third person, as thorns and burn are.
   if (ev.type === 'fatigue') return `${ev.side === 'party' ? 'You take' : 'It takes'} ${ev.amount} damage from fatigue.`;
   if (ev.type === 'result') return ev.result === 'won' ? 'The enemy is defeated.' : 'The party is defeated.';

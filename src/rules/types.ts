@@ -63,7 +63,8 @@ export type Effect =
   | { kind: 'expose'; amount: number }
   /**
    * Burn: this many stacks on the other side (the owner's rule, 2026-12-12). Each time that side's spark starts again it
-   * takes damage equal to its stacks, which then halve, rounded down. Not a hit: block does not stop it (proposed).
+   * takes damage equal to its stacks, which then halve, rounded down. Block stops it and is used up by it, as by a hit
+   * (the owner's answer of 2026-12-13); it is not a hit for wards, weaken, expose or thorns.
    */
   | { kind: 'burn'; amount: number }
   /** Takes up to this much block from the other side and adds it to this piece's side. */
@@ -509,12 +510,14 @@ export type FightEvent =
   | {
       /**
        * A side's spark starts (again): its spark number `spark` from 1, at `time` in beats. What that side held for a
-       * spark ends, its burn ticks (`burnTaken`, then halves), and its countdowns move on. Spark 1 of each side is at 0.
+       * spark ends, its burn ticks (`burn`, of which block stopped what did not get through, `burnTaken`; then the stacks
+       * halve), and its countdowns move on. Spark 1 of each side is at 0.
        */
       type: 'spark';
       side: SideName;
       spark: number;
       time: number;
+      burn: number;
       burnTaken: number;
       enemyHealth: number;
       enemyBlock: number;

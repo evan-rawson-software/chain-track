@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
-import { enemiesFor, isSimple, readsPath, rowsGainedOn } from '../src/rules';
+import { beatsOf, enemiesFor, isSimple, readsPath, rowsGainedOn, SPEED_PERCENT, speedPercent } from '../src/rules';
 import { content, contentProblems, earlyBoardProblems, payoffProblems, floorProblems, healingProblems, defs, enemyList, heals, lookalikeProblems, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
 import type { ClassDef, EnemyDef, PieceDef } from '../src/rules';
 import { testDefs, testEnemy } from './helpers';
@@ -322,6 +322,29 @@ describe('the enemies', () => {
       return foe.placed.map((p) => JSON.stringify(defOf(foe, defs, p.uid).ports)).sort().join();
     };
     expect(new Set([1, 2, 3, 4, 5].map(shapes)).size).toBeGreaterThan(1);
+  });
+});
+
+describe('big pieces hit harder (the owner\'s answer of 2026-12-13: "price speed in")', () => {
+  const shape = (cells: [number, number][]): PieceDef => ({ id: 'x', name: 'x', cells, ports: [], effects: [{ kind: 'damage', amount: 100 }] });
+  it('counts the beats a shape can hold the spark up: the longest way through its cells', () => {
+    expect([[[0, 0]], [[0, 0], [1, 0]], [[0, 0], [1, 0], [2, 0]], [[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [1, 0], [2, 0], [1, 1]]].map((c) => beatsOf({ cells: c as [number, number][] }))).toEqual([1, 2, 3, 3, 3, 4, 3]);
+  });
+
+  it('prices every beat beyond the first against a piece\'s amounts, not its counts and percents', () => {
+    expect(speedPercent({ cells: [[0, 0]] })).toBe(100);
+    expect(speedPercent({ cells: [[0, 0], [1, 0], [2, 0], [3, 0]] })).toBe(100 + 3 * SPEED_PERCENT);
+    const bar = shape([[0, 0], [1, 0], [2, 0], [3, 0]]);
+    expect(pieceStrength(bar)).toBe(Math.floor((100 * 100) / (100 + 3 * SPEED_PERCENT)));
+    // A stagger has no number to make bigger: it is worth what it was, however big its piece.
+    expect(pieceStrength({ ...bar, effects: [{ kind: 'stagger' }] })).toBe(pieceStrength({ ...shape([[0, 0]]), effects: [{ kind: 'stagger' }] }));
+  });
+
+  it('gives the written big pieces bigger numbers for their strength, by their beats', () => {
+    // Plain damage pieces with no flag: damage a point of strength is the speed percent.
+    const plain = pieceList.filter((p) => !readsPath(p) && !p.anchor && p.effects.length === 1 && p.effects[0].kind === 'damage' && Object.keys(p.effects[0]).every((k) => k === 'kind' || k === 'amount'));
+    expect(plain.some((p) => beatsOf(p) >= 3)).toBe(true);
+    for (const p of plain) expect((p.effects[0] as { amount: number }).amount / pieceStrength(p), p.id).toBeCloseTo(speedPercent(p) / 100, 1);
   });
 });
 

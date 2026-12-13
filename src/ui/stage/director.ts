@@ -301,7 +301,7 @@ export function direct(input: DirectorInput): Cue[] {
   };
   // A spark starting again says nothing unless burn ticked on it.
   const words = (moment: FightEvent[]) =>
-    moment.filter((ev) => ev.type !== 'spark' || ev.burnTaken > 0).map((ev) => ({ side: ev.type === 'result' ? null : ev.side, text: line ? line(ev) : '' }));
+    moment.filter((ev) => ev.type !== 'spark' || ev.burn > 0).map((ev) => ({ side: ev.type === 'result' ? null : ev.side, text: line ? line(ev) : '' }));
 
   while (i < events.length) {
     const first = events[i];
@@ -384,10 +384,11 @@ export function direct(input: DirectorInput): Cue[] {
     // A jam or a cut shows on the board it lands on from the moment it lands, and goes when the spark it lasts for is over.
     marksAt(pieces ? lands : t, last);
     // What burn takes shows at once as the spark starts; what pieces do, as it lands.
-    const burned = moment.filter((ev): ev is SparkEvent => ev.type === 'spark' && ev.burnTaken > 0);
+    // Block stops burn (2026-12-13), so the block counter can go down as it ticks.
+    const burned = moment.filter((ev): ev is SparkEvent => ev.type === 'spark' && ev.burn > 0);
     if (burned.length > 0 && pieces) {
       const spark = burned[burned.length - 1];
-      state(t, { party: spark.partyHealth, foe: spark.enemyHealth }, null, true);
+      state(t, { party: spark.partyHealth, foe: spark.enemyHealth }, { party: spark.partyBlock, foe: spark.enemyBlock }, true);
     }
     state(pieces ? lands : t, { party: last.partyHealth, foe: last.enemyHealth }, { party: last.partyBlock, foe: last.enemyBlock }, true);
     // Wait for the next moment; after the last one, for the sparks to finish crossing their pieces.
