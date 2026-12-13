@@ -16,8 +16,8 @@ import { limitsOn } from './map';
 import type { NodeKind } from './map';
 import { enemiesFor, rowsGainedOn, SHELF_NEEDS } from './run';
 import type { ClassDef, Content, EventDef, RunRules } from './run';
-import { CONNECTORS, SIDES } from './types';
-import type { Defs, EnemyDef, PieceDef, Rules, Tier } from './types';
+import { CONNECTORS, PER_COUNTS, SIDES } from './types';
+import type { Defs, EnemyDef, PerCount, PieceDef, Rules, Tier } from './types';
 
 export { effectStrength, heals, mainEffect, pieceStrength };
 
@@ -94,11 +94,17 @@ export function pieceProblems(p: PieceDef): string[] {
     } else if (e.kind === 'smash') {
       if (e.line !== 'columns' && e.line !== 'rows') out.push(`${p.id}: a smash must say columns or rows.`);
       if (!whole(e.amount)) out.push(`${p.id}: effect amount must be a whole number above 0.`);
-    } else if (e.kind === 'stagger' || e.kind === 'clear' || e.kind === 'echo') continue;
+    } else if (e.kind === 'stagger' || e.kind === 'clear' || e.kind === 'echo' || e.kind === 'prime') continue;
     else if (!whole(e.amount)) out.push(`${p.id}: effect amount must be a whole number above 0.`);
+    else if (e.kind === 'barb' && e.amount > 100) out.push(`${p.id}: a Barb is a percent of the block, at most 100.`);
     else if ((e.kind === 'damage' || e.kind === 'block') && ((e.grow !== undefined && !whole(e.grow)) || (e.near !== undefined && !whole(e.near)))) {
       out.push(`${p.id}: what a piece gains each round or from each neighbour must be a whole number above 0.`);
     }
+  }
+  // A payoff counts one thing it knows, by a whole number above 0; Alone is for damage only.
+  for (const e of p.effects) {
+    if ((e.kind === 'damage' || e.kind === 'block') && e.per !== undefined && (!PER_COUNTS.includes(e.per.count) || !whole(e.per.amount))) out.push(`${p.id}: a payoff must count one of ${PER_COUNTS.join(', ')}, by a whole number above 0.`);
+    if ('alone' in e && e.alone !== undefined && e.kind !== 'damage') out.push(`${p.id}: only damage can be Alone.`);
   }
   // Lasting (proposed, 2026-12-12) is for block, burn and thorns only: what they leave on a side can carry on.
   for (const e of p.effects) if ('lasting' in e && e.lasting !== undefined && !(e.kind === 'block' || e.kind === 'burn' || e.kind === 'thorns')) out.push(`${p.id}: only block, burn and thorns can be Lasting.`);
@@ -106,6 +112,8 @@ export function pieceProblems(p: PieceDef): string[] {
   if (!p.ports.some((port) => port.kind === 'socket')) out.push(`${p.id}: it needs a socket.`);
   else if (new Set(p.ports.map((port) => `${port.x},${port.y},${port.side}`)).size !== p.ports.length) out.push(`${p.id}: two connectors on one edge.`);
   // Every copy must be able to start a board, so there must be a way to place its sockets and tabs that can.
+  // A written piece with two sockets has them side by side on every copy (2026-12-12): there must be such a placing that can start.
+  else if (!p.rare && portCounts(p).sockets === 2 && !firstStartable(p, rules)) out.push(`${p.id}: no placing with its two sockets side by side lets it take the spark at the entry of the smallest board.`);
   else if (!canStart(p, rules) && !firstStartable(p, rules)) out.push(`${p.id}: no way of placing its sockets and tabs lets it take the spark at the entry of the smallest board.`);
   if (p.id.includes(COPY_MARK) && !p.base) out.push(`${p.id}: "${COPY_MARK}" marks a copy and cannot be in a written piece's id.`);
   return out;
@@ -120,7 +128,8 @@ export function pieceProblems(p: PieceDef): string[] {
 export function lookalikeKey(p: PieceDef): string {
   const { sockets, tabs } = portCounts(p);
   const effects = p.effects.map((e) => {
-    const flags = Object.entries(e).filter(([key, value]) => !['kind', 'amount', 'hits', 'line'].includes(key) && Boolean(value)).map(([key]) => key).sort();
+    // A payoff's flag names what it counts: two payoffs that count different things are not lookalikes.
+    const flags = Object.entries(e).filter(([key, value]) => !['kind', 'amount', 'hits', 'line'].includes(key) && Boolean(value)).map(([key, value]) => (key === 'per' ? `per:${(value as { count: string }).count}` : key)).sort();
     return [e.kind, 'hits' in e ? (e.hits ?? 1) : 1, 'line' in e ? e.line : '', ...flags].join(' ');
   }).sort();
   return JSON.stringify([p.cells.length, sockets, tabs, Boolean(p.anchor), effects]);
@@ -388,6 +397,38 @@ function boardProblems(c: Content, e: EnemyDef, depth: SweepDepth): string[] {
   return out;
 }
 
+/** What gives a payoff something to count (proposed, 2026-12-12): a piece that sets it up. */
+export const SETS_UP: Record<PerCount, (p: PieceDef) => boolean> = {
+  burn: (p) => p.effects.some((e) => e.kind === 'burn' || e.kind === 'ignite'),
+  block: (p) => p.effects.some((e) => e.kind === 'block'),
+  attack: (p) => p.effects.some((e) => e.kind === 'damage'),
+  steal: (p) => p.effects.some((e) => e.kind === 'steal'),
+  backlash: (p) => p.effects.some((e) => e.kind === 'backlash'),
+  hit: (p) => p.effects.some((e) => e.kind === 'damage'),
+  twice: (p) => p.effects.some((e) => e.kind === 'echo') || portCounts(p).sockets >= 2,
+  wall: (p) => p.effects.some((e) => e.kind === 'block'),
+};
+
+/**
+ * A payoff needs a set-up: every piece that counts something (`per`) must find another piece that gives it something
+ * to count among the pieces a player who may take it can be offered. A class's payoff looks in that class's pool and
+ * the generic pieces; a generic payoff, in the generic pieces alone.
+ */
+export function payoffProblems(c: Content): string[] {
+  const out: string[] = [];
+  const owner = new Map(c.classes.flatMap((cls) => cls.pool.map((id) => [id, cls.id] as const)));
+  for (const p of c.pieces) {
+    const cls = owner.get(p.id);
+    const near = c.pieces.filter((q) => q !== p && (!owner.has(q.id) || (cls !== undefined && owner.get(q.id) === cls)));
+    for (const e of p.effects) {
+      if ((e.kind !== 'damage' && e.kind !== 'block') || !e.per) continue;
+      const count = e.per.count;
+      if (SETS_UP[count] && !near.some(SETS_UP[count])) out.push(`${p.id}: it counts ${count}, and no piece ${cls ? `of ${cls}'s or ` : ''}generic sets it up.`);
+    }
+  }
+  return out;
+}
+
 /** Every problem with the content a run reads. Empty when it is sound. `depth` is how thoroughly enemies' boards are tried (`SweepDepth`). */
 export function runProblems(c: Content, depth: SweepDepth = 'full'): string[] {
   const out: string[] = [];
@@ -421,6 +462,9 @@ export function runProblems(c: Content, depth: SweepDepth = 'full'): string[] {
       if (!cls.pool.some((id) => c.defs[id]?.cells.length === size)) out.push(`${cls.id}: it has no piece of its own of ${size} cell${size > 1 ? 's' : ''}.`);
     }
   }
+  // A class's signature piece is one of its own (proposed, 2026-12-12).
+  for (const cls of c.classes) if (cls.signature !== undefined && !cls.pool.includes(cls.signature)) out.push(`${cls.id}: its signature piece, ${cls.signature}, is not one of its own pieces.`);
+  out.push(...payoffProblems(c));
   // A starting shop puts an attack, a block piece and a piece with two tabs on every shelf, so each class must
   // be able to find each of those among its own pieces and the generic ones.
   for (const cls of c.classes) {

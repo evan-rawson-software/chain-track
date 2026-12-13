@@ -68,7 +68,9 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   plays whole runs or sweeps the real content in full: those go in the full set
   (`tests/*.full.test.ts`; `vitest.config.ts` sorts them). The whole-run tests
   (`tests/runs*.test.ts`, with the checks in `tests/runcheck.ts`) play the real content with the
-  automated party of `scripts/play.ts` and check every rule after every action; when a new rule
+  automated party of `scripts/play.ts` (which drafts by trying: `want` puts a piece on the party's board,
+  at its open tabs and at the head of a quick rebuild, and scores a round against the last enemy board
+  met, its countdown threats due; not by `pieceStrength`) and check every rule after every action; when a new rule
   holds for every run, add its check to `runProblem` there. `contentProblems('quick')` is for the
   fast set only: the game and the full set use the full sweep. In the tests an enemy's board does not change between
   rounds unless the test's rules say so, and fights are set up with both boards written out.
@@ -149,7 +151,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   Charge line reads "Charge 2 (+40%): 9 damage." in the same words as the description above it
   (`resultText` in `text.ts`). The round's log uses the same style but stays in the third person
   ("its side") and says "ignoring block", since it has no chips.
-- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue, Countdown, Lasting) is shown
+- **A keyword is a chip, not a sentence.** A word that stands for a rule (Anchored, Piercing, Fixed, Fatigue, Countdown, Lasting, Ignite, Prime, Barb, Alone) is shown
   by name only, as a dark chip beside the connector chips; what it means shows when the chip is
   hovered or tapped (the owner's request). Keywords are in `KEYWORDS` in `text.ts`; `connChips` in
   `parts.ts` draws them, and the style sheet shows `data-about`. Add a new keyword there, not as a
@@ -280,6 +282,10 @@ were gained (`boardFrame`), so nothing on a board moves when it grows. Make a bo
 A piece is a set of cells that always includes `[0, 0]`, its **handle**, plus jigsaw connectors
 (`ports`) on outer edges. Each port is a `tab` or a `socket` of one of three shapes (`type`); the types `ember`, `tide`, `gale` are shown to players as Red, Blue and Green (`CONNECTOR_NAME` in `src/rules/types.ts`, used by the screens and the rules' messages).
 Some pieces of three or four cells have a second socket; a test keeps smaller pieces to one. `shapeOf(def, rot)` gives its cells after `rot` quarter turns clockwise.
+**What a tab may face** (`scan` in `board.ts`): a socket of its colour (the two link), an empty cell, and
+since 2026-12-12 the edge of the board or a flat side of another piece (the owner's decision: the spark
+simply goes no further that way). It may not face another tab or a socket of another colour (proposed).
+So a tab never needs somewhere to go; the board's margins (`MARGIN` in `draw.ts`) hold a knob at the edge.
 Pieces are placed by saying where the handle goes. `Placed.x, y` store the top-left of the
 bounding box, so use `handleOf` and `placePiece` and do not do that sum by hand.
 
@@ -294,7 +300,11 @@ edge, rolled again until `canStart` holds (turned some way, a socket takes the s
 the smallest board, asked of `placePiece` and `pathOf`), falling back on `firstStartable`. A
 content check proves every written piece has such a placing. Each connector's shape is drawn by
 the pool's leaning (`connectors` in `content/classes.json`, or `rules.connectors.generic`) times the
-main effect's (`rules.connectors.effects`). The numbers are proposals.
+main effect's (`rules.connectors.effects`). The numbers are proposals. **A copy's two sockets sit side by
+side** (the owner's decision, 2026-12-12: "Sockets rolled side by side"): on the same side of the piece, on two
+neighbouring cells (`socketPairs`, `rollPlaces`, `firstStartable`, and so the enemy's `attachCopy`), colours rolled
+each on its own (proposed); a rare piece's extra sockets go down the west of its first column. A content check
+proves every written two-socket piece has such a placing that can start a board.
 
 - **Anything that puts a piece in front of a player must make a copy**: `copyOf` in `run.ts`, as the
   starting shelves (`shelfCopies`), shops, rerolls, fight rewards (the enemy's own piece too),
@@ -326,8 +336,26 @@ piece, for the single-fight check (`npm run sim`); a run does not use it.
 Strength follows rules the owner set (more inputs stronger, more outputs weaker, no output
 strongest, complex shapes stronger). Tests in `tests/content.test.ts` enforce them for written
 pieces of the same size, so a new or retuned piece may need its numbers adjusted to pass.
-*Changed 2026-12-12 (to be built): these rules hold for plain pieces only; the set-up and payoff
-pieces that read the spark's path are priced by what they do alone.*
+*Changed 2026-12-12 (built): these rules hold for plain pieces only; the set-up and payoff pieces
+that read the spark's path (`readsPath` in `strength.ts`) are priced by what they do alone, and the
+strength tests leave them out.*
+
+**Path-reading pieces** (the owner's answer of 2026-12-12; how they work is proposed, docs/DESIGN.md
+"Path-reading pieces"). `clash` keeps a **record of the round** for each side (`Fired` in `types.ts`,
+`Clash.record`; in `fire`, `walk.record`): every firing in order, with its main effect and every kind it
+landed (an ignited burn included), owner, branch (`branchesOf`: the stop where its branch began), hits
+landed, whether the spark looped back into it and whether an echo doubled it. Fresh each round. Set-ups
+mark the pieces after them on their branch (the stops the spark reaches through them, `isBefore`):
+`ignite` (each attack after it also adds that much burn, raised by Charge), `prime` (the first attack
+after it deals ×2), `barb` (each block piece after it also hits for that percent of its block; a percent,
+not raised by Charge). Payoffs: `per: { count, amount }` on damage or block, "+N per …" what it counts as it
+fires (`PerCount`: burn, block, attack, steal, backlash, hit, twice, wall; `perCount` in `fight.ts`), scaled
+on an enemy's board like `grow`; and `alone` on damage (×2 while no other piece stands in its columns).
+Ignite, Prime, Barb and Alone are keyword chips; a payoff's words are `PER_WORDS` in `text.ts`. A content
+check refuses a payoff with nothing to count among the pieces its players can be offered
+(`payoffProblems`, `SETS_UP` in `content.ts`). Each class has a **signature piece** (`signature` in
+`content/classes.json`), always for sale on its players' starting shelves until they own one (the owner's
+decision, 2026-12-12; `drawShelf` in `run.ts`).
 
 The spark's path (`pathOf`, in `board.ts`) is depth-first from each source, in through a socket and out
 through the piece's tabs in the order its `ports` list them (for a copy, the order they were rolled). Each socket takes the spark
@@ -514,8 +542,8 @@ piece in no pool is generic (`classOfPiece`, `genericPieces`). No player is ever
 class's piece: use `mayTake` and `piecesFor` in `run.ts` when adding a way to gain pieces.
 `runProblems()` checks that no piece is in two pools and that each class, from its own pool and
 the generic pieces, can be offered everything `SHELF_NEEDS` asks of a starting shelf (an attack, a
-block piece, by `mainEffect`, and a piece with two tabs). So a change to a pool can fail the
-content test. `mainEffect` and `pieceStrength` are in `strength.ts`, so the run's rules can use
+block piece, by `mainEffect`, and a piece with two tabs), and that a class's `signature` is in its own
+pool. So a change to a pool can fail the content test. `mainEffect` and `pieceStrength` are in `strength.ts`, so the run's rules can use
 them.
 
 Two modes, chosen when a run starts (`Run.mode`): `free`, and `fixed`, where a piece that has been

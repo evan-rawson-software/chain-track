@@ -3,28 +3,32 @@
     "id": "stoker",
     "name": "Stoker",
     "blurb": "Big hits and burn.",
-    "connectors": { "ember": 60, "tide": 20, "gale": 20 },
-    "pool": ["fork", "inferno", "zigzag", "hammerfall", "meteor", "forge", "kindling", "smoulder", "embertrail", "wildfire", "meltdown", "maul", "pyre", "flareup", "furnace", "hearth", "flue", "kiln", "smelter", "firewall", "cataclysm"]
+    "connectors": {"ember": 60, "tide": 20, "gale": 20},
+    "pool": ["fork", "inferno", "zigzag", "hammerfall", "meteor", "forge", "embertrail", "wildfire", "meltdown", "maul", "pyre", "flareup", "furnace", "hearth", "flue", "kiln", "smelter", "firewall", "cataclysm", "tinder", "firestarter", "flashpoint", "overdrive", "bonfire", "firestorm", "lastember", "redline"],
+    "signature": "tinder"
   },
   {
     "id": "keeper",
     "name": "Keeper",
     "blurb": "Builds block, then hits with it.",
-    "connectors": { "ember": 20, "tide": 60, "gale": 20 },
-    "pool": ["seawall", "tidalwall", "bulwark", "bastion", "delta", "spray", "cobble", "barnacle", "mooring", "stockade", "ram", "batteringram", "citadel", "gatehouse", "laststand"]
+    "connectors": {"ember": 20, "tide": 60, "gale": 20},
+    "pool": ["seawall", "tidalwall", "bulwark", "bastion", "delta", "mooring", "stockade", "ram", "batteringram", "citadel", "gatehouse", "laststand", "barbedwire", "palisade", "breastwork", "buttress", "counterweight", "siegetower", "watchtower", "shieldwall"],
+    "signature": "palisade"
   },
   {
     "id": "skirmisher",
     "name": "Skirmisher",
     "blurb": "Many small hits, and staggers.",
-    "connectors": { "ember": 20, "tide": 20, "gale": 60 },
-    "pool": ["galeblade", "tempest", "thunderhead", "trident", "crossroads", "cyclone", "needle", "splinter", "harpoon", "caltrop", "bola", "trip", "scour", "stiletto", "hamstring", "killingblow", "riposte", "feint", "pinwheel"]
+    "connectors": {"ember": 20, "tide": 20, "gale": 60},
+    "pool": ["galeblade", "tempest", "thunderhead", "trident", "crossroads", "cyclone", "needle", "harpoon", "caltrop", "bola", "trip", "scour", "killingblow", "riposte", "feint", "pinwheel", "lunge", "opening", "flurry", "coupdegrace", "crescendo", "thousandcuts", "duelist"],
+    "signature": "flurry"
   },
   {
     "id": "weaver",
     "name": "Weaver",
     "blurb": "Splits the spark and makes pieces fire twice.",
-    "connectors": { "ember": 1, "tide": 1, "gale": 1 },
-    "pool": ["mend", "confluence", "nexus", "whirlpool", "siphon", "leechvine", "reaver", "tidewraith", "sweep", "tidebreak", "riffle", "echo", "chorus", "sanctuary"]
+    "connectors": {"ember": 1, "tide": 1, "gale": 1},
+    "pool": ["mend", "confluence", "nexus", "whirlpool", "leechvine", "reaver", "tidewraith", "sweep", "tidebreak", "riffle", "echo", "chorus", "sanctuary", "spindle", "bobbin", "loom", "lift", "fence", "hoard"],
+    "signature": "spindle"
   }
 ]

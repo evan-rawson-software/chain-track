@@ -11,10 +11,15 @@ import {
   makeCopy,
   makeRng,
   mayTake,
+  reroll,
   outerEdges,
   portCounts,
   runDefs,
   shelfStarts,
+  socketPairs,
+  socketsSideBySide,
+  firstStartable,
+  generateRare,
 } from '../src/rules';
 import type { Leaning, PieceDef, Port } from '../src/rules';
 import { content, pieceList, rules, uniqueList } from '../src/rules/content';
@@ -46,11 +51,39 @@ describe('a copy of a piece', () => {
     }
   });
 
+  it('puts a piece\'s two sockets side by side: the same side of two neighbouring cells (the owner\'s decision, 2026-12-12)', () => {
+    const twos = real.filter((def) => portCounts(def).sockets === 2);
+    expect(twos.length).toBeGreaterThan(5);
+    for (const def of twos) {
+      expect(socketPairs(def.cells).length, def.id).toBeGreaterThan(0);
+      for (let seed = 1; seed <= 30; seed++) expect(socketsSideBySide(copyOfReal(def, seed).ports), `${def.id} ${seed}`).toBe(true);
+      // The fallback a roll leans on keeps them side by side too.
+      expect(socketsSideBySide(firstStartable(def, rules)!), def.id).toBe(true);
+    }
+    // Every pair it may choose is on the side of the two cells it names, the cells next to each other along that side.
+    expect(socketPairs([[0, 0], [1, 0]]).map(([a, b]) => `${a.x},${a.y},${a.side} ${b.x},${b.y},${b.side}`).sort()).toEqual(['0,0,N 1,0,N', '0,0,S 1,0,S']);
+    expect(socketsSideBySide([{ x: 0, y: 0, side: 'W', type: 'ember', kind: 'socket' }, { x: 0, y: 1, side: 'E', type: 'ember', kind: 'socket' }])).toBe(false);
+  });
+
+  it('gives a rare piece with several sockets them side by side, down the west of its first column', () => {
+    let several = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const rare = generateRare(makeRng(seed), `rare${seed}`, rules);
+      const sockets = rare.ports.filter((p) => p.kind === 'socket');
+      if (sockets.length < 2) continue;
+      several += 1;
+      expect(sockets.every((p) => p.side === 'W' && p.x === 0)).toBe(true);
+      const ys = sockets.map((p) => p.y).sort((a, b) => a - b);
+      expect(ys.at(-1)! - ys[0]).toBe(ys.length - 1);
+    }
+    expect(several).toBeGreaterThan(30);
+  });
+
   it('can always start a board: turned some way, a socket takes the spark at the entry of the smallest board', () => {
     for (const def of real) for (let seed = 1; seed <= 30; seed++) expect(canStart(copyOfReal(def, seed), rules), `${def.id} ${seed}`).toBe(true);
-    // As written, a hook's tab points into the wall at an entry; its copies never do.
+    // A tab may face the wall (2026-12-12), so a hook as written can start a board, and so can every copy of it.
     const hook: PieceDef = { ...content.defs.firebrand, id: 'hook', cells: [[0, 0], [0, 1]], ports: [{ x: 0, y: 0, side: 'W', type: 'ember', kind: 'socket' }, { x: 0, y: 1, side: 'W', type: 'gale', kind: 'tab' }] };
-    expect(canStart(hook, rules)).toBe(false);
+    expect(canStart(hook, rules)).toBe(true);
     for (let seed = 1; seed <= 30; seed++) expect(canStart(copyOfReal(hook, seed), rules)).toBe(true);
   });
 
@@ -136,6 +169,29 @@ describe('the starting shelf', () => {
     expect(canLinkAll([from('S'), testDefs.fork, from('N')], testRules)).toBe(true);
     // Pieces are tried every way round: "end" turned a quarter takes the spark from above as well.
     expect(canLinkAll([from('S'), testDefs.fork, testDefs.end], testRules)).toBe(true);
+  });
+
+  it('always has the class\'s signature piece for sale, after a reroll too (2026-12-12)', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      for (const cls of content.classes) {
+        let run = createRun(content, 2, seed, 'free', [cls.id, content.classes[(seed + 1) % 4].id]);
+        const mine = (r: typeof run, player: number) => r.shop!.stock.filter((item) => item && item.player === player).map((item) => baseOf(item!.def));
+        expect(mine(run, 0), `${cls.id} ${seed}`).toContain(cls.signature);
+        expect(mine(run, 0).filter((id) => id === cls.signature)).toHaveLength(1);
+        const rerolled = reroll(run, content, 0);
+        if (!rerolled.ok) throw new Error(rerolled.reason);
+        expect(mine(rerolled.value, 0)).toContain(cls.signature);
+        // Once bought it is no longer put on the shelf by force (it may still be drawn as any piece of the pool is), and the shelf can still be started.
+        const at = run.shop!.stock.findIndex((item) => item && item.player === 0 && baseOf(item.def) === cls.signature);
+        const bought = buy(run, content, at, 0);
+        if (!bought.ok) throw new Error(bought.reason);
+        run = bought.value;
+        const again = reroll(run, content, 0);
+        if (!again.ok) throw new Error(again.reason);
+        const defs = runDefs(again.value, content);
+        expect(shelfStarts(again.value.shop!.stock.filter((item) => item && item.player === 0).map((item) => defs[item!.def]), rules)).toBe(true);
+      }
+    }
   });
 
   it('forgets copies that nobody bought once the party sets out', () => {

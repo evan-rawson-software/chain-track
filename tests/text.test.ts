@@ -82,3 +82,44 @@ describe('the words for threats', () => {
     expect(lines).toContain("dummy's smashc: 50 damage.");
   });
 });
+
+describe('the words for path-reading pieces (2026-12-12)', () => {
+  it('name a set-up by its keyword, with the chip saying what it does', () => {
+    expect(effectText(defs.ign.effects[0])).toBe('Ignite 5');
+    expect(effectText(defs.prm.effects[0])).toBe('Prime');
+    expect(effectText(defs.barbp.effects[0])).toBe('Barb 50%');
+    expect(keywordsOf(defs.ign).map((k) => k.name)).toEqual(['Ignite']);
+    expect(keywordsOf(defs.prm).map((k) => k.name)).toEqual(['Prime']);
+    expect(keywordsOf(defs.barbp).map((k) => k.name)).toEqual(['Barb']);
+    expect(KEYWORDS.prime.about).toBe('Your next attack after it on its branch deals ×2.');
+  });
+
+  it('say what a payoff counts after its amount, as "+N per", and give Alone a chip only', () => {
+    expect(effectText(defs.perburn.effects[0])).toBe('Deal 10 damage, +5 per piece that burned before it this round');
+    expect(effectText(defs.perhit.effects[0])).toBe('Deal 10 damage, +5 per hit you have landed this round');
+    expect(effectText(defs.pertwice.effects[0])).toBe('Deal 10 damage, +5 per piece that has fired twice this round');
+    expect(effectText(defs.perwall.effects[0])).toBe('Deal 10 damage, +5 per block piece touching it');
+    expect(effectText(defs.peratk.effects[0])).toBe('Gain 10 block, +5 per attack before it this round');
+    expect(effectText(defs.alone.effects[0])).toBe('Deal 10 damage');
+    expect(keywordsOf(defs.alone).map((k) => k.name)).toEqual(['Alone']);
+  });
+
+  it('leave a Prime and a Barb out of the Charge line, and keep Ignite in it', () => {
+    const lineOf = (entries: string[]) => {
+      const step = resolveChain(board(1, entries), defs, rules, calm)[1];
+      return chargeLine(step.charge, chargeBonus(step.charge, rules), step.results);
+    };
+    expect(lineOf(['ee@0,1', 'prm@1,1'])).toBeNull();
+    expect(lineOf(['ee@0,1', 'barbp@1,1'])).toBeNull();
+    expect(lineOf(['ee@0,1', 'ign@1,1'])).toBe(`Charge 1 (+${chargeBonus(1, rules)}%): Ignite 6.`);
+  });
+
+  it('say in the log what a set-up did to the pieces after it', () => {
+    const f = startFight(board(1, ['prm@0,1', 'ign@1,1', 'ee@2,1', 'barbp@3,1', 'blk@4,1']), testEnemy(1000), rules, defs, { foe: board(1, []) });
+    const lines = playRound(f, defs, rules).events.map((ev) => roundLine(ev, (p) => p.step.uid));
+    expect(lines).toContain('prm: primes the next attack after it.');
+    expect(lines).toContain('ign (Charge 1): ignites the attacks after it for 6 burn.');
+    expect(lines).toContain('ee (Charge 2): 28 damage, primed, ignited: the opponent takes 6 damage whenever one of its pieces fires.');
+    expect(lines).toContain('blk (Charge 4): +18 block, and 9 damage from Barb.');
+  });
+});

@@ -32,9 +32,11 @@ export type Effect =
    * `finish`: doubled while the other side is at or below half health.
    * `lasting` (on block, burn and thorns): at the end of the round, half of what it left on its side carries into the
    * next round, and what was carried halves again each round after (`Carry.lasting`).
+   * `per` (a payoff that reads the round so far, proposed 2026-12-12): this much more for each thing it counts (`Per`).
+   * `alone` (on damage): doubled while no other piece stands in any of its columns.
    */
-  | { kind: 'damage'; amount: number; hits?: number; pierce?: boolean; leech?: boolean; grow?: number; near?: number; wounded?: boolean; finish?: boolean }
-  | { kind: 'block'; amount: number; grow?: number; near?: number; wounded?: boolean; lasting?: boolean }
+  | { kind: 'damage'; amount: number; hits?: number; pierce?: boolean; leech?: boolean; grow?: number; near?: number; wounded?: boolean; finish?: boolean; per?: Per; alone?: boolean }
+  | { kind: 'block'; amount: number; grow?: number; near?: number; wounded?: boolean; lasting?: boolean; per?: Per }
   | { kind: 'heal'; amount: number }
   /** For the rest of the round, every hit the other side lands does this percent less. */
   | { kind: 'weaken'; amount: number }
@@ -78,7 +80,30 @@ export type Effect =
    * piece stands in fires as usual, and every piece below it on that branch fires with no Charge (the owner's answer
    * of 2026-12-12: "Sever only slows it"). A cut drains the pieces standing in its lines; a sever, the rest of a branch.
    */
-  | { kind: 'sever'; line: Line };
+  | { kind: 'sever'; line: Line }
+  /**
+   * Path-reading set-ups (proposed, 2026-12-12). Ignite: this round, each attack after this piece on its branch (the
+   * pieces the spark reaches through it) also adds this much burn to the opponent. Raised by Charge.
+   */
+  | { kind: 'ignite'; amount: number }
+  /** The first attack after this piece on its branch this round deals ×2. */
+  | { kind: 'prime' }
+  /** Each block piece after this one on its branch this round also deals this percent of the block it gains as damage. A percent: not raised by Charge. */
+  | { kind: 'barb'; amount: number };
+
+/**
+ * What a payoff counts, at the moment it fires, on its own side this round (proposed, 2026-12-12):
+ * `burn`, `block`, `attack`, `steal`, `backlash`: pieces fired before it that added burn (an ignited attack too), gained
+ * block, dealt damage, stole block, or cost their own side health; `hit`: hits its side has landed; `twice`: pieces that
+ * have fired twice (the spark looped back into them through a second socket, or an echo), this firing included;
+ * `wall`: block pieces touching it.
+ */
+export type PerCount = 'burn' | 'block' | 'attack' | 'steal' | 'backlash' | 'hit' | 'twice' | 'wall';
+export const PER_COUNTS: PerCount[] = ['burn', 'block', 'attack', 'steal', 'backlash', 'hit', 'twice', 'wall'];
+export interface Per {
+  count: PerCount;
+  amount: number;
+}
 
 /** A tab sticks out of a piece; a socket is the notch a tab fits into. */
 export type PortKind = 'tab' | 'socket';
@@ -410,6 +435,36 @@ export interface EffectResult {
   doubled?: boolean;
   /** A smash that a guard stopped: the guard's uid. `value` is still what it would have done. */
   guard?: string;
+  /** Damage doubled by a Prime before it on its branch, or because no other piece stands in its columns (Alone). `value` includes it. */
+  primed?: boolean;
+  alone?: boolean;
+  /** Burn an attack added because an Ignite fired before it on its branch. */
+  ignited?: boolean;
+  /** Block that also deals this percent of itself as damage, from a Barb before it on its branch. */
+  barb?: number;
+}
+
+/**
+ * The record of a round (proposed, 2026-12-12): one entry for each firing on a side, in the order they fired. Pure
+ * data, made afresh each round. Path-reading payoffs read it.
+ */
+export interface Fired {
+  /** Its stop on the path. */
+  index: number;
+  uid: string;
+  owner: number;
+  /** What the piece mainly does (`mainEffect`), and every kind of effect it landed, an ignited burn included. */
+  main: Effect['kind'];
+  kinds: Effect['kind'][];
+  /** The branch of the path it is on: the stop where that branch began (at an entry, or just after a split). */
+  branch: number;
+  /** Hits it landed (not warded). */
+  hits: number;
+  /** The spark looped back into it: it was reached again through another socket. */
+  loop: boolean;
+  /** It did everything twice, from an echo. */
+  twice: boolean;
+  time: number;
 }
 
 /** One firing: the spark entering one socket of a piece. A piece with two sockets can appear twice. */

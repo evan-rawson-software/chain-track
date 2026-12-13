@@ -10,10 +10,14 @@
 import {
   applyAction,
   beginFight,
+  enemiesFor,
+  placePiece,
+  startFight,
   cannotPay,
   classOfPiece,
   createRun,
   currentNode,
+  defOf,
   handleOf,
   healCost,
   locate,
@@ -32,7 +36,7 @@ import {
   SHELF_NEEDS,
   STEP,
 } from '../src/rules';
-import type { Action, Board, Content, FightEvent, Mode, PieceDef, Run } from '../src/rules';
+import type { Action, Board, Content, Defs, Fight, FightEvent, Mode, PieceDef, Run } from '../src/rules';
 import { makeBot } from './bot';
 
 /**
@@ -122,12 +126,83 @@ export interface PlayResult {
 const hurt = (run: Run) => run.health * 2 < run.maxHealth;
 
 /**
- * How much the party wants a piece. When pieces stay put, a piece that fits a
- * tab still open on the board is worth far more than one that fits nowhere,
- * and a piece with tabs of its own keeps the board open.
+ * A typical enemy board to try pieces against (`want`): the last one the party met, as its fight began, or before the
+ * first fight an ordinary enemy of floor 1 at a weak strength. Kept by `playRun` for the run it is playing.
+ */
+let typical: Fight | null = null;
+/** The pieces that fight knew (a rare piece made for it is forgotten by the run afterwards). */
+let typicalDefs: Defs = {};
+/** What `want` has worked out, by piece and by the party's pieces, so a shop's sort does not work it out again. */
+const wanted = new Map<string, number>();
+
+/** A first ordinary enemy's board, for trying pieces before the party has met any. */
+function firstFoe(content: Content, run: Run): Fight {
+  const enemy = enemiesFor(content, 1, 'normal')[0];
+  return startFight(run.board, enemy, content.rules, runDefs(run, content), { seed: 1, foePercent: 20 });
+}
+
+/**
+ * What a piece adds to the party's board, found by trying it (the bot drafts by trying, proposed 2026-12-12): on the
+ * party's arrangement as it stands, hung from each open tab, and at the head of a quick rebuild with the party's other
+ * pieces hung after it (so a set-up has pieces after it to set up); each board is scored by one round against a
+ * typical enemy board, as the bot scores its arrangements. Spare pieces are laid out quickly first, so a starting shelf
+ * is judged against the pieces already bought. A piece that fits nowhere is worth a third of its strength, since the
+ * party rearranges before each fight.
+ */
+function tried(content: Content, run: Run, def: PieceDef): number {
+  const key = `${def.id}|${JSON.stringify(run.board.placed)}|${JSON.stringify(run.board.benches)}|${typical ? typical.enemyId + typical.seed : ''}`;
+  const known = wanted.get(key);
+  if (known !== undefined) return known;
+  const defs = { ...typicalDefs, ...runDefs(run, content), [def.id]: def };
+  const bot = makeBot(defs, content.rules);
+  const probe = 'want-probe';
+  const foe = typical ?? firstFoe(content, run);
+  // Every countdown threat on it is due, so a piece is judged against the enemy's big blows too, not only its first round.
+  const due = Object.fromEntries(foe.foe.placed.filter((p) => (defOf(foe.foe, defs, p.uid).fuse ?? 0) > 0).map((p) => [p.uid, 0]));
+  const value = (board: Board) => bot.score(board, { ...foe, board, round: 1, party: { health: run.maxHealth, maxHealth: run.maxHealth }, carry: { fuses: { party: {}, foe: due } } });
+  /** Hang pieces one after another from the first opening each fits, in this order. */
+  const lay = (from: Board, uids: string[]): Board => {
+    let b = from;
+    for (const uid of uids) {
+      for (const op of bot.attachments(b, uid, bot.openings(b))) {
+        if (op.kind !== 'place') continue;
+        const r = placePiece(b, defs, uid, op.x, op.y, op.rot);
+        if (r.ok) {
+          b = r.value;
+          break;
+        }
+      }
+    }
+    return b;
+  };
+  const owned = Object.keys(run.board.pieces);
+  const order = [...new Set([...pathOf(run.board, defs).map((v) => v.uid), ...owned])];
+  const withProbe: Board = { ...run.board, pieces: { ...run.board.pieces, [probe]: { uid: probe, def: def.id, owner: 0 } }, benches: run.board.benches.map((b, i) => (i === 0 ? [...b, probe] : b)) };
+  // The party's pieces as they stand, with any spares hung on quickly.
+  const now = lay(withProbe, owned.filter((uid) => !locate(run.board, uid)));
+  const before = value(now);
+  let best = -Infinity;
+  for (const op of bot.attachments(now, probe, bot.openings(now)).slice(0, 12)) {
+    if (op.kind !== 'place') continue;
+    const r = placePiece(now, defs, probe, op.x, op.y, op.rot);
+    if (r.ok) best = Math.max(best, value(r.value));
+  }
+  // At the head of a quick rebuild, with the rest hung after it.
+  const empty: Board = { ...withProbe, placed: [], benches: withProbe.benches.map((b, i) => (i === 0 ? [...b, ...owned.filter((u) => locate(run.board, u))] : b)) };
+  const rebuilt = lay(empty, [probe, ...order]);
+  if (locate(rebuilt, probe)) best = Math.max(best, value(rebuilt));
+  const out = best === -Infinity ? Math.floor(pieceStrength(def) / 3) : Math.max(0, best - before) + 1;
+  wanted.set(key, out);
+  return out;
+}
+
+/**
+ * How much the party wants a piece: what it adds when tried on the party's board (`tried`). When pieces stay put, a
+ * piece that fits a tab still open on the board is worth far more than one that fits nowhere, and a piece with tabs
+ * of its own keeps the board open.
  */
 export function want(content: Content, run: Run, def: PieceDef): number {
-  const strength = pieceStrength(def);
+  const strength = tried(content, run, def);
   if (run.mode !== 'fixed') return strength;
   const defs = runDefs(run, content);
   const grid = occupancy(run.board, defs);
@@ -152,6 +227,9 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
   const sloppy = makeRng(seed * 131 + 17);
   const actions: Action[] = [];
   let run = createRun(content, players, seed, mode, classes);
+  typical = null;
+  typicalDefs = {};
+  wanted.clear();
 
   const attempt = (action: Action): { ok: true; events: FightEvent[] } | { ok: false; reason: string } => {
     if (actions.length >= STEP_LIMIT) throw new PlayError(`Seed ${seed}: the run did not end within ${STEP_LIMIT} actions.`);
@@ -212,6 +290,8 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
       const board = bot.arrange(fresh.value.fight!, seed + guard, run.locked, run.mode === 'fixed', careless === 'arrange');
       arrangeTo(board);
       act({ kind: 'beginFight' });
+      typical = run.fight;
+      typicalDefs = runDefs(run, content);
       linked = { owned: Object.keys(board.pieces).length, connected: new Set(pathOf(board, defs).map((v) => v.uid)).size };
       if (run.encounter!.tier === 'boss' && currentNode(run)?.kind === 'boss') {
         const owned = Object.values(board.pieces).reduce((n, p) => n + defs[p.def].cells.length, 0);
@@ -289,7 +369,7 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
 
   /**
    * The starting shop. Each player in turn spends their own coins: the
-   * strongest piece on their shelf that the party's pieces can link to, an
+   * piece on their shelf that adds most (`want`) that the party's pieces can link to, an
    * attack and a block piece first and then a piece with two tabs if the party
    * has none, keeping enough for four pieces in all, and nothing without a tab
    * before the party has one. When nothing on the shelf

@@ -104,6 +104,11 @@ export interface ClassDef {
   pool: string[];
   /** How its pieces' connectors lean in shape when a copy is rolled. Unset: as a generic piece's. */
   connectors?: Leaning;
+  /**
+   * Its signature piece, one of its own pool: always one of the pieces for sale on its players' shelves in the starting
+   * shop (the owner's decision, 2026-12-12), still bought, and otherwise offered like the rest of its pool.
+   */
+  signature?: string;
 }
 
 /** One floor of a run. */
@@ -570,6 +575,10 @@ function drawShelf(d: Run, content: Content, player: number, count: number, repl
   const list: string[] = [];
   // Avoid what the player owns and what a reroll is replacing, then only what they own (`fewerRepeats`).
   const owned = ownedBy(d, player);
+  // The class's signature piece is always for sale, unless the player already has it (the owner's decision, 2026-12-12).
+  // A reroll that replaces it puts it back.
+  const signature = classOf(d, content, player)?.signature;
+  if (signature && count > 0 && content.defs[signature] && !owned.includes(signature)) list.push(signature);
   const avoid = [[...owned, ...replaced], owned];
   const unrepeated = (from: PieceDef[]): string | null => avoiding(rng, content, from, weights, list, avoid);
   // A piece not yet on the shelf, of a size for floor 1 if there is one.

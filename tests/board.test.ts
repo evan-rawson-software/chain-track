@@ -96,19 +96,29 @@ describe('tabs and sockets', () => {
     if (!r.ok) expect(r.reason).toMatch(/A tab needs a socket/);
   });
 
-  it('refuses a tab against a flat edge', () => {
+  it('lets a tab face a flat side of another piece: the spark goes no further that way (the owner\'s rule, 2026-12-12)', () => {
     // "end" has a socket on the west and is flat everywhere else, so come at it from the east.
     const r = placePiece(board(1, ['end@2,1', 'tabs']), defs, 'tabs', 3, 1, 0);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toMatch(/nowhere to go: end is flat/);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(linksOf(r.value, defs).filter((l) => l.from === 'tabs')).toEqual([]);
   });
 
-  it('refuses a tab that would stick out of the board', () => {
+  it('lets a tab face the edge of the board', () => {
     const r = placePiece(board(1, ['ee']), defs, 'ee', 7, 1, 0);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toMatch(/edge of the board/);
-    // Turned half way round, the tab points inwards and the socket faces the wall, which is fine.
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(linksOf(r.value, defs)).toEqual([]);
+    // Turned half way round, the tab points inwards and the socket faces the wall, which is fine too.
     expect(placePiece(board(1, ['ee']), defs, 'ee', 7, 1, 2).ok).toBe(true);
+  });
+
+  it('lets a flat side be put down in front of a tab that faced an empty cell', () => {
+    // ee's tab faces the empty cell east of it; then "end" is put in that cell with its flat side to the tab.
+    const first = board(1, ['ee@3,1', 'end']);
+    expect(findProblem(first, defs)).toBeNull();
+    // "end" turned half way round has its socket on the east and is flat on the west, where ee's tab is.
+    const r = placePiece(first, defs, 'end', 4, 1, 2);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(links(r.value)).toEqual([]);
   });
 
   it('lets a tab point at an empty cell', () => {
@@ -141,9 +151,9 @@ describe('tabs and sockets', () => {
     expect(has(3, 1)).toBe(false); // taken
     expect(has(2, 1)).toBe(false); // its tide tab would meet an ember socket
     expect(has(4, 1)).toBe(false); // an ember tab would meet its tide socket
-    expect(has(7, 2)).toBe(false); // its tab would stick out of the board
+    expect(has(7, 2)).toBe(true); // its tab faces the edge of the board, which is allowed (2026-12-12)
     expect(has(3, 0)).toBe(true); // plain edges touch
-    expect(spots).toHaveLength(8 * 4 - 3 - 4);
+    expect(spots).toHaveLength(8 * 4 - 3);
   });
 });
 

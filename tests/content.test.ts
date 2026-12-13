@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { baseOf, canStart, dealAll, dealHands, defOf, findProblem, foePool, generateRare, legalSpots, makeBoard, makeFoe, makeRng, pathOf, placePiece, portCounts, rareStrength, resolveChain } from '../src/rules';
-import { enemiesFor, isSimple, rowsGainedOn } from '../src/rules';
-import { content, contentProblems, earlyBoardProblems, floorProblems, healingProblems, defs, enemyList, heals, lookalikeProblems, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
+import { enemiesFor, isSimple, readsPath, rowsGainedOn } from '../src/rules';
+import { content, contentProblems, earlyBoardProblems, payoffProblems, floorProblems, healingProblems, defs, enemyList, heals, lookalikeProblems, mainEffect, pieceList, pieceProblems, pieceStrength, rules, runProblems, shapeComplexity, uniqueList } from '../src/rules/content';
 import type { ClassDef, EnemyDef, PieceDef } from '../src/rules';
 import { testDefs, testEnemy } from './helpers';
 
@@ -25,9 +25,12 @@ describe('content', () => {
     // Four tabs and a socket on one cell: there is no edge left for the socket.
     const crowded = { ...broken, ports: [...(['N', 'E', 'S', 'W'] as const).map((side) => ({ x: 0, y: 0, side, type: 'ember' as const, kind: 'tab' as const })), { x: 0, y: 0, side: 'W' as const, type: 'ember' as const, kind: 'socket' as const }] };
     expect(pieceProblems(crowded).join(' ')).toContain('two connectors on one edge');
-    // A hook's tab points into the wall at an entry as it is written, but its copies can be placed so it does not.
-    expect(canStart(hook, rules)).toBe(false);
+    // A hook's tab points into the wall at an entry as it is written, which is allowed since 2026-12-12: the spark stops there.
+    expect(canStart(hook, rules)).toBe(true);
     expect(pieceProblems(hook)).toEqual([]);
+    // Two sockets must be able to sit side by side (2026-12-12): one cell has no two neighbouring edges on a side.
+    const twin = { ...defs.spark, id: 'twin', ports: [{ x: 0, y: 0, side: 'W' as const, type: 'ember' as const, kind: 'socket' as const }, { x: 0, y: 0, side: 'E' as const, type: 'ember' as const, kind: 'socket' as const }] };
+    expect(pieceProblems(twin).join(' ')).toContain('side by side');
   });
 
   it('fails when an enemy has too few simple pieces for the first few fights, or the early fights are not set out', () => {
@@ -228,7 +231,7 @@ describe('the classes', () => {
   });
 
   it('have no starting pieces: a run starts in a shop', () => {
-    for (const cls of content.classes) expect(Object.keys(cls).sort(), cls.id).toEqual(['blurb', 'connectors', 'id', 'name', 'pool']);
+    for (const cls of content.classes) expect(Object.keys(cls).sort(), cls.id).toEqual(['blurb', 'connectors', 'id', 'name', 'pool', 'signature']);
     expect(runProblems(content, 'quick').join(' ')).not.toMatch(/start/);
   });
 
@@ -241,6 +244,35 @@ describe('the classes', () => {
     expect(without((p) => mainEffect(p) === 'damage' || mainEffect(p) === 'bash')).toContain(`${first.id}: neither its own pieces nor the generic ones include an attack.`);
     expect(without((p) => tabs(p) >= 2)).toContain(`${first.id}: neither its own pieces nor the generic ones include a piece with two tabs.`);
   }, 20000);
+});
+
+describe('signature pieces and path-reading pieces (2026-12-12)', () => {
+  it('give each class a signature piece of its own', () => {
+    for (const cls of content.classes) expect(cls.pool, cls.id).toContain(cls.signature);
+    const [first] = content.classes;
+    const broken = runProblems({ ...content, classes: [{ ...first, signature: 'spark' }, ...content.classes.slice(1)] }, 'quick');
+    expect(broken.join(' ')).toContain(`${first.id}: its signature piece, spark, is not one of its own pieces.`);
+  }, 20000);
+
+  it('refuse a payoff with no set-up for it in its class\'s pool or the generic pieces', () => {
+    expect(payoffProblems(content)).toEqual([]);
+    // A Stoker's payoff that counts burn, with every burn and Ignite piece gone from the content.
+    const burns = (p: PieceDef) => p.effects.some((e) => e.kind === 'burn' || e.kind === 'ignite');
+    const counts = content.pieces.filter((p) => p.effects.some((e) => (e.kind === 'damage' || e.kind === 'block') && e.per?.count === 'burn'));
+    expect(counts.length).toBeGreaterThan(0);
+    const without = { ...content, pieces: content.pieces.filter((p) => !burns(p)) };
+    expect(payoffProblems(without).join(' ')).toContain(`${counts[0].id}: it counts burn`);
+    // A generic payoff looks only in the generic pieces: one that counts steals has no set-up there.
+    const thief: PieceDef = { ...defs.spark, id: 'thief', effects: [{ kind: 'damage', amount: 10, per: { count: 'steal', amount: 5 } }] };
+    expect(payoffProblems({ ...content, pieces: [...content.pieces, thief] }).join(' ')).toContain('thief: it counts steal');
+  });
+
+  it('are about thirty, with set-ups and payoffs in every class, and none heals', () => {
+    const reading = pieceList.filter(readsPath);
+    expect(reading.length).toBeGreaterThanOrEqual(25);
+    for (const cls of content.classes) expect(cls.pool.filter((id) => readsPath(defs[id])).length, cls.id).toBeGreaterThanOrEqual(5);
+    expect(reading.filter(heals)).toEqual([]);
+  });
 });
 
 describe('the enemies', () => {
@@ -292,9 +324,12 @@ describe('the enemies', () => {
 });
 
 describe('strength follows the connectors', () => {
+  // For plain pieces only (the owner's answer of 2026-12-12): set-ups and payoffs that read the path are priced by
+  // what they do alone, and the run simulator checks them together.
+  const plain = pieceList.filter((p) => !readsPath(p));
   const tabs = (p: (typeof pieceList)[number]) => p.ports.filter((port) => port.kind === 'tab').length;
   const sockets = (p: (typeof pieceList)[number]) => p.ports.length - tabs(p);
-  const pairs = pieceList.flatMap((a) => pieceList.filter((b) => b.cells.length === a.cells.length && b !== a).map((b) => [a, b] as const));
+  const pairs = plain.flatMap((a) => plain.filter((b) => b.cells.length === a.cells.length && b !== a).map((b) => [a, b] as const));
   const check = (rule: (a: (typeof pieceList)[number], b: (typeof pieceList)[number]) => boolean) => {
     const broken = pairs.filter(([a, b]) => rule(a, b) && pieceStrength(a) <= pieceStrength(b)).map(([a, b]) => `${a.id} (${pieceStrength(a)}) should beat ${b.id} (${pieceStrength(b)})`);
     expect(broken).toEqual([]);
@@ -319,7 +354,7 @@ describe('strength follows the connectors', () => {
   });
 
   it('makes the no-output piece with two inputs the strongest of all', () => {
-    const top = [...pieceList].sort((a, b) => pieceStrength(b) - pieceStrength(a))[0];
+    const top = [...plain].sort((a, b) => pieceStrength(b) - pieceStrength(a))[0];
     expect(tabs(top)).toBe(0);
     expect(sockets(top)).toBeGreaterThanOrEqual(2);
   });

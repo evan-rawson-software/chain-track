@@ -99,14 +99,17 @@ export function generateRare(rng: Rng, id: string, rules: Rules): PieceDef {
     [edges[i], edges[j]] = [edges[j], edges[i]];
   }
   const roll = rng.int(100);
-  const extraSockets = roll < 60 ? 0 : roll < 90 ? 1 : 2;
+  // Sockets sit side by side (the owner's decision, 2026-12-12): the extra ones go on the west sides of the cells
+  // next to the handle in its column, below it first, then above it. A shape with no room there has fewer.
+  const room = [[0, 1], [0, -1], [0, 2]].filter(([x, y]) => has(x, y) && (y !== 2 || has(0, 1)));
+  const extraSockets = Math.min(roll < 60 ? 0 : roll < 90 ? 1 : 2, room.length);
   const roll2 = rng.int(100);
   const tabs = roll2 < 25 ? 0 : roll2 < 65 ? 1 : roll2 < 90 ? 2 : 3;
   const type = () => CONNECTORS[rng.int(CONNECTORS.length)];
   const ports: Port[] = [{ x: 0, y: 0, side: 'W', type: type(), kind: 'socket' }];
-  edges.slice(0, extraSockets).forEach((e) => ports.push({ ...e, type: type(), kind: 'socket' }));
+  room.slice(0, extraSockets).forEach(([x, y]) => ports.push({ x, y, side: 'W', type: type(), kind: 'socket' }));
   // A tab on the west face of the handle's column would hit the wall whenever the piece sits at an entry.
-  const tabEdges = edges.slice(extraSockets).filter((e) => !(e.x === 0 && e.side === 'W'));
+  const tabEdges = edges.filter((e) => !(e.x === 0 && e.side === 'W'));
   tabEdges.slice(0, tabs).forEach((e) => ports.push({ ...e, type: type(), kind: 'tab' }));
 
   const strength = rareStrength(cells.length, cornersOf(cells), 1 + extraSockets, ports.filter((p) => p.kind === 'tab').length, rules);

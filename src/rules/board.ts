@@ -3,9 +3,10 @@
 //
 // Fit rules. Pieces fit like jigsaw pieces:
 //  - a piece lies wholly on the board and overlaps nothing;
-//  - a tab needs somewhere to go: it must fit a socket of the same shape on the
-//    piece it points at, or point at an empty cell. It cannot press against a
-//    flat edge, another tab, the wrong socket or the edge of the board;
+//  - a tab may face the edge of the board, an empty cell or a flat side of another
+//    piece (the owner's decision, 2026-12-12): the spark simply goes no further
+//    that way. It cannot press against another tab or a socket of another colour
+//    (proposed: the owner named only the edge and a side with no socket);
 //  - a socket may face anything. It links only when a matching tab sits in it.
 // Two pieces are linked where a tab sits in a socket. The spark travels along links.
 
@@ -146,18 +147,13 @@ function scan(board: Board, defs: Defs): Scan {
       const nx = port.x + STEP[port.side].dx;
       const ny = port.y + STEP[port.side].dy;
       const tab = port.kind === 'tab';
-      if (nx < 0 || ny < 0 || nx >= board.width || ny >= board.height) {
-        if (tab) return { problem: `${p.def.name}'s tab would stick out past the edge of the board.`, links: [] };
-        continue;
-      }
+      // A tab facing the edge of the board, an empty cell or a flat side leads nowhere: the spark stops there.
+      if (nx < 0 || ny < 0 || nx >= board.width || ny >= board.height) continue;
       const otherUid = grid[ny * board.width + nx];
       if (otherUid === null || otherUid === p.uid) continue;
       const other = byUid.get(otherUid)!;
       const facing = other.ports.find((q) => q.x === nx && q.y === ny && q.side === OPPOSITE[port.side]);
-      if (!facing) {
-        if (tab) return { problem: `${p.def.name}'s tab has nowhere to go: ${other.def.name} is flat on that side.`, links: [] };
-        continue;
-      }
+      if (!facing) continue;
       if (facing.kind === port.kind) {
         if (tab) return { problem: `${p.def.name}'s tab meets ${other.def.name}'s tab. A tab needs a socket.`, links: [] };
         continue;

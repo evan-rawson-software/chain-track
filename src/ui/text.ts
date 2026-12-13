@@ -1,7 +1,7 @@
 // Plain-language descriptions of what pieces do.
 
 import { raisedByCharge } from '../rules';
-import type { Effect, EffectResult, FightEvent, PieceDef, Run } from '../rules';
+import type { Effect, EffectResult, FightEvent, PerCount, PieceDef, Run } from '../rules';
 
 /**
  * A keyword is one word on a piece that stands for a rule. A piece's facts show
@@ -23,6 +23,11 @@ export const KEYWORDS = {
   countdown: { name: 'Countdown', about: 'Fires only when its dots run out, then starts again.' },
   // Block, burn or thorns that carries on (2026-12-12, proposed).
   lasting: { name: 'Lasting', about: 'Half carries into the next round.' },
+  // Path-reading pieces (2026-12-12, proposed): set-ups for the pieces after them, and a payoff that stands alone.
+  ignite: { name: 'Ignite', about: 'Your attacks after it on its branch also add this much burn.' },
+  prime: { name: 'Prime', about: 'Your next attack after it on its branch deals ×2.' },
+  barb: { name: 'Barb', about: 'Your block pieces after it on its branch also deal this share of their block as damage.' },
+  alone: { name: 'Alone', about: '×2 while no other piece stands in its columns.' },
 } satisfies Record<string, Keyword>;
 
 /** The keywords a piece has by what it is. One it has by where it stands, like Fixed, is added by the screen. */
@@ -32,8 +37,24 @@ export function keywordsOf(def: PieceDef): Keyword[] {
   if (def.effects.some((e) => e.kind === 'damage' && e.pierce)) out.push(KEYWORDS.piercing);
   if ((def.fuse ?? 0) > 0) out.push(KEYWORDS.countdown);
   if (def.effects.some((e) => (e.kind === 'block' || e.kind === 'burn' || e.kind === 'thorns') && e.lasting)) out.push(KEYWORDS.lasting);
+  if (def.effects.some((e) => e.kind === 'ignite')) out.push(KEYWORDS.ignite);
+  if (def.effects.some((e) => e.kind === 'prime')) out.push(KEYWORDS.prime);
+  if (def.effects.some((e) => e.kind === 'barb')) out.push(KEYWORDS.barb);
+  if (def.effects.some((e) => e.kind === 'damage' && e.alone)) out.push(KEYWORDS.alone);
   return out;
 }
+
+/** What a payoff counts, after "+N per" (proposed, 2026-12-12). "This round" and "before it" say when. */
+export const PER_WORDS: Record<PerCount, string> = {
+  burn: 'piece that burned before it this round',
+  block: 'block piece before it this round',
+  attack: 'attack before it this round',
+  steal: 'piece that stole before it this round',
+  backlash: 'piece that hurt you before it this round',
+  hit: 'hit you have landed this round',
+  twice: 'piece that has fired twice this round',
+  wall: 'block piece touching it',
+};
 
 // Doubling, said the same way in a piece's description and in its Charge line (the owner approved "×2 while ... at half health or less").
 const FINISH = ', ×2 while the opponent is at half health or less';
@@ -44,8 +65,8 @@ const hitsWord = (n: number): string => (n === 1 ? 'the next hit' : `the next ${
 
 export function effectText(e: Effect): string {
   // What a piece gains from a long fight or a crowded board, said after its amount as "+N" (the owner's wording).
-  const more = (x: { grow?: number; near?: number }) =>
-    `${x.grow ? `, +${x.grow} per round` : ''}${x.near ? `, +${x.near} per piece touching it` : ''}`;
+  const more = (x: { grow?: number; near?: number; per?: { count: PerCount; amount: number } }) =>
+    `${x.grow ? `, +${x.grow} per round` : ''}${x.near ? `, +${x.near} per piece touching it` : ''}${x.per ? `, +${x.per.amount} per ${PER_WORDS[x.per.count]}` : ''}`;
   switch (e.kind) {
     case 'damage': {
       // Damage that ignores block is not said here: the piece has the Piercing chip.
@@ -97,6 +118,13 @@ export function effectText(e: Effect): string {
     // A sever drains the rest of a branch, where a cut drains the pieces in its lines (2026-12-12).
     case 'sever':
       return `This round, the opponent's pieces after its first piece in the same ${e.line} lose their Charge`;
+    // Set-ups are keywords (chips): the line names it and its amount, the chip says what it does.
+    case 'ignite':
+      return `Ignite ${e.amount}`;
+    case 'prime':
+      return 'Prime';
+    case 'barb':
+      return `Barb ${e.amount}%`;
   }
 }
 
@@ -126,15 +154,16 @@ export function resultText(r: EffectResult, fired = false): string {
   const lines = `${r.line === 'rows' ? 'row' : 'column'}${at.length > 1 ? 's' : ''} ${list(at)}`;
   switch (r.kind) {
     case 'damage':
-      return `${r.value} damage${r.hits > 1 ? ` ×${r.hits}` : ''}${fired && r.pierce ? ', ignoring block' : ''}${r.leech ? ', and heals by what gets through' : ''}${doubling(r)}`;
+      return `${r.value} damage${r.hits > 1 ? ` ×${r.hits}` : ''}${fired && r.pierce ? ', ignoring block' : ''}${r.leech ? ', and heals by what gets through' : ''}${doubling(r)}${fired && r.primed ? ', primed' : ''}${fired && r.alone ? ', alone' : ''}`;
     case 'block':
-      return `+${r.value} block${doubling(r)}`;
+      // A Barb before it turns some of the block into a hit; the log says how much.
+      return `+${r.value} block${doubling(r)}${fired && r.barb ? `, and ${Math.floor((r.value * r.barb) / 100)} damage from Barb` : ''}`;
     case 'ward':
       return fired ? (r.value === 1 ? 'wards off the next hit' : `wards off the next ${r.value} hits`) : `ignore ${hitsWord(r.value)}`;
     case 'expose':
       return `the opponent takes +${r.value}% damage`;
     case 'burn':
-      return `the opponent takes ${r.value} damage whenever one of its pieces fires`;
+      return `${fired && r.ignited ? 'ignited: ' : ''}the opponent takes ${r.value} damage whenever one of its pieces fires`;
     case 'steal':
       return fired && r.value === 0 ? 'finds no block to steal' : `steals ${r.value} block`;
     case 'echo':
@@ -167,6 +196,12 @@ export function resultText(r: EffectResult, fired = false): string {
       return `${r.value} damage`;
     case 'sever':
       return `the opponent's pieces after its first piece in ${lines} lose their Charge`;
+    case 'ignite':
+      return fired ? `ignites the attacks after it for ${r.value} burn` : `Ignite ${r.value}`;
+    case 'prime':
+      return fired ? 'primes the next attack after it' : 'Prime';
+    case 'barb':
+      return fired ? `barbs the block pieces after it, ${r.value}%` : `Barb ${r.value}%`;
   }
 }
 

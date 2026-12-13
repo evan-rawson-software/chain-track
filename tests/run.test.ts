@@ -511,9 +511,9 @@ describe("the run's first few fights", () => {
     const c = contentWith([event('nothing', [])], [tricky('weak', 'normal'), tricky('tough', 'elite'), foe('boss', 'boss', 1, 1)]);
     return { ...c, rules, run: { ...runRules, earlyFights: { fights, simple: { kinds: ['damage', 'block'], flagged: false } } } };
   };
-  const simple = (c: Content, board: Run['board']) => {
+  const simple = (c: Content, board: Run['board'], generated: Run['generated'] = {}) => {
     return board.placed.every((p) => {
-      const def = runDefs({ generated: board.defs ?? {} } as Run, c)[board.pieces[p.uid].def];
+      const def = runDefs({ generated: { ...generated, ...(board.defs ?? {}) } } as Run, c)[board.pieces[p.uid].def];
       return !def.enemy && def.effects.every((e) => (e.kind === 'damage' || e.kind === 'block') && Object.keys(e).every((k) => ['kind', 'amount', 'hits'].includes(k))) && !def.anchor;
     });
   };
@@ -568,7 +568,7 @@ describe("the run's first few fights", () => {
       const run = must(travel({ ...begin(c, 1, seed, 'free'), map: line('elite') }, c, 0));
       expect(run.encounter!.early).toBe(true);
       const foeBoard = run.encounter!.foe;
-      expect(simple(c, foeBoard)).toBe(true);
+      expect(simple(c, foeBoard, run.generated)).toBe(true);
       const rare = runDefs(run, c)[run.encounter!.rare!];
       expect(rare.rare).toBe(true);
       const on = foeBoard.placed.some((p) => foeBoard.pieces[p.uid].def === rare.id);

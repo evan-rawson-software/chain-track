@@ -200,7 +200,8 @@ describe('a fight against an enemy board', () => {
     const f = startFight(board(1, ['blk@0,1', 'blk#2@1,1', 'blk#3@2,1']), enemy, adding, defs, { seed: 11, foePercent: 10 });
     const next = playRound(f, defs, adding).fight;
     expect(next.round).toBe(2);
-    expect(next.foe.placed.length).toBe(f.foe.placed.length + 1);
+    // It adds a piece, or, where every tab on its board faces an edge or a flat side (allowed since 2026-12-12), rebuilds the end of a branch.
+    expect(next.foe.placed.length).toBeGreaterThanOrEqual(f.foe.placed.length);
     expect(next.foeChanged).toHaveLength(1);
     expect(next.foe).toEqual(changeFoe(f.foe, defs, f.foePool, adding, 1, 11, 1).board);
   });

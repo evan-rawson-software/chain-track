@@ -157,6 +157,8 @@ function longWalk(seed: number, take: boolean): string | LongPlan {
   run = fought.run;
   if (run.fight?.result !== 'won') return `first fight ${run.fight?.result}`;
   const rounds = run.fight.round;
+  // The walk checks what the last round came to by the enemy's bar, so the win must come from hits, not fatigue.
+  if (run.fight.fatigue && rounds >= run.fight.fatigue.from) return 'first fight won only once fatigue had started';
   run = must(must(run, { kind: 'finishFight' }), { kind: 'pickReward', player: 0, choice: take ? 0 : null });
   const shopAt = placeOfKind(run, 'shop');
   if (shopAt === null) return 'no shop at stop 2';

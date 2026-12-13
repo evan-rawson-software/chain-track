@@ -7,6 +7,8 @@
 // random per copy, may lean on the pool and the effect, and keep their counts):
 //  - as many sockets and as many tabs as the written piece has;
 //  - each on an outer edge of the piece, never two on one edge, every edge as likely;
+//  - a piece with two sockets has them side by side (the owner's decision, 2026-12-12): on the same side of
+//    the piece, on two neighbouring cells (`socketPairs`), so a two-tab piece or two neighbours can feed both;
 //  - the copy can start a board: turned some way, one of its sockets takes the
 //    spark at the entry of the smallest board with the piece standing legally.
 //    Positions are rolled again until that holds;
@@ -108,6 +110,32 @@ function startsFrom(def: PieceDef, rules: Rules): boolean {
   return false;
 }
 
+/**
+ * Every pair of outer edges where a piece's two sockets may sit (the owner's decision, 2026-12-12: "Sockets rolled
+ * side by side"): the same side of two neighbouring cells, so the edges are next to each other along that side.
+ * In a fixed order. Empty for a piece whose shape has no such pair.
+ */
+export function socketPairs(cells: [number, number][]): [Edge, Edge][] {
+  const edges = outerEdges(cells);
+  const out: [Edge, Edge][] = [];
+  for (const a of edges) {
+    // The neighbour along the side: to the east for a north or south edge, to the south for an east or west one.
+    const along = a.side === 'N' || a.side === 'S' ? { dx: 1, dy: 0 } : { dx: 0, dy: 1 };
+    const b = edges.find((e) => e.side === a.side && e.x === a.x + along.dx && e.y === a.y + along.dy);
+    if (b) out.push([a, b]);
+  }
+  return out;
+}
+
+/** Can these edges hold a piece's sockets: any edges for one socket, side by side for two (`socketPairs`)? */
+export function socketsSideBySide(ports: Port[]): boolean {
+  const sockets = ports.filter((p) => p.kind === 'socket');
+  if (sockets.length !== 2) return true;
+  const [a, b] = sockets;
+  if (a.side !== b.side) return false;
+  return a.side === 'N' || a.side === 'S' ? a.y === b.y && Math.abs(a.x - b.x) === 1 : a.x === b.x && Math.abs(a.y - b.y) === 1;
+}
+
 function shuffle<T>(list: T[], rng: Rng): T[] {
   const out = [...list];
   for (let i = out.length - 1; i > 0; i--) {
@@ -127,8 +155,15 @@ function shuffle<T>(list: T[], rng: Rng): T[] {
 export function rollPlaces(rng: Rng, def: PieceDef, rules: Rules): Port[] {
   const { sockets, tabs } = portCounts(def);
   const edges = outerEdges(def.cells);
+  const pairs = socketPairs(def.cells);
   for (let attempt = 0; attempt < rules.connectors.tries; attempt++) {
-    const chosen = shuffle(edges, rng).slice(0, sockets + tabs);
+    let chosen: Edge[];
+    if (sockets === 2 && pairs.length > 0) {
+      // Two sockets go side by side; the tabs take other edges, every one as likely.
+      const pair = pairs[rng.int(pairs.length)];
+      const rest = edges.filter((e) => !pair.some((q) => q.x === e.x && q.y === e.y && q.side === e.side));
+      chosen = [...pair, ...shuffle(rest, rng).slice(0, tabs)];
+    } else chosen = shuffle(edges, rng).slice(0, sockets + tabs);
     if (chosen.length < sockets + tabs) break;
     const ports: Port[] = chosen.map((e, i) => ({ ...e, type: CONNECTORS[0], kind: i < sockets ? 'socket' : 'tab' }));
     if (canStart({ ...def, ports }, rules)) return ports;
@@ -153,7 +188,11 @@ function choose(n: number, k: number, from = 0): number[][] {
 export function firstStartable(def: PieceDef, rules: Rules): Port[] | null {
   const { sockets, tabs } = portCounts(def);
   const edges = outerEdges(def.cells);
+  // Two sockets only side by side (`socketPairs`).
+  const key = (e: Edge) => `${e.x},${e.y},${e.side}`;
+  const pairs = new Set(socketPairs(def.cells).map(([a, b]) => `${key(a)}|${key(b)}`));
   for (const socketAt of choose(edges.length, sockets)) {
+    if (sockets === 2 && !pairs.has(`${key(edges[socketAt[0]])}|${key(edges[socketAt[1]])}`) && !pairs.has(`${key(edges[socketAt[1]])}|${key(edges[socketAt[0]])}`)) continue;
     const rest = edges.map((_, i) => i).filter((i) => !socketAt.includes(i));
     for (const tabAt of choose(rest.length, tabs)) {
       const ports: Port[] = [

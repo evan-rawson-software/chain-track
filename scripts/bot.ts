@@ -198,5 +198,5 @@ export function makeBot(defs: Defs, rules: Rules) {
     }
   }
 
-  return { score, arrange, react, reactSteps };
+  return { score, arrange, react, reactSteps, openings, attachments };
 }

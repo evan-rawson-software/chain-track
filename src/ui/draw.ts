@@ -9,7 +9,10 @@ import { iconAt } from './icons';
 
 export const CELL = 48;
 /** Margins round the board, in the same units: room for the spark arrows, the numbers and the pieces' shadows. */
-export const MARGIN = { left: 22, top: 16, right: 14, bottom: 7 };
+// Room round the cells for the column and row numbers, and for a tab that faces the edge of the board (allowed since
+// 2026-12-12): a knob reaches DEPTH of a cell out, so the margins hold one, and the column and row numbers
+// stand past it.
+export const MARGIN = { left: 22, top: 32, right: 32, bottom: 18 };
 
 // The "Pop" look: flat bright colour, one dark outline colour, hard shadows.
 export const INK = '#14142b';
@@ -46,6 +49,10 @@ const EFFECT_COLOR: Record<Effect['kind'], string> = {
   sever: PURPLE,
   charge: GREEN,
   echo: GREEN,
+  // Path-reading set-ups (proposed, 2026-12-12): Ignite adds burn (orange); Prime and Barb help your own pieces after them (green).
+  ignite: ORANGE,
+  prime: GREEN,
+  barb: GREEN,
   clear: GREEN,
   heal: GREEN,
 };
@@ -205,8 +212,9 @@ type Glyph = Parameters<typeof iconAt>[0];
 function glyphs(effects: Effect[]): Glyph[] {
   return effects.flatMap((e): Glyph[] => {
     // A piece that doubles shows what it does and then when: a target for a hurt enemy, a cracked heart for a hurt self.
-    if (e.kind === 'damage') return [e.pierce ? 'pierce' : e.leech ? 'leech' : 'damage', ...(e.finish ? (['finish'] as const) : []), ...(e.wounded ? (['wounded'] as const) : [])];
-    if (e.kind === 'block' && e.wounded) return ['block', 'wounded'];
+    // A payoff shows what it does, then a tally (it counts what fired before it) or a lone column (Alone).
+    if (e.kind === 'damage') return [e.pierce ? 'pierce' : e.leech ? 'leech' : 'damage', ...(e.finish ? (['finish'] as const) : []), ...(e.wounded ? (['wounded'] as const) : []), ...(e.per ? (['per'] as const) : []), ...(e.alone ? (['alone'] as const) : [])];
+    if (e.kind === 'block') return ['block', ...(e.wounded ? (['wounded'] as const) : []), ...(e.per ? (['per'] as const) : [])];
     if (e.kind === 'jam' || e.kind === 'cut' || e.kind === 'smash' || e.kind === 'sever') return [e.kind, e.line === 'rows' ? 'across' : 'down'];
     return [e.kind];
   });
@@ -335,11 +343,13 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
   // Column and row numbers.
   for (let x = 0; x < board.width; x++) {
     const hot = jamColumns.includes(x) || cutColumns.includes(x) || aimed('columns', x);
-    out += `<text class="axis${hot ? ' hot' : ''}" x="${x * CELL + CELL / 2}" y="-5" font-size="11" text-anchor="middle">${x + 1}</text>`;
+    // Above the knob of a tab that faces the top edge, so the number is never under it.
+    out += `<text class="axis${hot ? ' hot' : ''}" x="${x * CELL + CELL / 2}" y="-21" font-size="11" text-anchor="middle">${x + 1}</text>`;
   }
   for (let y = 0; y < board.height; y++) {
     const hot = jamRows.includes(y) || cutRows.includes(y) || aimed('rows', y);
-    out += `<text class="axis${hot ? ' hot' : ''}" x="${W + 8}" y="${y * CELL + CELL / 2}" font-size="11" text-anchor="middle" dominant-baseline="central">${y + 1}</text>`;
+    // Past the knob of a tab that faces the right-hand edge, so the number is never under it.
+    out += `<text class="axis${hot ? ' hot' : ''}" x="${W + 24}" y="${y * CELL + CELL / 2}" font-size="11" text-anchor="middle" dominant-baseline="central">${y + 1}</text>`;
   }
 
   // Cells.

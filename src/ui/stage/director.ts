@@ -379,6 +379,8 @@ function boltsOf(ev: PieceEvent, onto: Board, max: Record<SideName, number>): Pi
       case 'block':
       case 'ward':
         add(`block ${own}`, { target: own, onto: 'block', tone: 'block', size: r.kind === 'block' ? share(all(r), own) : 0.3 });
+        // Block from a piece after a Barb also hits (proposed, 2026-12-12).
+        if (r.barb && ev.dealt > 0) add(`bar ${other}`, { target: other, onto: 'bar', tone: 'damage', size: share(ev.dealt, other) });
         break;
       case 'thorns':
         add(`block ${own}`, { target: own, onto: 'block', tone: 'burn', size: 0.2 });

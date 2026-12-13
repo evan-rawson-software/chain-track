@@ -941,6 +941,8 @@ button.quiet {
   display: block;
   width: 100%;
   height: auto;
+  /* A tab facing the edge of the board reaches into the margin; never cut it off. */
+  overflow: visible;
   font-family: inherit;
   font-weight: 700;
   user-select: none;

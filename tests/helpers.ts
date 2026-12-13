@@ -114,6 +114,20 @@ export const testDefs: Defs = Object.fromEntries(
     piece('lburn', ONE, straight(E, E), [{ kind: 'burn', amount: 8, lasting: true }]),
     piece('lthorn', ONE, straight(E, E), [{ kind: 'thorns', amount: 8, lasting: true }]),
     { ...piece('big', ONE, straight(E, E), [{ kind: 'damage', amount: 10 }]), heavy: true },
+    // Path-reading pieces (2026-12-12): three set-ups, payoffs that count each thing, and a piece that wants its columns alone.
+    piece('ign', ONE, straight(E, E), [{ kind: 'ignite', amount: 5 }]),
+    piece('prm', ONE, straight(E, E), [{ kind: 'prime' }]),
+    piece('barbp', ONE, straight(E, E), [{ kind: 'barb', amount: 50 }]),
+    piece('perburn', ONE, straight(E, E), [{ kind: 'damage', amount: 10, per: { count: 'burn', amount: 5 } }]),
+    piece('perblk', ONE, straight(E, E), [{ kind: 'damage', amount: 10, per: { count: 'block', amount: 5 } }]),
+    piece('peratk', ONE, straight(E, E), [{ kind: 'block', amount: 10, per: { count: 'attack', amount: 5 } }]),
+    piece('persteal', ONE, straight(E, E), [{ kind: 'damage', amount: 10, per: { count: 'steal', amount: 5 } }]),
+    piece('perback', ONE, straight(E, E), [{ kind: 'damage', amount: 10, per: { count: 'backlash', amount: 5 } }]),
+    piece('perhit', ONE, straight(E, E), [{ kind: 'damage', amount: 10, per: { count: 'hit', amount: 5 } }]),
+    piece('pertwice', ONE, straight(E, E), [{ kind: 'damage', amount: 10, per: { count: 'twice', amount: 5 } }]),
+    piece('pertwin', ONE, [port(0, 0, 'W', E, 'socket'), port(0, 0, 'S', E, 'socket'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10, per: { count: 'twice', amount: 5 } }]),
+    piece('perwall', ONE, straight(E, E), [{ kind: 'damage', amount: 10, per: { count: 'wall', amount: 5 } }]),
+    piece('alone', ONE, straight(E, E), [{ kind: 'damage', amount: 10, alone: true }]),
     // A piece only the test enemy has.
     { ...piece('own', ONE, straight(E, E), [{ kind: 'jam', line: 'columns' }, { kind: 'block', amount: 5 }]), enemy: 'dummy' },
     // A threat only the threat enemy has: a smash across the rows that ends its branch, so it can always be moved.
@@ -122,7 +136,9 @@ export const testDefs: Defs = Object.fromEntries(
 );
 
 /** The test pieces for threats and Lasting, left out of test runs so the older run tests deal and sell what they always did. */
-const THREAT_PIECES = ['smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big', 'lblk', 'lburn', 'lthorn'];
+const THREAT_PIECES = ['smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big', 'lblk', 'lburn', 'lthorn',
+  // And the path-reading pieces (2026-12-12), for the same reason.
+  'ign', 'prm', 'barbp', 'perburn', 'perblk', 'peratk', 'persteal', 'perback', 'perhit', 'pertwice', 'pertwin', 'perwall', 'alone'];
 
 /**
  * The pieces a test run deals, sells and finds: every test piece but an enemy's own, and but "tabs", which no spark

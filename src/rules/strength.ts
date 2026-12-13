@@ -17,14 +17,23 @@ export function pieceStrength(p: PieceDef): number {
 /** What one effect adds to a piece's strength. */
 export function effectStrength(e: Effect): number {
   // A piece that grows is counted as three rounds in, and one that likes a crowd as having two neighbours.
-  const extra = (x: { grow?: number; near?: number }) => (x.grow ?? 0) * 3 + (x.near ?? 0) * 2;
+  // A payoff that counts what fired before it (proposed, 2026-12-12) is priced by what it does alone, which is little:
+  // its count is taken as one.
+  const extra = (x: { grow?: number; near?: number; per?: { amount: number } }) => (x.grow ?? 0) * 3 + (x.near ?? 0) * 2 + (x.per?.amount ?? 0);
   switch (e.kind) {
     case 'damage': {
       const base = e.amount * (e.hits ?? 1);
       // Ignoring block is worth a third more, and healing by the damage done half as much again.
-      // So is doubling when one side or the other is at half health: it holds about half the time.
-      return Math.floor((base * (e.pierce ? 4 : 3) * (e.leech ? 3 : 2) * (e.wounded || e.finish ? 3 : 2)) / 12) + extra(e);
+      // So is doubling when one side or the other is at half health, or when alone in its columns: it holds about half the time.
+      return Math.floor((base * (e.pierce ? 4 : 3) * (e.leech ? 3 : 2) * (e.wounded || e.finish || e.alone ? 3 : 2)) / 12) + extra(e);
     }
+    // Set-ups do nothing alone; they are priced at about what they add to one piece after them (proposed, 2026-12-12).
+    case 'ignite':
+      return e.amount * 2;
+    case 'prime':
+      return 40;
+    case 'barb':
+      return Math.floor(e.amount / 10) * 5;
     // Lasting (proposed, 2026-12-12): block, burn and thorns count half as much again, since half of what they leave
     // carries into the next round, and half of that into the round after.
     case 'block':
@@ -96,8 +105,19 @@ export function heals(p: PieceDef): boolean {
 const KIND_LIST: Record<Effect['kind'], true> = {
   damage: true, block: true, heal: true, weaken: true, charge: true, thorns: true, strip: true, stagger: true, clear: true,
   backlash: true, bash: true, ward: true, expose: true, burn: true, steal: true, echo: true, jam: true, cut: true,
-  smash: true, sever: true,
+  smash: true, sever: true, ignite: true, prime: true, barb: true,
 };
+
+/** The kinds of effect that set up the pieces after them on their branch (proposed, 2026-12-12). */
+export const SETUPS: Effect['kind'][] = ['ignite', 'prime', 'barb'];
+
+/**
+ * Does this piece read the spark's path: a set-up (Ignite, Prime, Barb) or a payoff (`per`, `alone`)? The owner's
+ * strength rules of 2026-12-06 hold for plain pieces only (2026-12-12), so the strength tests leave these out.
+ */
+export function readsPath(p: PieceDef): boolean {
+  return p.effects.some((e) => SETUPS.includes(e.kind) || ((e.kind === 'damage' || e.kind === 'block') && (e.per !== undefined || (e.kind === 'damage' && e.alone === true))));
+}
 export const EFFECT_KINDS = Object.keys(KIND_LIST) as Effect['kind'][];
 
 /** The parts of an effect that are not a flag: what it is, how much, how many hits and which way it runs. */

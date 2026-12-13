@@ -6,7 +6,7 @@
 import { benchPiece, locate, occupancy, onBoard, pathOf, placePiece, rowsGainedBy, STEP } from './board';
 import type { OnBoard, Visit } from './board';
 import { changeFoe, foePool, makeFoe } from './foe';
-import { isThreat } from './strength';
+import { isThreat, mainEffect } from './strength';
 import type {
   Board,
   Carry,
@@ -18,9 +18,11 @@ import type {
   Fatigue,
   Fight,
   FightEvent,
+  Fired,
   Lasting,
   Marks,
   OpResult,
+  Per,
   PieceDef,
   Rot,
   Rules,
@@ -57,7 +59,8 @@ export function scaled(amount: number, charge: number, rules: Rules): number {
  */
 export function raisedByCharge(kind: Effect['kind']): boolean {
   // A smash is a threat whose size is meant to be read off the piece: Charge does not raise it either (proposed, 2026-12-12).
-  return kind !== 'bash' && kind !== 'smash';
+  // Nor a Barb (a percent) or a Prime (it has no amount) (proposed, 2026-12-12).
+  return kind !== 'bash' && kind !== 'smash' && kind !== 'barb' && kind !== 'prime';
 }
 
 /** An amount on a piece that is `percent` as strong as written (an enemy's), rounded down but never below 1. */
@@ -95,12 +98,15 @@ export function effectsAt(effects: Effect[], percent: number, threat = percent, 
       case 'stagger':
       case 'clear':
       case 'echo':
+      case 'prime':
+      case 'barb':
         return e;
       case 'damage':
       case 'block': {
         const out = { ...e, amount: atStrength(e.amount, percent) };
         if (e.grow !== undefined) out.grow = extra(e.grow);
         if (e.near !== undefined) out.near = extra(e.near);
+        if (e.per !== undefined) out.per = { ...e.per, amount: extra(e.per.amount) ?? 0 };
         return out;
       }
       default:
@@ -129,6 +135,62 @@ interface Walk {
   round: number;
   /** How many other pieces touch each piece, for pieces that are stronger in a crowd. */
   touching: Map<string, number>;
+  /** How many block pieces touch each piece, for a payoff that counts them (`wall`). */
+  walls: Map<string, number>;
+  /** Pieces with no other piece in any of their columns, for Alone. */
+  alone: Set<string>;
+  /** For each stop, the branch it is on: the stop where its branch began. And whether the spark looped back into it. */
+  branch: number[];
+  loop: boolean[];
+  /** The record of the round so far on this side (`Fired`), and the hits the side has landed. */
+  record: Fired[];
+  hits: number;
+  /** Set-ups that have fired this round, by stop: Ignite's burn, Barb's percent, and Primes not yet used. */
+  ignites: { index: number; value: number }[];
+  barbs: { index: number; value: number }[];
+  primes: number[];
+}
+
+/** For each piece on the board, how many other pieces with a block effect have a cell next to one of its cells. */
+export function wallsOf(board: Board, defs: Defs): Map<string, number> {
+  const grid = occupancy(board, defs);
+  const blocks = new Set(onBoard(board, defs).filter((p) => p.def.effects.some((e) => e.kind === 'block')).map((p) => p.uid));
+  const out = new Map<string, number>();
+  for (const p of onBoard(board, defs)) {
+    const others = new Set<string>();
+    for (const c of p.cells) {
+      for (const { dx, dy } of Object.values(STEP)) {
+        const [x, y] = [c.x + dx, c.y + dy];
+        if (x < 0 || y < 0 || x >= board.width || y >= board.height) continue;
+        const uid = grid[y * board.width + x];
+        if (uid !== null && uid !== p.uid && blocks.has(uid)) others.add(uid);
+      }
+    }
+    out.set(p.uid, others.size);
+  }
+  return out;
+}
+
+/** The pieces on a board that have no other piece in any of their columns. */
+export function aloneOf(board: Board, defs: Defs): Set<string> {
+  const pieces = onBoard(board, defs);
+  return new Set(pieces.filter((p) => !pieces.some((q) => q.uid !== p.uid && q.cells.some((c) => p.cells.some((d) => d.x === c.x)))).map((p) => p.uid));
+}
+
+/** For each stop on a path, the stop where its branch began: at an entry, or the first stop after a split. */
+export function branchesOf(path: Visit[]): number[] {
+  const children = path.map((_, i) => path.filter((v) => v.parent === i).length);
+  const out: number[] = [];
+  path.forEach((v, i) => {
+    out[i] = v.parent < 0 || children[v.parent] > 1 ? i : out[v.parent];
+  });
+  return out;
+}
+
+/** Is stop `a` before stop `b` on its branch: does the spark reach `b` through `a`? */
+function isBefore(path: Visit[], a: number, b: number): boolean {
+  for (let at = path[b].parent; at >= 0; at = path[at].parent) if (at === a) return true;
+  return false;
 }
 
 /** For each piece on the board, how many other pieces have a cell next to one of its cells. */
@@ -152,9 +214,19 @@ export function touchingOf(board: Board, defs: Defs): Map<string, number> {
 
 function walkOf(board: Board, defs: Defs, percent: number, round: number, threat = percent, fuses: Record<string, number> = {}): Walk {
   const pieces = onBoard(board, defs);
+  const path = pathOf(board, defs);
   return {
     pieces: new Map(pieces.map((p) => [p.uid, p])),
-    path: pathOf(board, defs),
+    path,
+    walls: wallsOf(board, defs),
+    alone: aloneOf(board, defs),
+    branch: branchesOf(path),
+    loop: path.map((v, i) => path.slice(0, i).some((w) => w.uid === v.uid)),
+    record: [],
+    hits: 0,
+    ignites: [],
+    barbs: [],
+    primes: [],
     out: [],
     jammed: [],
     drained: new Set(),
@@ -164,6 +236,31 @@ function walkOf(board: Board, defs: Defs, percent: number, round: number, threat
     round,
     touching: touchingOf(board, defs),
   };
+}
+
+/** How many of what a payoff counts its side has done this round so far, as this stop fires (`Per`). */
+function perCount(walk: Walk, index: number, count: Per['count']): number {
+  const uid = walk.path[index].uid;
+  const landed = (kind: Effect['kind']) => walk.record.filter((f) => f.kinds.includes(kind)).length;
+  switch (count) {
+    case 'burn':
+      return landed('burn');
+    case 'block':
+      return landed('block');
+    case 'attack':
+      return landed('damage');
+    case 'steal':
+      return landed('steal');
+    case 'backlash':
+      return landed('backlash');
+    case 'hit':
+      return walk.hits;
+    // Pieces that have fired twice: looped back into, or echoed. A loop into this piece counts as it fires.
+    case 'twice':
+      return new Set([...walk.record.filter((f) => f.loop || f.twice).map((f) => f.uid), ...(walk.loop[index] ? [uid] : [])]).size;
+    case 'wall':
+      return walk.walls.get(uid) ?? 0;
+  }
 }
 
 /** The rounds a countdown piece has left before it fires (0: it fires this round), from what a side carries. 0 for a piece with no countdown. */
@@ -211,13 +308,20 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
   // A heavy piece (an enemy's big plain hit) is at the threat percent, and Charge does not raise it.
   const percent = p.def.heavy ? walk.threat : walk.percent;
   const strength = (amount: number) => atStrength(scaled(amount, p.def.heavy ? 0 : charge, rules), percent);
-  /** What is written, plus what the piece has gained from the length of the fight and from its neighbours. */
-  const grown = (e: { amount: number; grow?: number; near?: number }) =>
-    e.amount + (e.grow ?? 0) * (walk.round - 1) + (e.near ?? 0) * (walk.touching.get(visit.uid) ?? 0);
+  /** What is written, plus what the piece has gained from the length of the fight, from its neighbours and from what it counts this round. */
+  const grown = (e: { amount: number; grow?: number; near?: number; per?: Per }) =>
+    e.amount + (e.grow ?? 0) * (walk.round - 1) + (e.near ?? 0) * (walk.touching.get(visit.uid) ?? 0) + (e.per ? e.per.amount * perCount(walk, index, e.per.count) : 0);
   const results: EffectResult[] = [];
   let extra = 0;
   for (const effect of p.def.effects) {
-    if (effect.kind === 'charge') {
+    if (effect.kind === 'ignite') {
+      results.push({ kind: 'ignite', value: strength(effect.amount), hits: 1 });
+    } else if (effect.kind === 'prime') {
+      results.push({ kind: 'prime', value: 0, hits: 1 });
+    } else if (effect.kind === 'barb') {
+      // A percent: neither Charge nor an enemy's strength changes it.
+      results.push({ kind: 'barb', value: effect.amount, hits: 1 });
+    } else if (effect.kind === 'charge') {
       extra += effect.amount;
       results.push({ kind: 'charge', value: effect.amount, hits: 1 });
     } else if (effect.kind === 'jam' || effect.kind === 'cut' || effect.kind === 'sever') {
@@ -243,6 +347,10 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
       results.push({ kind: 'bash', value: effect.amount, hits: 1 });
     } else if (effect.kind === 'damage') {
       const r: EffectResult = { kind: 'damage', value: strength(grown(effect)), hits: effect.hits ?? 1 };
+      if (effect.alone && walk.alone.has(visit.uid)) {
+        r.value *= 2;
+        r.alone = true;
+      }
       if (effect.pierce) r.pierce = true;
       if (effect.leech) r.leech = true;
       if (effect.wounded) r.wounded = true;
@@ -259,7 +367,39 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
       results.push(r);
     }
   }
+  // Set-ups that fired before this piece on its branch (proposed, 2026-12-12). A Prime doubles the first attack after it;
+  // an Ignite makes every attack after it add burn; a Barb makes every block piece after it also deal some of its block.
+  const before = <T extends { index: number }>(list: T[]): T[] => list.filter((s) => isBefore(walk.path, s.index, index));
+  if (results.some((r) => r.kind === 'damage')) {
+    const prime = walk.primes.find((at) => isBefore(walk.path, at, index));
+    if (prime !== undefined) {
+      walk.primes = walk.primes.filter((at) => at !== prime);
+      for (const r of results) if (r.kind === 'damage') Object.assign(r, { value: r.value * 2, primed: true });
+    }
+    const burn = before(walk.ignites).reduce((n, s) => n + s.value, 0);
+    if (burn > 0) results.push({ kind: 'burn', value: burn, hits: 1, ignited: true });
+  }
+  const barb = before(walk.barbs).reduce((n, s) => n + s.value, 0);
+  if (barb > 0) for (const r of results) if (r.kind === 'block') r.barb = barb;
+  // This piece's own set-ups count only for the pieces after it.
+  for (const r of results) {
+    if (r.kind === 'ignite') walk.ignites.push({ index, value: r.value });
+    else if (r.kind === 'barb') walk.barbs.push({ index, value: r.value });
+    else if (r.kind === 'prime') walk.primes.push(index);
+  }
   walk.out[index] = drained ? 0 : charge + 1 + extra;
+  walk.record.push({
+    index,
+    uid: visit.uid,
+    owner: p.owner,
+    main: mainEffect(p.def),
+    kinds: [...new Set(results.map((r) => r.kind))],
+    branch: walk.branch[index],
+    hits: 0,
+    loop: walk.loop[index],
+    twice: false,
+    time: 0,
+  });
   return { uid: visit.uid, fired: true, charge, broke, results };
 }
 
@@ -292,7 +432,14 @@ function mark(marks: Marks, r: EffectResult, board: Board): Marks {
  */
 export function resolveChain(board: Board, defs: Defs, rules: Rules, marks: Marks = NO_MARKS, percent = 100, round = 1, threat = percent, fuses: Record<string, number> = {}): ChainStep[] {
   const walk = walkOf(board, defs, percent, round, threat, fuses);
-  return walk.path.map((_, i) => fire(walk, i, marks, rules));
+  return walk.path.map((_, i) => {
+    const step = fire(walk, i, marks, rules);
+    // On its own, with nobody to ward them, every hit lands.
+    const hits = step.results.filter((r) => r.kind === 'damage' && r.value > 0).reduce((n, r) => n + r.hits, 0);
+    walk.hits += hits;
+    if (step.fired) walk.record[walk.record.length - 1].hits = hits;
+    return step;
+  });
 }
 
 export interface FightOptions {
@@ -409,6 +556,8 @@ export interface Clash {
   result: Fight['result'];
   /** What Lasting effects carry into the next round, by side. */
   lasting: Record<SideName, Lasting>;
+  /** The record of the round on each side: every firing, in order (`Fired`). */
+  record: Record<SideName, Fired[]>;
 }
 
 /** Nothing carried by Lasting effects. */
@@ -485,6 +634,9 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
     const stopped = staggered[side] > 0;
     if (stopped) staggered[side] -= 1;
     const fired = fire(walks[side], index, marks[side], rules, stopped);
+    /** This firing's entry in the side's record, when it fired. */
+    const entry = fired.fired ? walks[side].record[walks[side].record.length - 1] : undefined;
+    if (entry) entry.time = times[side][index];
     let dealt = 0;
     let thornsTaken = 0;
     let warded = 0;
@@ -493,6 +645,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
     if (burnTaken > 0) hurt(side, burnTaken);
     const twice = fired.fired && echo[side] > 0;
     if (twice) echo[side] -= 1;
+    if (entry && twice) entry.twice = true;
     /** One hit on the other side, with everything that follows from landing it. A warded hit does not land. */
     const hit = (value: number, r: EffectResult): void => {
       if (ward[other] > 0) {
@@ -503,6 +656,9 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
       const amount = Math.floor((value * (100 - weak[side]) * (100 + exposed[other])) / 10000);
       const through = hurt(other, amount, r.pierce);
       dealt += amount;
+      // A hit that lands counts for the side's record (a payoff that counts hits reads it).
+      walks[side].hits += 1;
+      if (entry) entry.hits += 1;
       if (r.leech) health[side] = Math.min(most[side], health[side] + through);
       if (thorns[other] > 0) {
         hurt(side, thorns[other]);
@@ -522,6 +678,9 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
         const value = doubled ? r.value * 2 : r.value;
         block[side] += value;
         if (r.lasting) lasting[side].block += value;
+        // A Barb before it on its branch: some of the block it gains is also a hit.
+        const barbed = r.barb ? Math.floor((value * r.barb) / 100) : 0;
+        if (barbed > 0 && health[other] > 0) hit(barbed, { kind: 'damage', value: barbed, hits: 1 });
         if (doubled) return { ...r, value, doubled: true };
       } else if (r.kind === 'steal') {
         // What is reported is the block it took, not the most it could take.
@@ -629,7 +788,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   // Half of what Lasting effects left on each side carries on: of its block, only what is still there.
   const halved = (n: number) => Math.floor(n / 2);
   const carry = (side: SideName): Lasting => ({ block: halved(Math.min(block[side], lasting[side].block)), burn: halved(lasting[side].burn), thorns: halved(lasting[side].thorns) });
-  return { events, partyHealth: health.party, enemyHealth: health.foe, result, lasting: { party: carry('party'), foe: carry('foe') } };
+  return { events, partyHealth: health.party, enemyHealth: health.foe, result, lasting: { party: carry('party'), foe: carry('foe') }, record: { party: walks.party.record, foe: walks.foe.record } };
 }
 
 /** Play a round, then let the enemy change its board for the next one. */
