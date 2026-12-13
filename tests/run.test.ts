@@ -13,7 +13,6 @@ import {
   encounterEnemy,
   encounterStrength,
   fatigueFor,
-  fightAdjust,
   fightRound,
   finishFight,
   freeCost,
@@ -34,11 +33,11 @@ import {
   makeBoard,
   mainEffect,
   sell,
-  startFight,
   travel,
+  applyAction,
 } from '../src/rules';
 import type { ClassDef, Content, EnemyDef, EventDef, EventEffect, MapRules, Mode, NodeKind, OpResult, PieceDef, Run, RunMap, RunRules } from '../src/rules';
-import { board, runPieces, testDefs, testRules, noFatigue } from './helpers';
+import { runPieces, testDefs, testRules, noFatigue } from './helpers';
 
 const mapRules: MapRules = {
   stops: 8,
@@ -836,32 +835,29 @@ describe('three floors', () => {
   });
 });
 
-describe('fixed mode: pieces on the board cannot be moved', () => {
-  const fixedFight = (entries: string[]) => startFight(board(1, entries), foe('e', 'normal', 1000, 1), testRules, testDefs, { fixed: true, foe: board(1, []) });
-  const there = { enemyId: 'weak', tier: 'normal' as const, foe: board(1, []), seed: 1, rare: null };
-
-  it('leaves everything movable when the mode is off', () => {
-    const f = startFight(board(1, ['ee@0,1']), foe('e', 'normal', 1000, 1), testRules, testDefs, { foe: board(1, []) });
-    expect(f.locked).toBeUndefined();
+describe('nothing on the board changes once a fight begins (the owner\'s decision of 2026-12-12)', () => {
+  it('refuses to put down, move, turn or take off a piece in a fight, in either mode', () => {
+    for (const mode of ['free', 'fixed'] as const) {
+      const c = contentWith([], [foe('weak', 'normal', 1000, 1), foe('boss', 'boss', 1, 1)]);
+      let run = must(travel(runOn(['fight', 'fight'], c, 1, mode), c, 0));
+      const [ee, blk] = run.board.benches[0];
+      run = must(arrange(run, c, { kind: 'place', uid: ee, x: 0, y: 1, rot: 0 }));
+      run = must(beginFight(run, c));
+      for (const r of [run, fightRound(run, c).run]) {
+        expect(r.phase).toBe('fight');
+        expect(arrange(r, c, { kind: 'place', uid: ee, x: 3, y: 1, rot: 0 }).ok).toBe(false);
+        expect(arrange(r, c, { kind: 'place', uid: ee, x: 0, y: 1, rot: 1 }).ok).toBe(false);
+        expect(arrange(r, c, { kind: 'bench', uid: ee }).ok).toBe(false);
+        expect(arrange(r, c, { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 }).ok).toBe(false);
+        expect(applyAction(r, c, { kind: 'arrange', op: { kind: 'place', uid: blk, x: 1, y: 1, rot: 0 } }).ok).toBe(false);
+      }
+      // A round leaves the party's board as it was.
+      expect(fightRound(run, c).run.fight!.board).toEqual(run.fight!.board);
+    }
   });
+});
 
-  it('refuses to move, turn or take off a piece that was on the board when the round began', () => {
-    const run: Run = { ...begin(content, 1, 1, 'fixed'), phase: 'fight', encounter: there, fight: fixedFight(['ee@0,1', 'blk']) };
-    expect(fightAdjust(run, content, { kind: 'place', uid: 'ee', x: 3, y: 1, rot: 0 }).ok).toBe(false);
-    expect(fightAdjust(run, content, { kind: 'place', uid: 'ee', x: 0, y: 1, rot: 1 }).ok).toBe(false);
-    expect(fightAdjust(run, content, { kind: 'bench', uid: 'ee' }).ok).toBe(false);
-  });
-
-  it('still lets a spare piece be put down, moved until the round is played, and then holds it', () => {
-    const c = contentWith([], [foe('weak', 'normal', 1000, 1), foe('boss', 'boss', 1, 1)]);
-    let run: Run = { ...begin(c, 1, 1, 'fixed'), phase: 'fight', encounter: there, fight: fixedFight(['ee@0,1', 'blk']) };
-    run = must(fightAdjust(run, c, { kind: 'place', uid: 'blk', x: 1, y: 1, rot: 0 }));
-    run = must(fightAdjust(run, c, { kind: 'place', uid: 'blk', x: 4, y: 3, rot: 0 }));
-    run = fightRound(run, c).run;
-    expect(run.fight!.locked).toEqual(['blk', 'ee']);
-    expect(fightAdjust(run, c, { kind: 'place', uid: 'blk', x: 1, y: 1, rot: 0 }).ok).toBe(false);
-  });
-
+describe('fixed mode: pieces that have been through a fight stay where they are', () => {
   it('holds the pieces after the fight, but not ones put down since', () => {
     let run = must(travel(runOn(['fight', 'fight'], content, 1, 'fixed'), content, 0));
     const [ee, blk] = run.board.benches[0];

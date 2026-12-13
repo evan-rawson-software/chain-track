@@ -92,7 +92,7 @@ export function effectText(e: Effect): string {
     case 'heal':
       return `Heal ${e.amount}`;
     case 'weaken':
-      return `This round, the opponent deals -${e.amount}% damage`;
+      return `This round, the opponent deals ${e.amount}% less damage`;
     case 'charge':
       return `+${e.amount} Charge for the pieces after it`;
     case 'thorns':
@@ -171,7 +171,7 @@ export function resultText(r: EffectResult, fired = false): string {
     case 'heal':
       return `heals ${r.value}`;
     case 'weaken':
-      return `the opponent deals -${r.value}% damage`;
+      return `the opponent deals ${r.value}% less damage`;
     case 'strip':
       return fired ? `takes ${r.value} block off the opponent` : `the opponent loses ${r.value} block`;
     case 'stagger':

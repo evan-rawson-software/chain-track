@@ -5,8 +5,8 @@ import { playChecked } from './runcheck';
 
 // The full set only (npm run test:full): whole runs with the real content, from the starting shop to a win or a
 // loss, every rule checked after every action (tests/runcheck.ts). This file plays one and two players: every class
-// alone in both modes, and two-player parties. tests/runs-party.full.test.ts plays three and four (slower, since
-// the automated party weighs more adjustments), in a file of its own so the two can run side by side.
+// alone in both modes, and two-player parties. tests/runs-party.full.test.ts plays three and four (slower, with
+// bigger boards on both sides), in a file of its own so the two can run side by side.
 // A failure names the seed, the action and the rule, and the seed plays the same run again.
 const classIds = content.classes.map((c) => c.id);
 const modes: Mode[] = ['free', 'fixed'];

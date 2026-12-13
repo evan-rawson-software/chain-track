@@ -12,7 +12,7 @@
 
 import { benchPiece, growBoard, makeBoard, placePiece } from './board';
 import { baseOf, canLinkAll, copyId, makeCopy } from './copies';
-import { adjust, playRound, startFight } from './fight';
+import { playRound, startFight } from './fight';
 import { makeFoe } from './foe';
 import type { Adjustment } from './fight';
 import { generateRare } from './generate';
@@ -246,7 +246,7 @@ export interface Shop {
  * The version of a run's shape, saved with it and sent between players: a saved or sent run of another version is
  * dropped. Bump it whenever the shape of `Run` (or of anything it holds) changes. Read it here, nowhere else.
  */
-export const RUN_VERSION = 12;
+export const RUN_VERSION = 13;
 
 export interface Run {
   version: typeof RUN_VERSION;
@@ -851,7 +851,6 @@ export function beginFight(run: Run, content: Content): OpResult<Run> {
   if (run.phase !== 'arrange' || !enemy) return fail('There is no fight to start.');
   const fight = startFight(run.board, enemy, content.rules, runDefs(run, content), {
     party: { health: run.health, maxHealth: run.maxHealth },
-    fixed: run.mode === 'fixed',
     seed: run.encounter!.seed,
     foe: run.encounter!.foe,
     foePercent: encounterStrength(run, content),
@@ -864,12 +863,6 @@ export function beginFight(run: Run, content: Content): OpResult<Run> {
     threats: content.rules.foe.threats?.[run.encounter!.tier] ?? 0,
   });
   return { ok: true, value: { ...run, fight, phase: 'fight' } };
-}
-
-export function fightAdjust(run: Run, content: Content, op: Adjustment): OpResult<Run> {
-  if (run.phase !== 'fight' || !run.fight) return fail('There is no fight on.');
-  const result = adjust(run.fight, runDefs(run, content), op);
-  return result.ok ? { ok: true, value: { ...run, fight: result.value } } : result;
 }
 
 export function fightRound(run: Run, content: Content): { run: Run; events: FightEvent[] } {

@@ -256,6 +256,26 @@ async function fightToTheEnd(page: Page, info: TestInfo): Promise<void> {
       await expect(page.locator('#enemy-tally')).toBeHidden();
       await expect(page.locator('.float, .bolt')).toHaveCount(0);
       await traced(page, 'fight');
+      // Once a fight begins nothing on the board can be moved (the owner's decision of 2026-12-12): no spare pieces,
+      // and a tapped piece's card has nothing to move it with.
+      await expect(page.getByRole('button', { name: /^Spare pieces/ })).toHaveCount(0);
+      await expect(page.locator('.benches')).toHaveCount(0);
+      const inside = await page.locator('.party-board .board-svg [data-uid]').first().evaluate((g) => {
+        // A point that is on the piece itself (its box may hold empty cells).
+        const r = g.getBoundingClientRect();
+        for (let i = 1; i < 8; i++)
+          for (let j = 1; j < 8; j++) {
+            const x = r.left + (r.width * i) / 8;
+            const y = r.top + (r.height * j) / 8;
+            if (document.elementFromPoint(x, y)?.closest('[data-uid]') === g) return { x, y };
+          }
+        return null;
+      });
+      expect(inside, 'a piece of the party\'s board can be tapped').not.toBeNull();
+      await page.mouse.click(inside!.x, inside!.y);
+      await expect(page.locator('.detail')).toBeVisible();
+      await expect(page.locator('.detail').getByRole('button', { name: /^(Turn|Take off)/ })).toHaveCount(0);
+      await page.locator('.detail').getByRole('button', { name: 'Close' }).click();
     }
     // The owner's rule (2026-12-12): no aimed threat and no marked lines in a run's first 2 fights, only a big plain hit.
     if ((await runOf(page)).encounter?.early) {

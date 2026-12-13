@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjust, atStrength, chargeBonus, clash, effectsAt, fatigueOn, fatigueShare, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
+import { atStrength, chargeBonus, clash, effectsAt, fatigueOn, fatigueShare, playRound, resolveChain, scaled, startFight, touchingOf } from '../src/rules';
 import type { Effect, Fight, FightEvent, Marks } from '../src/rules';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
@@ -689,46 +689,6 @@ describe('wards, expose, burn, stealing block and echoes', () => {
     expect(play(foeHurt(fight(['fin@0,1'], []), 500)).fight.enemy.health).toBe(500 - 20);
     // 60 of 100: the first hit takes it to 50, which is half, so the second does 12 twice over.
     expect(play(foeHurt(fight(['ee@0,1', 'fin@1,1'], [], 100), 60)).fight.enemy.health).toBe(60 - 10 - 24);
-  });
-});
-
-describe('adjustments', () => {
-  const start = (players: number, entries: string[]) => startFight(board(players, entries), testEnemy(), rules, defs, { foe: board(players, []) });
-
-  it('costs the owner one adjustment and leaves the other player alone', () => {
-    const f = start(2, ['ee@0,2', '2.ee#2@4,4']);
-    const r = adjust(f, defs, { kind: 'place', uid: 'ee#2', x: 1, y: 2, rot: 0 });
-    expect(r.ok && r.value.movesLeft).toEqual([2, 1]);
-  });
-
-  it('counts a move with a turn as one adjustment', () => {
-    const f = start(1, ['bend@0,1']);
-    const r = adjust(f, defs, { kind: 'place', uid: 'bend', x: 4, y: 2, rot: 2 });
-    expect(r.ok && r.value.movesLeft).toEqual([1]);
-  });
-
-  it('refuses once the player has none left', () => {
-    let f = start(1, ['ee@0,1']);
-    for (const x of [1, 2]) {
-      const r = adjust(f, defs, { kind: 'place', uid: 'ee', x, y: 1, rot: 0 });
-      if (!r.ok) throw new Error(r.reason);
-      f = r.value;
-    }
-    expect(adjust(f, defs, { kind: 'place', uid: 'ee', x: 3, y: 1, rot: 0 }).ok).toBe(false);
-  });
-
-  it('does not charge for a move that is refused, or for no move at all', () => {
-    const f = start(1, ['ee@0,1', 'tt']);
-    expect(adjust(f, defs, { kind: 'place', uid: 'tt', x: 1, y: 1, rot: 0 }).ok).toBe(false);
-    expect(adjust(f, defs, { kind: 'place', uid: 'ee', x: 0, y: 1, rot: 0 }).ok).toBe(false);
-    expect(f.movesLeft).toEqual([2]);
-  });
-
-  it('gives everyone their adjustments back each round', () => {
-    const f = start(1, ['ee@0,1']);
-    const r = adjust(f, defs, { kind: 'bench', uid: 'ee' });
-    if (!r.ok) throw new Error(r.reason);
-    expect(playRound(r.value, defs, rules).fight.movesLeft).toEqual([2]);
   });
 });
 

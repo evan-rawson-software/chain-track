@@ -162,8 +162,6 @@ export interface Rules {
   /** Board height is rowsBase + rowsPerPlayer for each player. */
   rowsBase: number;
   rowsPerPlayer: number;
-  /** Adjustments each player may make between rounds. */
-  adjustmentsPerRound: number;
   /**
    * What Charge is worth. Each point up to the first step's `upTo` adds that step's percent,
    * each point after that up to the next step's adds less, and so on. `upTo: null` has no end.
@@ -403,15 +401,7 @@ export interface Fight {
   round: number;
   party: { health: number; maxHealth: number };
   enemy: { health: number; maxHealth: number };
-  /** Adjustments left this round, per player. */
-  movesLeft: number[];
   result: FightResult;
-  /**
-   * Set when pieces on the board cannot be moved: the pieces that were on the
-   * board when the round began. They cannot be moved, turned or taken off; a
-   * spare piece can still be put down.
-   */
-  locked?: string[];
 }
 
 /** What one effect of a piece came to once Charge was applied. */

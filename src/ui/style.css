@@ -1048,16 +1048,6 @@ button.quiet {
   border: 2px solid var(--ink);
 }
 
-.moves {
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.moves.none {
-  font-weight: 500;
-  color: var(--dim);
-}
-
 .bench {
   --dim: #4a4a68;
   color: var(--ink);
@@ -2695,7 +2685,7 @@ h2 .coins-beside {
     margin-top: 8px;
   }
 
-  /* Under the board: how many pieces the spark reaches while arranging, the adjustments left in a fight. */
+  /* Under the board while arranging: how many pieces the spark reaches. (Nothing in a fight, where nothing can be moved.) */
   :is(.screen-fight, .screen-arrange) .party-board > .panel-head {
     display: none;
   }
@@ -2704,19 +2694,6 @@ h2 .coins-beside {
     grid-area: status;
     margin-top: 6px;
     text-align: center;
-  }
-
-  .moves-each {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-left: 10px;
-    font-weight: 700;
-  }
-
-  /* While a round plays the line keeps its room, so the boards do not move. */
-  #app.playing .moves-line {
-    visibility: hidden;
   }
 
   :is(.screen-fight, .screen-arrange) .dock > .message {

@@ -9,7 +9,6 @@ import {
   buy,
   buyHeal,
   chooseEvent,
-  fightAdjust,
   fightRound,
   finishFight,
   freePiece,
@@ -26,7 +25,6 @@ export type Action =
   | { kind: 'travel'; index: number }
   | { kind: 'arrange'; op: Adjustment }
   | { kind: 'beginFight' }
-  | { kind: 'adjust'; op: Adjustment }
   | { kind: 'round' }
   | { kind: 'finishFight' }
   | { kind: 'pickReward'; player: number; choice: number | null }
@@ -50,8 +48,6 @@ export function applyAction(run: Run, content: Content, action: Action): OpResul
       return plain(arrange(run, content, action.op));
     case 'beginFight':
       return plain(beginFight(run, content));
-    case 'adjust':
-      return plain(fightAdjust(run, content, action.op));
     case 'round': {
       if (run.phase !== 'fight' || !run.fight || run.fight.result !== 'ongoing') return { ok: false, reason: 'There is no round to play.' };
       return { ok: true, value: fightRound(run, content) };
@@ -84,7 +80,6 @@ export function applyAction(run: Run, content: Content, action: Action): OpResul
 export function seatOf(run: Run, action: Action): number | null {
   switch (action.kind) {
     case 'arrange':
-    case 'adjust':
       return run.board.pieces[action.op.uid]?.owner ?? null;
     case 'sell':
     case 'freePiece':

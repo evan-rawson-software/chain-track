@@ -104,7 +104,7 @@ describe('actions', () => {
 
   it('belong to the owner of the piece, or to the player choosing or buying', () => {
     expect(seatOf(start, place)).toBe(0);
-    expect(seatOf(start, { kind: 'adjust', op: { kind: 'bench', uid: tt } })).toBe(1);
+    expect(seatOf(start, { kind: 'arrange', op: { kind: 'bench', uid: tt } })).toBe(1);
     expect(seatOf(start, { kind: 'sell', uid: tt })).toBe(1);
     expect(seatOf(start, { kind: 'freePiece', uid: ee })).toBe(0);
     expect(seatOf(start, { kind: 'pickReward', player: 1, choice: 0 })).toBe(1);

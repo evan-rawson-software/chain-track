@@ -52,6 +52,11 @@ export function makeFightScreen(app: App, drag: Dragging) {
     if (x < 0 || y < 0 || x >= b.width || y >= b.height) return;
     const here = occupancy(b, app.defs)[y * b.width + x];
     const sel = state.selected;
+    // In a fight nothing on the board can be moved (2026-12-12): a tap only opens or closes a piece's card.
+    if (state.screen === 'fight') {
+      select(here && here !== sel ? here : null);
+      return;
+    }
     if (sel && (here === null || here === sel)) {
       const handle = handleOf(b, app.defs, sel);
       const same = handle && handle.x === x && handle.y === y && locate(b, sel)!.rot === state.rot;
@@ -245,29 +250,9 @@ export function makeFightScreen(app: App, drag: Dragging) {
       // In a fight the board speaks for itself: the owner had its heading and the line about what the spark reaches removed there.
       state.screen === 'fight' ? null : h('div', { class: 'panel-head' }, h('h2', {}, b.benches.length > 1 ? 'The party\'s board' : 'Your board'), h('span', { class: 'fine' }, `Run ${state.run!.seed}`)),
       state.screen === 'fight' ? null : h('p', { class: `fine status${reached < onBoardCount ? ' warn' : ''}` }, status),
-      locked.length > 0 ? h('p', { class: 'fine status' }, 'A piece with a pin cannot be moved. You can still put spare pieces down.') : null,
-      movesLine(),
+      locked.length > 0 && state.screen !== 'fight' ? h('p', { class: 'fine status' }, 'A piece with a pin cannot be moved. You can still put spare pieces down.') : null,
     ];
     return lines.filter((x): x is HTMLElement => x !== null);
-  }
-
-  /**
-   * On a phone the spare pieces are in a drawer, where each player's adjustments left are said, so the one-screen fight
-   * says them under the board as well: for the players on this device, between rounds. The style sheet hides it on a wide screen.
-   */
-  function movesLine(): HTMLElement | null {
-    const f = state.fight;
-    if (state.screen !== 'fight' || !f || f.result !== 'ongoing') return null;
-    const here = f.movesLeft.map((left, owner) => ({ left, owner })).filter((x) => mine(x.owner));
-    if (here.length === 0) return null;
-    // Several players on this device: each one's number after a dot in their colour, as on their pieces.
-    return h(
-      'p',
-      { class: 'fine status moves-line phone-only' },
-      here.length === 1
-        ? `${here[0].left} adjustment${here[0].left === 1 ? '' : 's'} left`
-        : ['Adjustments left', ...here.map((x) => h('span', { class: 'moves-each', title: nameOf(x.owner) }, h('span', { class: 'owner-dot', style: `background:${OWNER_COLOR[x.owner]}` }), String(x.left)))],
-    );
   }
 
   /**
@@ -315,12 +300,10 @@ export function makeFightScreen(app: App, drag: Dragging) {
   }
 
   function benchesView(b: Board): HTMLElement {
-    const inFight = state.screen === 'fight' && state.fight!.result === 'ongoing';
     return h(
       'section',
       { class: 'benches' },
       b.benches.map((bench, owner) => {
-        const left = inFight ? state.fight!.movesLeft[owner] : null;
         const sel = state.selected;
         const droppable = sel !== null && b.pieces[sel].owner === owner && locate(b, sel) !== null && canAct(owner);
         return h(
@@ -330,7 +313,6 @@ export function makeFightScreen(app: App, drag: Dragging) {
             'div',
             { class: 'bench-head' },
             h('span', {}, app.session && mine(owner) ? 'Your spare pieces' : `${nameOf(owner)}'s spare pieces`),
-            left !== null ? h('span', { class: `moves${left === 0 ? ' none' : ''}` }, `${left} adjustment${left === 1 ? '' : 's'} left`) : null,
           ),
           h(
             'div',
@@ -368,10 +350,11 @@ export function makeFightScreen(app: App, drag: Dragging) {
   }
 
   /**
-   * The fight's spare pieces. On a wide screen they are under the board, as on the map. On a phone they are a drawer
-   * that the dock's "Spare pieces" button opens over the bottom of the screen. Pressing a piece in it closes it at the
-   * next drawing of the screen: a drag keeps the piece in hand (the style sheet hides the drawer while a piece is
-   * carried, without taking it out of the page, which would end a touch drag), and a tap selects the piece for a cell.
+   * The spare pieces while arranging for a fight (none in the fight itself: once it begins nothing on the board changes).
+   * On a wide screen they are under the board, as on the map. On a phone they are a drawer that the dock's "Spare
+   * pieces" button opens over the bottom of the screen. Pressing a piece in it closes it at the next drawing of the screen:
+   * a drag keeps the piece in hand (the style sheet hides the drawer while a piece is carried, without taking it out of
+   * the page, which would end a touch drag), and a tap selects the piece for a cell.
    */
   function drawerView(b: Board): HTMLElement {
     const open = drawerOpen && !state.playing;
@@ -439,15 +422,14 @@ export function makeFightScreen(app: App, drag: Dragging) {
 
     const notes = pieceFacts(b, steps, uid);
 
-    const hint = pinned
-      ? !inFight
+    // In a fight nothing on the board can be moved (the owner's decision of 2026-12-12), so the card only says what the piece does.
+    const hint = inFight
+      ? null
+      : pinned
         ? 'Fixed: it has been through a fight on the board, so it stays where it is. A shop can free it.'
-        : 'Fixed: it was on the board when the round began, so it stays where it is.'
-      : !able
-      ? !mine(owner)
-        ? `This is ${nameOf(owner)}'s piece.`
-        : `${app.session ? 'You have' : `Player ${owner + 1} has`} no adjustments left this round.`
-      : `Drag it, or tap a cell.${inFight ? ' Costs 1 adjustment.' : ''}`;
+        : !able
+          ? `This is ${nameOf(owner)}'s piece.`
+          : 'Drag it, or tap a cell.';
 
     return h(
       'section',
@@ -464,24 +446,26 @@ export function makeFightScreen(app: App, drag: Dragging) {
           h('ul', { class: 'effects' }, def.effects.map((e) => h('li', {}, effectText(e) + '.')), notes),
         ),
       ),
-      h('p', { class: 'fine hint' }, hint),
+      hint ? h('p', { class: 'fine hint' }, hint) : null,
       h(
         'div',
         { class: 'detail-actions' },
-        h(
-          'button',
-          {
-            type: 'button',
-            disabled: !able,
-            onclick: () => {
-              state.rot = ((state.rot + 1) % 4) as Rot;
-              state.message = null;
-              render();
-            },
-          },
-          'Turn ⟳',
-        ),
-        placed ? h('button', { type: 'button', disabled: !able, onclick: () => change({ kind: 'bench', uid }) }, 'Take off') : null,
+        inFight
+          ? null
+          : h(
+              'button',
+              {
+                type: 'button',
+                disabled: !able,
+                onclick: () => {
+                  state.rot = ((state.rot + 1) % 4) as Rot;
+                  state.message = null;
+                  render();
+                },
+              },
+              'Turn ⟳',
+            ),
+        placed && !inFight ? h('button', { type: 'button', disabled: !able, onclick: () => change({ kind: 'bench', uid }) }, 'Take off') : null,
         h('button', { type: 'button', onclick: () => select(null) }, 'Close'),
       ),
     );
@@ -617,7 +601,6 @@ export function makeFightScreen(app: App, drag: Dragging) {
         ? over
           ? []
           : [
-              sparesButton,
               h(
                 'button',
                 {
@@ -669,7 +652,8 @@ export function makeFightScreen(app: App, drag: Dragging) {
     const main = [
       // Once the fight is over the result says how it went, so the party's health is not shown again.
       stageBoardView(b, steps, f, !over),
-      drawerView(b),
+      // The spare pieces only while arranging: once a fight begins nothing on the board changes.
+      inFight ? null : drawerView(b),
       state.log.length > 0 && !state.playing ? logView() : null,
       zoomView(f, foeSteps),
     ].filter((x): x is HTMLElement => x !== null);

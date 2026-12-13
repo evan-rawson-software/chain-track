@@ -13,7 +13,7 @@ import { refuse } from './feel';
 export type Dragging = ReturnType<typeof makeDrag>;
 
 export function makeDrag(app: App) {
-  const { root, state, board, lockedNow, arranging, mine, canAct, change, render } = app;
+  const { root, state, board, lockedNow, arranging, mine, change, render } = app;
 
   interface Drag {
     uid: string;
@@ -43,8 +43,8 @@ export function makeDrag(app: App) {
   function mayDrag(uid: string): boolean {
     const piece = board().pieces[uid];
     if (!piece || state.playing || lockedNow().includes(uid) || !mine(piece.owner)) return false;
-    if (arranging()) return true;
-    return state.screen === 'fight' && state.fight!.result === 'ongoing' && canAct(piece.owner);
+    // Once a fight begins nothing on the board can be moved (the owner's decision of 2026-12-12).
+    return arranging();
   }
 
   /** Call from a pointerdown on a piece. The drag begins only if the pointer then moves. */

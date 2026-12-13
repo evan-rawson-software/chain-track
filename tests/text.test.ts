@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chargeBonus, playRound, resolveChain, startFight } from '../src/rules';
 import type { Marks, Run } from '../src/rules';
 import { loadLog, storeLog } from '../src/ui/appstate';
-import { chargeLine, countdownText, effectText, KEYWORDS, keywordsOf, roundLine } from '../src/ui/text';
+import { chargeLine, countdownText, effectText, KEYWORDS, keywordsOf, resultText, roundLine } from '../src/ui/text';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
 const calm: Marks = { jamColumns: [], jamRows: [], cutColumns: [], cutRows: [] };
@@ -51,6 +51,13 @@ describe('the Combat log kept on this device', () => {
     expect(loadLog(at([0, 1, 2], 7))).toEqual([]);
     expect(loadLog(at([0, 1], 8))).toEqual([]);
     expect(loadLog(at([0, 1], null))).toEqual([]);
+  });
+});
+
+describe('the words for a weaken', () => {
+  it('say how much less damage the opponent deals, with no minus sign (as on Lull)', () => {
+    expect(effectText({ kind: 'weaken', amount: 20 })).toBe('This round, the opponent deals 20% less damage');
+    expect(resultText({ kind: 'weaken', value: 20, hits: 1 })).toBe('the opponent deals 20% less damage');
   });
 });
 

@@ -146,7 +146,7 @@ export interface App {
   render(): void;
   /** Do something to the run. This is the only way a screen changes it. */
   dispatch(action: Action): Outcome;
-  /** Apply a change to the board: free while arranging, one adjustment in a fight. */
+  /** Apply a change to the board while arranging. Nothing on the board changes once a fight begins (2026-12-12). */
   change(op: Adjustment): Outcome;
   toMenu(): void;
   saveChoices(): void;

@@ -62,9 +62,9 @@ export function startApp(root: HTMLElement): void {
   /** A run left unfinished last time, offered in the single player lobby. */
   let saved: Run | null = loadRun();
 
-  /** Pieces that cannot be moved just now. */
+  /** Pieces that are fixed to the board just now (the fixed mode): while arranging, and shown with their pins in a fight. */
   function lockedNow(): string[] {
-    if (state.screen === 'fight') return state.fight?.locked ?? [];
+    if (state.screen === 'fight') return state.run?.locked ?? [];
     return state.run && arranging() ? state.run.locked : [];
   }
   /** True when the board can be arranged freely: before a fight, on the map and in the starting shop. */
@@ -106,7 +106,7 @@ export function startApp(root: HTMLElement): void {
     const [kind, n] = key.split(':');
     if (kind === 'travel' && run) {
       const node = run.map.stops[run.path.length]?.[Number(n)];
-      return node ? `go to the ${KIND_NAME[node.kind].toLowerCase()}${run.map.stops[run.path.length].length > 1 ? ` (${Number(n) + 1} from the left)` : ''}` : 'move on';
+      return node ? `go to the ${node.kind === 'elite' ? 'elite fight' : KIND_NAME[node.kind].toLowerCase()}${run.map.stops[run.path.length].length > 1 ? ` (${Number(n) + 1} from the left)` : ''}` : 'move on';
     }
     if (kind === 'chooseEvent' && run?.event) {
       const choice = content.events.find((e) => e.id === run.event!.id)?.choices[Number(n)];
@@ -333,9 +333,9 @@ export function startApp(root: HTMLElement): void {
 
   // ---- what the screens ask for ---------------------------------------------
 
-  /** Apply a change to the board: free while arranging, one adjustment in a fight. */
+  /** Apply a change to the board while arranging. Once a fight begins nothing on the board changes (the owner's decision of 2026-12-12). */
   function change(op: Adjustment): Outcome {
-    return dispatch({ kind: state.screen === 'fight' ? 'adjust' : 'arrange', op });
+    return dispatch({ kind: 'arrange', op });
   }
 
   function toMenu(): void {
@@ -358,7 +358,7 @@ export function startApp(root: HTMLElement): void {
   }
 
   function canAct(owner: number): boolean {
-    return mine(owner) && (state.screen !== 'fight' || state.fight!.movesLeft[owner] > 0);
+    return mine(owner) && state.screen !== 'fight';
   }
 
   /** The seat this device plays, for colouring its pieces before a run has started. */
@@ -383,7 +383,7 @@ export function startApp(root: HTMLElement): void {
   /** Show a round that has been played, then move on to the run as it now stands and to anything that arrived meanwhile. */
   async function playBack(from: Run, to: Run, events: FightEvent[]): Promise<void> {
     await player.playRound(from.fight!, events);
-    // A fight that ends has its ending on the stage first (a win, a hard fight, a boss, a defeat), then its result.
+    // A fight that ends has its ending on the stage first (a win, an elite fight, a boss, a defeat), then its result.
     if (to.phase === 'fight' && to.fight && to.fight.result !== 'ongoing') await player.playEnding(from, to);
     setRun(to);
     const next = queued.shift();

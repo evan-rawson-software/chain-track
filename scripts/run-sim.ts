@@ -1,6 +1,6 @@
 // A rough check of a whole run. An automated party (scripts/play.ts) climbs the three floors,
 // taking a random path up each floor's map (but resting when it is hurt),
-// arranging before each fight and spending its adjustments each round. It shows
+// arranging before each fight, then playing its rounds. It shows
 // how often a run is won, how many runs reach and beat each boss, where runs
 // end, how long fights last along the run and how full the board gets.
 //
@@ -30,8 +30,6 @@ const stops = content.run.map.stops;
 
 console.log(`${runs} runs, ${players} player(s): ${results[0].classes.join(', ')}; pieces ${mode === 'fixed' ? 'stay put' : 'can move'}\n`);
 console.log(`Runs won: ${won.length} of ${runs} (${Math.round((won.length * 100) / runs)}%)`);
-const long = results.reduce((n, r) => n + r.longFights, 0);
-if (long > 0) console.log(`Fights past 40 rounds (played on without adjusting until they ended): ${long}`);
 console.log('\nboss  reached  beat   rows  board cells  owned cells  on the board');
 for (let b = 0; b < floors; b++) {
   const here = results.map((r) => r.bosses[b]).filter(Boolean);

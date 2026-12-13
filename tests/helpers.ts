@@ -5,7 +5,6 @@ export const testRules: Rules = {
   boardWidth: 8,
   rowsBase: 2,
   rowsPerPlayer: 2,
-  adjustmentsPerRound: 2,
   // A flat 20% a point, so the tests' sums stay simple. The real curve is tested on its own.
   chargeSteps: [{ upTo: null, percent: 20 }],
   partyHealthPerPlayer: 30,

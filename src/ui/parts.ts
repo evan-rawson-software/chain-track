@@ -151,7 +151,7 @@ function effectLine(e: EventEffect, run: Run): string {
     case 'pick':
       return `${each} choose${s} one of a few pieces of ${e.sizes.join(' or ')} cells.`;
     case 'fight':
-      return e.tier === 'normal' ? 'Then a fight.' : e.tier === 'elite' ? 'Then a hard fight, with a rare piece on offer if you win.' : 'Then a boss fight.';
+      return e.tier === 'normal' ? 'Then a fight.' : e.tier === 'elite' ? 'Then an elite fight, with a rare piece on offer if you win.' : 'Then a boss fight.';
   }
 }
 

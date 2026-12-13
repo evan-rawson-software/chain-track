@@ -655,7 +655,7 @@ export function makePlayer(app: App, stage: Stage) {
     if (!f || f.result === 'ongoing' || !stage.on || !from.fight || reducedMotion()) return;
     const tier = to.encounter?.tier;
     const prize = f.result === 'won' ? bossPrize(to, content) : null;
-    const ending: Ending = f.result === 'lost' ? 'lost' : tier === 'boss' ? (prize ? 'boss' : 'last') : tier === 'elite' ? 'hard' : 'win';
+    const ending: Ending = f.result === 'lost' ? 'lost' : tier === 'boss' ? (prize ? 'boss' : 'last') : tier === 'elite' ? 'elite' : 'win';
     const cues = endingOf({
       fight: { ...f, board: from.fight.board, foe: from.fight.foe },
       ending,

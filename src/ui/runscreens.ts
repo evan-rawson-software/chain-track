@@ -40,7 +40,7 @@ export interface RunCtx {
   workbench?: { board: HTMLElement[]; detail: HTMLElement | null };
 }
 
-export const KIND_NAME: Record<NodeKind, string> = { fight: 'Fight', elite: 'Hard fight', event: 'Event', shop: 'Shop', rest: 'Rest', boss: 'Boss' };
+export const KIND_NAME: Record<NodeKind, string> = { fight: 'Fight', elite: 'Elite', event: 'Event', shop: 'Shop', rest: 'Rest', boss: 'Boss' };
 const KIND_ABOUT: Record<NodeKind, string> = {
   fight: 'An ordinary enemy. Win for coins and a new piece each.',
   elite: 'A tougher enemy. Win for more coins, and one of the pieces on offer is rare.',

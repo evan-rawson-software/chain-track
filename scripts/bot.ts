@@ -1,12 +1,10 @@
 // The automated party used by the balance checks. It is not clever: it grows an
-// arrangement outwards from the spark's entry many times and keeps the best, and
-// in a fight it tries single adjustments and pairs of them.
+// arrangement outwards from the spark's entry many times and keeps the best. Once
+// a fight begins nothing on the board can change (2026-12-12), so it arranges only before a fight.
 
 import {
-  adjust,
   clash,
   defOf,
-  locate,
   makeRng,
   occupancy,
   onBoard,
@@ -148,55 +146,5 @@ export function makeBot(defs: Defs, rules: Rules) {
     return best;
   }
 
-  /** Every single adjustment open to the party, with the fight it leads to and its score. */
-  function options(f: Fight, keepOpen: boolean): { op: Adjustment; fight: Fight; score: number }[] {
-    const out: { op: Adjustment; fight: Fight; score: number }[] = [];
-    for (const piece of Object.values(f.board.pieces)) {
-      if (f.movesLeft[piece.owner] <= 0) continue;
-      // Look for openings with this piece lifted, so it can also be turned or re-seated where it is.
-      const here = locate(f.board, piece.uid);
-      const lifted: Board = here ? { ...f.board, placed: f.board.placed.filter((q) => q.uid !== piece.uid) } : f.board;
-      const ops: Adjustment[] = attachments(f.board, piece.uid, openings(lifted));
-      if (here) ops.push({ kind: 'bench', uid: piece.uid });
-      for (const op of ops) {
-        const r = adjust(f, defs, op);
-        if (r.ok) out.push({ op, fight: r.value, score: score(r.value.board, r.value) + (keepOpen ? room(r.value.board) : 0) });
-      }
-    }
-    return out.sort((x, y) => y.score - x.score);
-  }
-
-  /**
-   * Spend adjustments: look two changes ahead from the eight most promising
-   * first changes, take the best line found, and repeat while it helps.
-   */
-  function react(fight: Fight, keepOpen = false): Fight {
-    return reactSteps(fight, keepOpen).fight;
-  }
-
-  /** As `react`, with the adjustments it made, in order, so they can be played as actions. */
-  function reactSteps(fight: Fight, keepOpen = false): { fight: Fight; ops: Adjustment[] } {
-    let f = fight;
-    const ops: Adjustment[] = [];
-    for (;;) {
-      let best: { fight: Fight; ops: Adjustment[] } | null = null;
-      let bestScore = score(f.board, f) + (keepOpen ? room(f.board) : 0) + 0.01;
-      for (const first of options(f, keepOpen).slice(0, 8)) {
-        if (first.score > bestScore) {
-          bestScore = first.score;
-          best = { fight: first.fight, ops: [first.op] };
-        }
-        const second = options(first.fight, keepOpen)[0];
-        if (second && second.score > bestScore) {
-          bestScore = second.score;
-          best = { fight: second.fight, ops: [first.op, second.op] };
-        }
-      }
-      if (!best) return { fight: f, ops };
-      f = best.fight;
-      ops.push(...best.ops);
-    }
-  }
-
-  return { score, arrange, react, reactSteps, openings, attachments };
+  return { score, arrange, openings, attachments };
 }

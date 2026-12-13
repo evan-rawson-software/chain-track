@@ -411,12 +411,12 @@ describe('the endings', () => {
     expect(gone[0].at).toBe(Math.max(...drops.map((d) => d.end)));
   });
 
-  it('does the same bigger for a hard fight: a longer hit-stop, a shake, pieces thrown further', () => {
+  it('does the same bigger for an elite fight: a longer hit-stop, a shake, pieces thrown further', () => {
     const win = ending('win');
-    const hard = ending('hard');
-    expect(of(hard, 'hold')[0].ms).toBeGreaterThan(of(win, 'hold')[0].ms);
-    expect(of(hard, 'shake').map((s) => s.side)).toEqual(['foe']);
-    expect(of(hard, 'drop')[0].dy).toBeGreaterThan(of(win, 'drop')[0].dy);
+    const elite = ending('elite');
+    expect(of(elite, 'hold')[0].ms).toBeGreaterThan(of(win, 'hold')[0].ms);
+    expect(of(elite, 'shake').map((s) => s.side)).toEqual(['foe']);
+    expect(of(elite, 'drop')[0].dy).toBeGreaterThan(of(win, 'drop')[0].dy);
   });
 
   it('shatters a boss\'s board, then says the floor is cleared, refills the party\'s bar and slides on the new row', () => {
@@ -447,8 +447,8 @@ describe('the endings', () => {
   });
 
   it('halves its times at double speed, and is nothing at all under reduced motion', () => {
-    const one = ending('hard');
-    const two = ending('hard', { speed: 2 });
+    const one = ending('elite');
+    const two = ending('elite', { speed: 2 });
     expect(two.at(-1)!.at).toBeLessThan(one.at(-1)!.at);
     expect(Math.abs(two.at(-1)!.at - one.at(-1)!.at / 2)).toBeLessThanOrEqual(2);
     expect(ending('boss', { reducedMotion: true, climb: { health: 60, rows: 1 } })).toEqual([{ kind: 'end', at: 0 }]);

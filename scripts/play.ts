@@ -3,7 +3,7 @@
 //
 // It plays only through `applyAction`, the one way a screen changes a run, and records every action it applies,
 // so a run can be played again from its seed and its actions. It takes a random path up each floor's map (but
-// rests when hurt), arranges before each fight, spends its adjustments each round, and
+// rests when hurt), arranges before each fight (nothing can be moved once it begins), and
 // picks rewards, shop pieces and event choices. Each of those decisions can be made carelessly instead
 // (`Decision`), which is how the choice report measures whether a decision matters.
 
@@ -43,10 +43,11 @@ import { makeBot } from './bot';
  * A decision the party can make carelessly. `start`: buys random pieces it can afford in the starting shop;
  * `shop`: buys random pieces it can afford in later shops; `rewards`: takes a random offer, never the best;
  * `path`: takes a random place on the map, never steering to a rest when hurt; `arrange`: one random arrangement
- * that links, not the best of many; `adjust`: never adjusts during a fight; `events`: always the first choice it can pay for.
+ * that links, not the best of many; `events`: always the first choice it can pay for. (Until 2026-12-12 there was also
+ * `adjust`, never adjusting during a fight: since then nothing on the board can change once a fight begins.)
  */
-export type Decision = 'start' | 'shop' | 'rewards' | 'path' | 'arrange' | 'adjust' | 'events';
-export const DECISIONS: Decision[] = ['start', 'shop', 'rewards', 'path', 'arrange', 'adjust', 'events'];
+export type Decision = 'start' | 'shop' | 'rewards' | 'path' | 'arrange' | 'events';
+export const DECISIONS: Decision[] = ['start', 'shop', 'rewards', 'path', 'arrange', 'events'];
 
 export interface PlayOptions {
   players: number;
@@ -67,8 +68,6 @@ export class PlayError extends Error {}
 /** The most actions in one run, and the most rounds in one fight, before the run counts as stuck. */
 export const STEP_LIMIT = 50000;
 const ROUND_LIMIT = 200;
-/** After this many rounds the party stops adjusting and only plays rounds until the fight ends (fatigue ends it). */
-const ADJUST_ROUNDS = 40;
 
 /** A fight along the run, for the simulator's tables. */
 export interface FightNote {
@@ -111,8 +110,6 @@ export interface PlayResult {
   /** At each boss, as its fight began: the board's size, the cells of every piece the party owns, and the cells on the board. */
   bosses: { rows: number; boardCells: number; owned: number; placed: number; won: boolean }[];
   fights: FightNote[];
-  /** Fights that went past `ADJUST_ROUNDS` rounds, after which the party only played rounds. */
-  longFights: number;
   /** How full the board was in the last fight, in percent. */
   fill: number;
   pieces: number;
@@ -264,7 +261,6 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
   const start = startShop();
   const fights: FightNote[] = [];
   let fill = 0;
-  let longFights = 0;
   /** What the party had linked as the fight began. */
   let linked = { owned: 0, connected: 0 };
   const bosses: PlayResult['bosses'] = [];
@@ -299,17 +295,8 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
         bosses.push({ rows: board.height, boardCells: board.width * board.height, owned, placed, won: false });
       }
     } else if (run.phase === 'fight') {
-      const bot = makeBot(defs, content.rules);
+      // Once a fight begins nothing on the board can change (2026-12-12): the party only plays its rounds.
       const before = run.health;
-      while (run.fight!.result === 'ongoing' && run.fight!.round <= ADJUST_ROUNDS) {
-        if (careless !== 'adjust') {
-          const { fight, ops } = bot.reactSteps(run.fight!, run.mode === 'fixed');
-          for (const op of ops) act({ kind: 'adjust', op });
-          if (JSON.stringify(run.fight) !== JSON.stringify(fight)) throw new PlayError(`Seed ${seed}: the adjustments did not give the fight the party chose, action ${actions.length}.`);
-        }
-        act({ kind: 'round' });
-      }
-      if (run.fight!.result === 'ongoing') longFights += 1;
       while (run.fight!.result === 'ongoing') {
         if (run.fight!.round > ROUND_LIMIT) throw new PlayError(`Seed ${seed}: a fight went past ${ROUND_LIMIT} rounds.`);
         act({ kind: 'round' });
@@ -456,7 +443,6 @@ export function playRun(content: Content, options: PlayOptions, seed: number): P
     stop: run.path.length,
     bosses,
     fights,
-    longFights,
     fill,
     pieces: owned.length,
     cells: owned.reduce((n, p) => n + defs[p.def].cells.length, 0),

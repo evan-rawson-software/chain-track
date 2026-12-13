@@ -1,9 +1,9 @@
 // A fight in rounds. Both sides have a board. Each round the players see the
-// enemy's board and make a few adjustments, then a spark runs through both
+// enemy's board (nothing on their own changes once the fight begins), then a spark runs through both
 // boards at once, each piece firing as its spark reaches it, and every effect
 // lands as its piece fires.
 
-import { benchPiece, locate, occupancy, onBoard, pathOf, placePiece, rowsGainedBy, STEP } from './board';
+import { occupancy, onBoard, pathOf, rowsGainedBy, STEP } from './board';
 import type { OnBoard, Visit } from './board';
 import { changeFoe, foePool, makeFoe } from './foe';
 import { isThreat, mainEffect } from './strength';
@@ -22,7 +22,6 @@ import type {
   Fired,
   Lasting,
   Marks,
-  OpResult,
   Per,
   PieceDef,
   Rot,
@@ -453,8 +452,6 @@ export function resolveChain(board: Board, defs: Defs, rules: Rules, marks: Mark
 export interface FightOptions {
   /** In a run the party brings the health it has left. Without this it starts at full health. */
   party?: { health: number; maxHealth: number };
-  /** Pieces on the board cannot be moved once a round begins with them there. */
-  fixed?: boolean;
   /** Decides the enemy's opening board, when none is given, and how it changes. */
   seed?: number;
   /** The enemy's opening board, when the party has already been shown it. */
@@ -513,7 +510,6 @@ export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: De
     round: 1,
     party: options.party ? { health: options.party.health, maxHealth: options.party.maxHealth } : { health: partyHealth, maxHealth: partyHealth },
     enemy: { health: enemyHealth, maxHealth: enemyHealth },
-    movesLeft: board.benches.map(() => rules.adjustmentsPerRound),
     result: 'ongoing',
   };
   if (options.sizes) fight.foeSizes = options.sizes;
@@ -523,38 +519,13 @@ export function startFight(board: Board, enemy: EnemyDef, rules: Rules, defs: De
   const threats = options.simple ? 0 : options.threats ?? rules.foe.threats?.[enemy.tier ?? 'normal'] ?? 0;
   if (threats > 0) fight.foeThreats = threats;
   if (options.threatPercent !== undefined) fight.threatPercent = options.threatPercent;
-  if (options.fixed) fight.locked = board.placed.map((p) => p.uid);
   return fight;
 }
 
+/** A change to the board while arranging (before a fight, on the map, in the starting shop): put a piece down, move or turn it, or take it off. Once a fight begins nothing on the board can change (the owner's decision of 2026-12-12). */
 export type Adjustment =
   | { kind: 'place'; uid: string; x: number; y: number; rot: Rot }
   | { kind: 'bench'; uid: string };
-
-/** One adjustment between rounds. It costs the piece's owner one of their adjustments. */
-export function adjust(fight: Fight, defs: Defs, op: Adjustment): OpResult<Fight> {
-  if (fight.result !== 'ongoing') return { ok: false, reason: 'The fight is over.' };
-  const owner = fight.board.pieces[op.uid].owner;
-  if (fight.movesLeft[owner] <= 0) {
-    return { ok: false, reason: `Player ${owner + 1} has no adjustments left this round.` };
-  }
-  if (fight.locked?.includes(op.uid)) {
-    return { ok: false, reason: 'Pieces on the board cannot be moved in this mode. You can still put a spare piece down.' };
-  }
-  const result =
-    op.kind === 'place' ? placePiece(fight.board, defs, op.uid, op.x, op.y, op.rot) : benchPiece(fight.board, defs, op.uid);
-  if (!result.ok) return result;
-  if (op.kind === 'place') {
-    const before = locate(fight.board, op.uid);
-    const after = locate(result.value, op.uid)!;
-    if (before && before.x === after.x && before.y === after.y && before.rot === after.rot) {
-      return { ok: false, reason: 'That piece is already there.' };
-    }
-  }
-  const movesLeft = [...fight.movesLeft];
-  movesLeft[owner] -= 1;
-  return { ok: true, value: { ...fight, board: result.value, movesLeft } };
-}
 
 /** How a round comes out, before the enemy changes its board. */
 export interface Clash {
@@ -820,10 +791,8 @@ export function playRound(fight: Fight, defs: Defs, rules: Rules): { fight: Figh
     round: result === 'ongoing' ? fight.round + 1 : fight.round,
     party: { health: partyHealth, maxHealth: fight.party.maxHealth },
     enemy: { health: enemyHealth, maxHealth: fight.enemy.maxHealth },
-    movesLeft: fight.board.benches.map(() => rules.adjustmentsPerRound),
     result,
   };
-  if (fight.locked) next.locked = fight.board.placed.map((p) => p.uid);
   return { fight: next, events };
 }
 

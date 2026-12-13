@@ -29,7 +29,6 @@ const CARELESS: Record<Decision, string> = {
   rewards: 'rewards: takes a random offer (never skips)',
   path: 'map: a random place, never steering to a rest when hurt',
   arrange: 'arranging: one random arrangement that links, not the best of 60',
-  adjust: 'fights: never adjusts',
   events: 'events: always the first choice it can pay for',
 };
 
@@ -94,5 +93,5 @@ for (const row of rows) {
 }
 console.log('');
 for (const decision of DECISIONS) console.log(`- careless ${decision}: ${CARELESS[decision]}`);
-console.log('- normal: the automated party of npm run sim:run (the piece that adds most when tried on its board against a typical enemy, best of 60 arrangements, adjusts two moves ahead, a random path but a rest when below half health, random events but no fights or health costs when hurt)');
+console.log('- normal: the automated party of npm run sim:run (the piece that adds most when tried on its board against a typical enemy, best of 60 arrangements before each fight, a random path but a rest when below half health, random events but no fights or health costs when hurt)');
 console.log(`\nA decision is "empty" when its careless version is within two standard errors of the normal party on both runs won and bosses beaten. Time: ${Math.round((normal.ms + rows.reduce((n, r) => n + r.ms, 0)) / 1000)} s.`);

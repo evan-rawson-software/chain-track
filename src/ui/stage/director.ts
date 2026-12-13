@@ -161,7 +161,7 @@ export type Cue =
   /** A side's board flashes white as the last hit lands (`power`, 0 to 1). */
   | { kind: 'flash'; at: number; side: SideName; power: number }
   /**
-   * A piece leaves its board: it falls off (an ordinary or hard fight) or is thrown out (a boss's board shatters), moving
+   * A piece leaves its board: it falls off (an ordinary or elite fight) or is thrown out (a boss's board shatters), moving
    * `dx`, `dy` cells and turning `spin` degrees until `end`, fading as it goes.
    */
   | { kind: 'drop'; at: number; end: number; side: SideName; uid: string; dx: number; dy: number; spin: number }
@@ -493,14 +493,14 @@ export function traceOf(
 
 /**
  * How a fight ended, for the short show after its last round and before its result (2026-12-12, the owner's "tiered
- * endings"; how each looks is proposed): an ordinary fight won, a hard one, a floor's boss, the last boss, or a defeat.
+ * endings"; how each looks is proposed): an ordinary fight won, an elite one, a floor's boss, the last boss, or a defeat.
  */
-export type Ending = 'win' | 'hard' | 'boss' | 'last' | 'lost';
+export type Ending = 'win' | 'elite' | 'boss' | 'last' | 'lost';
 
 /** The endings' times, in milliseconds at normal speed. Proposed. */
 export const ENDING = {
   /** The hit-stop as the last hit lands. */
-  stop: { win: 120, hard: 200, boss: 260, last: 300, lost: 0 } as Record<Ending, number>,
+  stop: { win: 120, elite: 200, boss: 260, last: 300, lost: 0 } as Record<Ending, number>,
   /** How long a piece takes to fall off its board, and to be thrown out when a boss's board shatters. */
   drop: 560,
   shatter: 700,
@@ -535,7 +535,7 @@ export interface EndingInput {
 
 /**
  * The cues of an ending, from its start (time 0), in time order and ending with `end`. A win: the last hit holds still
- * and the enemy's pieces fall off its board, last fired first; a hard fight the same, bigger, with a shake; a boss: its
+ * and the enemy's pieces fall off its board, last fired first; an elite fight the same, bigger, with a shake; a boss: its
  * board shatters, then, before the last floor, "Floor cleared", the party's bar refills and its new row slides on; a
  * defeat: the party's sparks go out piece by piece along its path, and the board greys. Nothing under reduced motion.
  */
@@ -566,7 +566,7 @@ export function endingOf(input: EndingInput): Cue[] {
     const big = ending === 'win' ? 0.5 : 1;
     cues.push({ kind: 'flash', at: 0, side, power: big });
     cues.push({ kind: 'hold', at: 0, ms: ms(ENDING.stop[ending]) });
-    if (ending !== 'win') cues.push({ kind: 'shake', at: 0, side, power: ending === 'hard' ? 0.8 : 1 });
+    if (ending !== 'win') cues.push({ kind: 'shake', at: 0, side, power: ending === 'elite' ? 0.8 : 1 });
     const from = ENDING.stop[ending] + 20;
     if (ending === 'boss' || ending === 'last') {
       // The board shatters: every piece is thrown out from the middle of the board at once.
@@ -582,12 +582,12 @@ export function endingOf(input: EndingInput): Cue[] {
       t = ms(from + ENDING.shatter);
     } else {
       // The pieces fall off, the last to fire first, as the spark dies back along the path.
-      const hard = ending === 'hard';
+      const big = ending === 'elite';
       const fall = [...order].reverse();
       const gap = fall.length > 0 ? Math.min(ENDING.gap, ENDING.spread / fall.length) : 0;
       fall.forEach((uid, k) => {
         const at = from + k * gap;
-        cues.push({ kind: 'drop', at: ms(at), end: ms(at + ENDING.drop), side, uid, dx: ((k % 3) - 1) * (hard ? 0.6 : 0.35), dy: hard ? 3.4 : 2.6, spin: (k % 2 === 0 ? 1 : -1) * (hard ? 28 : 14) });
+        cues.push({ kind: 'drop', at: ms(at), end: ms(at + ENDING.drop), side, uid, dx: ((k % 3) - 1) * (big ? 0.6 : 0.35), dy: big ? 3.4 : 2.6, spin: (k % 2 === 0 ? 1 : -1) * (big ? 28 : 14) });
       });
       t = ms(from + Math.max(0, fall.length - 1) * gap + ENDING.drop);
     }

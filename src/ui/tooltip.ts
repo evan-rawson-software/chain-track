@@ -36,7 +36,7 @@ export function makeTooltip(app: App, drag: Dragging, facts: Pick<FightScreen, '
     if (!def) return null;
     const facts = piece && b ? pieceFacts(b, app.shown.steps, piece.uid) : pieceNotes(def).map((n) => h('li', {}, n));
     // A fixed piece is fixed on every screen of a run, not only where the board can be worked on.
-    const fixed = state.screen === 'fight' ? state.fight?.locked ?? [] : state.run?.locked ?? [];
+    const fixed = state.run?.locked ?? [];
     const isFixed = piece !== undefined && piece !== null && fixed.includes(piece.uid);
     // Whose piece it is matters only when several play.
     const owner = piece && b && b.benches.length > 1 ? nameOf(piece.owner) : null;

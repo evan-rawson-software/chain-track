@@ -91,7 +91,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   out. Never shown: amounts on the board, beats, "you will take", whether a guard will be in time.
   A jam or a cut that lands is still drawn as hatching only once its piece fires.
   **The arranging trace** (the owner's answer of 2026-12-12, built): wherever the party's board can
-  be arranged (the starting shop, the map, before a fight, between rounds), a faint spark loops along
+  be arranged (the starting shop, the map, before a fight), a faint spark loops along
   the path, by distance, brighter and bigger with the Charge it brings into each piece; no numbers, no
   result, nothing about the enemy, every piece crossed as if it fires. `traceOf` in
   `stage/director.ts` makes it, `syncTrace` in `stage/player.ts` plays it (endless Web Animations,
@@ -122,16 +122,17 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   where the party is on one line, both health bars facing each other (the party's at the left with
   its block, the enemy's at the right), one line for the round (with the Fatigue chip and a "Combat
   log" button) that the running words replace while a round plays, both boards, a line under the
-  party's board (how many pieces the spark reaches while arranging, the adjustments left in a fight),
+  party's board (how many pieces the spark reaches, while arranging),
   and the buttons. It is all in "the one-screen fight on a phone" in `style.css`: the stage's cards
   have no boxes there (`display: contents`) and each part is put in a grid. Both boards' wrappers
   fill one place and the pictures are sized inside it from `--ratio` (the party's as large as it can
   be with the enemy's at least half as wide above it, or side by side when that makes the party's
   bigger, on a short phone with a tall board); so `inLayer` and `onScreen` in `stage.ts` measure the
-  picture, not its wrapper. Over the screen open: the spare pieces, as a drawer from the "Spare
-  pieces" button (`drawerView` in `fightscreen.ts`; pressing a piece in it closes it, and while any
-  piece is carried it is hidden, not taken out of the page; "Take off" puts a piece back); the card
-  of a tapped piece of the party's (over the health bars and the top of the boards); the Combat
+  picture, not its wrapper. Over the screen open: while arranging, the spare pieces, as a drawer from
+  the "Spare pieces" button (`drawerView` in `fightscreen.ts`; pressing a piece in it closes it, and
+  while any piece is carried it is hidden, not taken out of the page; "Take off" puts a piece back;
+  none of this in the fight itself, where nothing can be moved); the card
+  of a tapped piece of the party's (in a fight it only says what the piece does) (over the health bars and the top of the boards); the Combat
   log; and the enemy's board at full size when the small one or the enemy's name is tapped
   (`zoomView`), with its one line and the card of a tapped piece. From 900px none of this shows
   and the fight is as before. The browser walk checks, at 390 by 844 while a round plays, that
@@ -192,7 +193,7 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   the enemy's colour (`foeColor` in `draw.ts`, picked from its id, proposed) with a "Won from …" tab.
   **The endings** play on the stage after a fight's last round and before its result dialog
   (`playEnding` in the player, from `endingOf` in the director, the convention of cues): a win drops
-  the enemy's pieces off its board after a hit-stop, a hard fight the same bigger, a boss's board
+  the enemy's pieces off its board after a hit-stop, an elite fight the same bigger (`Ending` 'elite'), a boss's board
   shatters and, before the last floor, "Floor cleared", the party's bar refills and the new row slides
   on; a defeat puts the party's sparks out piece by piece and greys its board. The cue kinds are
   `flash`, `drop`, `gone`, `banner`, `row`, `fade` and `grey`; what they leave (`gone`, `greyed`, the
@@ -254,9 +255,9 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   `appstate.ts`), not in the run; a new fight starts it empty. On a phone it opens as a sheet over
   the bottom of the screen.
 - **In a fight the party's board has no heading and no status line.** The owner had "Your board"
-  and "The spark reaches..." removed from the fight screen. They are still shown while arranging.
-  On a phone, where the spare pieces are in a drawer, the adjustments left are said under the board
-  between rounds (`movesLine` in `fightscreen.ts`), and the heading is left out while arranging.
+  and "The spark reaches..." removed from the fight screen. They are still shown while arranging
+  (on a phone without the heading). Nor are there spare pieces, a "Take off" or a turn in a fight: once
+  it begins nothing on the board can be moved (below).
 - **On a wide screen the party's health is above its board, as the enemy's is above the enemy's**
   (the owner's request of 2026-12-11): before and in a fight, the stage's party card (`partyCard` in
   `stage/stage.ts`: the "Party" line with its block counter and the health bar, made like the
@@ -529,7 +530,7 @@ plays three seats on one screen with no network.
 ## The run
 
 `src/rules/run.ts` holds a run as plain data (`Run`) and pure functions that each return a new
-run: `createRun`, `travel`, `arrange`, `beginFight`, `fightAdjust`, `fightRound`, `finishFight`,
+run: `createRun`, `travel`, `arrange`, `beginFight`, `fightRound`, `finishFight`,
 `pickReward`, `chooseEvent`, `buy`, `sell`, `reroll`, `buyHeal`, `freePiece`, `leave`. `createRun`
 returns a run in the starting shop on floor 1; leaving it goes to the map. `applyAction` in
 `action.ts` calls these for the screens and the host, and nothing else changes a run. A run carries its own fight, so it can be saved at any point and,
@@ -541,7 +542,7 @@ fight or an event pays goes to each player, and an action is paid by the player 
 (`seatOf` in `action.ts`: the buyer, the player rerolling, the owner of a piece sold or freed), never
 by another. An event's cost needs every player to afford their share (`cannotPay`). The screens show
 the coins of the player on the device or acting (`coinCounter` in `parts.ts`); `partyCoins` is the total.
-A change to a run's shape bumps `RUN_VERSION` in `run.ts` (12), the one constant that `Run.version`,
+A change to a run's shape bumps `RUN_VERSION` in `run.ts` (13), the one constant that `Run.version`,
 `appstate.ts` and `session.ts` read.
 
 **Words.** A **floor** is one of the three big parts of a run, and only that (`Run.floor`, from 1;
@@ -549,7 +550,9 @@ A change to a run's shape bumps `RUN_VERSION` in `run.ts` (12), the one constant
 map (`RunMap.stops`, `MapNode.stop`, `MapRules.stops`, `minStop`; `stopOf(run)` is the stop the
 party is at, from 1, and the boss is the stop after the last). A board's **rows** are rows of cells.
 Players read the same words: "Floor 2 of 3", "Stop 5 of 6", "Boss" (`whereText` in `text.ts`).
-Do not call a row of the map a floor.
+Do not call a row of the map a floor. A hard fight is an **Elite** fight to players (the owner's words, 2026-12-12:
+"Instead of hard fight, say elite"): "Elite" on the map and its legend (`KIND_NAME` in `runscreens.ts`), "Then an
+elite fight, …" (`parts.ts`); the code already says `elite`.
 
 A run is three floors (the owner's decision, 2026-12-11), each ending in its boss, in the order of
 `floors` in `content/run.json` (Rust Colossus, Mirror Warden, The Unraveller; the order is a
@@ -561,12 +564,12 @@ party is healed (`afterBoss.healPercent`, 100 as a proposal; healing after a bos
 rule), both boards gain a row (decided), up to `mostRows`, the next floor's map is made, and then
 the party chooses pieces as after any fight. `bossPrize` says what that will bring and
 `Run.climb` what it brought, until the party travels, for the screens. Beating the last floor's
-boss wins the run. A floor in `floors` can let an earlier boss in as a hard fight (`alsoHard`,
-`enemiesFor`). An ordinary or hard enemy can be kept to some floors (`floors` in
+boss wins the run. A floor in `floors` can let an earlier boss in as an elite fight (`alsoHard`,
+`enemiesFor`). An ordinary or elite enemy can be kept to some floors (`floors` in
 `content/enemies.json`; unset, every floor): `enemiesFor` picks by it, and the content checks lay
 out its board only at the heights of those floors, and from simple pieces only if it can be met in
 the early fights there (`winsBefore`); `floorProblems()` refuses a floor that does not exist and a
-floor left with no ordinary or no hard enemy. Numbers for the map (`laterFloors` sets other limits for floors 2 and 3), enemy
+floor left with no ordinary or no elite enemy. Numbers for the map (`laterFloors` sets other limits for floors 2 and 3), enemy
 scaling by stop and floor (`tiers`; the boss tier has no per-stop step, since a boss is met only at the top of its floor), piece sizes by floor and stop (`rewards.sizeWeights`),
 rewards, the shop and the two modes are in `content/run.json`; `floorProblems()` checks them. Events are data in `content/events.json`: choices made of small effects
 (`EventEffect`). Event amounts are per player. The text describing a choice is built from its
@@ -586,8 +589,19 @@ pool. So a change to a pool can fail the content test. `mainEffect` and `pieceSt
 them.
 
 Two modes, chosen when a run starts (`Run.mode`): `free`, and `fixed`, where a piece that has been
-through a fight on the board cannot be moved (`Run.locked`, `Fight.locked`). The owner asked for
-both modes; how `fixed` works in detail is a proposal (see docs/DESIGN.md).
+through a fight on the board cannot be moved again, between fights, until a shop frees it (`Run.locked`). The owner
+asked for both modes; how `fixed` works in detail is a proposal (see docs/DESIGN.md). In `free` ("Pieces can move")
+the board can be rearranged freely between fights.
+
+**Nothing on the board changes once a fight begins** (the owner's decision of 2026-12-12: "pieces cant be moved during
+combat ever"), in either mode: no piece is put down, moved, turned or taken off between rounds. There are no
+adjustments (no `adjust`, `fightAdjust`, `movesLeft` or `adjustmentsPerRound`, and no `adjust` action; `RUN_VERSION`
+went to 13). The board is arranged before the fight, on the arranging screen where the enemy's opening board is shown
+(proposed reading: the owner said "during combat"), and the enemy's board still changes between rounds (proposed).
+The fight screen has no spare pieces, no "Take off" or turn, and a tapped piece's card only says what it does; the
+browser walk checks that. The automated party (`scripts/play.ts`) arranges only before a fight, and the choice
+report has no "adjusting" decision. *The owner has also asked (22:53) for each side's spark to restart on its own
+timer instead of rounds; that is its own package, not built here.*
 
 Spare pieces cost nothing to keep, and the board grows only after a boss, by one row, twice in a
 run (the owner's decision, 2026-12-11). Collections grow much faster than that, which is meant: the

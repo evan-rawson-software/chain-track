@@ -276,7 +276,7 @@ describe('steps that move the whole party on', () => {
     begin(core);
     core.act(0, go);
     core.act(1, go);
-    // In the fight, an adjustment by one player needs nobody else.
+    // Arranging before the fight needs nobody else.
     const run = core.run!;
     const mine = Object.values(run.board.pieces).find((p) => p.owner === 0 && p.def === 'ee')!.uid;
     expect(core.act(0, { kind: 'arrange', op: { kind: 'place', uid: mine, x: 0, y: run.board.sources[0].y, rot: 0 } }).kind).toBe('done');
