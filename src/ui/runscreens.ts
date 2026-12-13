@@ -2,9 +2,10 @@
 // shop and the end. They hold no rules: they show a run and pass choices back.
 
 import { baseOf, cannotPay, choiceCost, classOf, classOfPiece, encounterEnemy, floorCount, freeCost, healCost, linksOf, mayTake, NO_MARKS, onLastFloor, reachable, partyCoins, rerollCost, resolveChain, sellPrice, shopHeals, stillToBuy } from '../rules';
-import type { Action, Content, Defs, NodeKind, Run } from '../rules';
+import type { Action, Content, Defs, NodeKind, PieceDef, Run } from '../rules';
 import { h, isWide } from './dom';
-import { boardSvg, CELL, INK, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
+import { boardSvg, CELL, foeColor, INK, MARGIN, OWNER_COLOR, pieceSvg } from './draw';
+import { markPlace } from './feel';
 import { iconAt } from './icons';
 import { coinCounter, coinsBeside, effectsText, icon, keywordChip, menuButton, messageLine, ownedPieces, pieceCard, pieceName } from './parts';
 import { effectText, KEYWORDS, whereText } from './text';
@@ -64,7 +65,7 @@ export function statusStrip(run: Run, content: Content, showHealth = true, coins
   const mode = run.mode === 'fixed' ? 'Pieces stay put' : 'Pieces can move';
   return h(
     'div',
-    { class: 'run-strip' },
+    { class: 'run-strip', 'data-vt': 'strip' },
     h(
       'div',
       { class: 'strip-where' },
@@ -165,7 +166,7 @@ function piecesPanel(ctx: RunCtx): HTMLElement {
         h(
           'div',
           { class: 'owned-row' },
-          mine.map((p) => h('span', { class: `owned-piece${p.placed ? '' : ' spare'}`, 'data-def': p.def.id, role: 'img', 'aria-label': p.def.name, html: pieceSvg(p.def, 0, 14) })),
+          mine.map((p) => h('span', { class: `owned-piece${p.placed ? '' : ' spare'}`, 'data-def': p.def.id, 'data-vt': `p-${p.def.id}`, 'data-vt-rank': 2, role: 'img', 'aria-label': p.def.name, html: pieceSvg(p.def, 0, 14) })),
         ),
       );
     }),
@@ -180,7 +181,12 @@ function mapScreen(ctx: RunCtx): HTMLElement[] {
     html: mapSvg(run),
     onclick: (e: Event) => {
       const node = (e.target as Element).closest('.node.open');
-      if (node) ctx.act({ kind: 'travel', index: Number(node.getAttribute('data-index')) });
+      if (!node) return;
+      const index = Number(node.getAttribute('data-index'));
+      // The place opens into what is there (feel.ts): a disc of its colour over it, for the transition.
+      const kind = run.map.stops[run.path.length]?.find((n) => n.index === index)?.kind;
+      if (kind) markPlace(node.querySelector('circle[r="18"], circle[r="23"]') ?? node, KIND_COLOR[kind]);
+      ctx.act({ kind: 'travel', index });
     },
   });
   const kinds = [...new Set(run.map.stops.flat().map((n) => n.kind))];
@@ -221,6 +227,8 @@ function boardPeek(ctx: RunCtx): HTMLElement {
     h('summary', {}, run.players > 1 ? 'Look at the party\'s board' : 'Look at your board'),
     h('div', {
       class: 'board-wrap',
+      // The party's board slides between screens where it is open to look at (feel.ts).
+      'data-vt': isWide() ? 'board' : null,
       html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, locked: run.locked }),
     }),
   );
@@ -271,9 +279,11 @@ function rewardScreen(ctx: RunCtx): HTMLElement[] {
           : ctx.seat !== null && ctx.seat !== player
           ? h('p', { class: 'fine' }, `Choosing from ${list.map((def) => defs[def].name).join(', ')}.`)
           : [
-              ...list.map((def, i) =>
-                pieceCard(defs[def], player, h('button', { type: 'button', class: 'primary', onclick: () => ctx.act({ kind: 'pickReward', player, choice: i }) }, 'Take')),
-              ),
+              // The beaten enemy's own piece comes last, in its trophy frame (the owner's decision, 2026-12-12).
+              ...list
+                .map((def, i) => ({ def, i }))
+                .sort((a, b) => Number(defs[a.def].enemy !== undefined) - Number(defs[b.def].enemy !== undefined) || a.i - b.i)
+                .map(({ def, i }) => trophy(ctx, defs[def], pieceCard(defs[def], player, h('button', { type: 'button', class: 'primary', onclick: () => ctx.act({ kind: 'pickReward', player, choice: i }) }, 'Take')))),
               h('div', { class: 'row' }, skipButton(ctx, player)),
             ],
       ),
@@ -282,6 +292,19 @@ function rewardScreen(ctx: RunCtx): HTMLElement[] {
     piecesPanel(ctx),
     ctx.message ? h('div', { class: 'dock' }, messageLine(ctx.message)) : null,
   ].filter((x): x is HTMLElement => x !== null);
+}
+
+/**
+ * An enemy's own piece in a reward is framed as its trophy, in the enemy's colour, with a tab that says whom it was won
+ * from (the owner's decision of 2026-12-12: the frame shows where the piece comes from; tooltips stay as they are).
+ */
+function trophy(ctx: RunCtx, def: PieceDef, card: HTMLElement): HTMLElement {
+  if (!def.enemy) return card;
+  const name = ctx.content.enemies.find((e) => e.id === def.enemy)?.name;
+  card.classList.add('trophy');
+  card.style.setProperty('--foe', foeColor(def.enemy));
+  card.prepend(h('span', { class: 'trophy-tag' }, name ? `Won from ${name}` : 'Trophy'));
+  return card;
 }
 
 /** Taking none of the offered pieces: "Skip", with what a skip pays the player when it pays anything. */
@@ -345,7 +368,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
                   return h(
                     'li',
                     { class: x.change === 'gained' ? 'good' : 'bad' },
-                    def ? h('span', { class: 'change-shape', 'data-def': def.id, html: pieceSvg(def, 0, 14) }) : null,
+                    def ? h('span', { class: 'change-shape', 'data-def': def.id, 'data-vt': `p-${def.id}`, 'data-vt-rank': 2, html: pieceSvg(def, 0, 14) }) : null,
                     h('span', {}, `${who(x.player)} ${x.change === 'gained' ? (solo ? 'gain' : 'gains') : solo ? 'lose' : 'loses'} ${name}${def && x.change === 'gained' ? `: ${def.effects.map(effectText).join(', ').toLowerCase()}` : ''}.`),
                   );
                 }),
@@ -357,7 +380,7 @@ function eventScreen(ctx: RunCtx): HTMLElement[] {
     h('div', { class: 'top' }, menuButton(ctx.home, ctx.seat !== null)),
     h('header', { class: 'top sticker' }, h('h1', {}, event.name)),
     statusStrip(run, content, true, ctx.seat),
-    h('section', { class: 'panel event' }, h('p', { class: 'event-text' }, event.text), body),
+    h('section', { class: 'panel event', 'data-vt': 'place' }, h('p', { class: 'event-text' }, event.text), body),
     boardPeek(ctx),
     piecesPanel(ctx),
     h(
@@ -388,7 +411,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
     statusStrip(run, content, true, buyer),
     h(
       'section',
-      { class: 'panel shop', style: `--pc:${OWNER_COLOR[buyer]}` },
+      { class: 'panel shop', style: `--pc:${OWNER_COLOR[buyer]}`, 'data-vt': 'place' },
       h('h2', {}, 'Pieces for sale'),
       run.players > 1 && ctx.seat === null
         ? h(
@@ -418,7 +441,9 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
         shop.stock.map((item, i) =>
           item === null || !onShelf(item)
             ? null
-            : pieceCard(
+            : named(
+                `card-${item.def}`,
+                pieceCard(
                 defs[item.def],
                 buyer,
                 h(
@@ -429,6 +454,7 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
                 ),
                 // Another class's piece: say who it is for.
                 mayTake(run, content, item.def, buyer) ? null : h('span', { class: 'fine for-class' }, `For a ${classOfPiece(content, item.def)!.name}`),
+                ),
               ),
         ),
       ),
@@ -484,6 +510,12 @@ function shopScreen(ctx: RunCtx): HTMLElement[] {
   ];
 }
 
+/** Give an element a transition name (feel.ts): it keeps its identity, and moves, when the screen changes. */
+function named(name: string, el: HTMLElement): HTMLElement {
+  el.dataset.vt = name;
+  return el;
+}
+
 /** Spare pieces first, then those on the board, then fixed ones. */
 const sellOrder = (p: { placed: boolean; locked: boolean }): number => (p.locked ? 2 : p.placed ? 1 : 0);
 
@@ -508,8 +540,8 @@ function sellPanel(ctx: RunCtx, fee: number): HTMLElement | null {
       mine.map((p) =>
         h(
           'div',
-          { class: 'sell-tile' },
-          h('span', { class: 'sell-pic', 'data-def': p.def.id, role: 'img', 'aria-label': p.def.name, html: pieceSvg(p.def, 0, 16) }),
+          { class: 'sell-tile', 'data-vt': `tile-${p.def.id}` },
+          h('span', { class: 'sell-pic', 'data-def': p.def.id, 'data-vt': `p-${p.def.id}`, 'data-vt-rank': 1, role: 'img', 'aria-label': p.def.name, html: pieceSvg(p.def, 0, 16) }),
           h('span', { class: 'sell-name' }, pieceName(p.def)),
           p.locked || p.placed ? h('span', { class: 'sell-tag' }, p.locked ? keywordChip(KEYWORDS.fixed) : h('span', { class: 'conn' }, 'On the board')) : null,
           p.locked
@@ -606,9 +638,11 @@ function endScreen(ctx: RunCtx): HTMLElement[] {
       h('h2', {}, run.players > 1 ? "The party's board" : 'Your board'),
       h('div', {
         class: 'board-wrap',
+        'data-vt': 'board',
         // Its shape, so that a wide screen can size it to the height of the window.
         style: `--ratio:${((run.board.width * CELL + MARGIN.left + MARGIN.right) / (run.board.height * CELL + MARGIN.top + MARGIN.bottom)).toFixed(3)}`,
-        html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, locked: [] }),
+        // The spark layer: a won run's board is replayed with the spark running through it once (feel.ts, `celebrate`).
+        html: boardSvg(run.board, defs, { marks: NO_MARKS, steps, links: linksOf(run.board, defs), selected: null, locked: [] }) + '<div class="spark-layer" aria-hidden="true"></div>',
       }),
     ),
   ];

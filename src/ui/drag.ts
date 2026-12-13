@@ -5,9 +5,10 @@
 
 import { defOf, handleOf, locate, shapeOf } from '../rules';
 import type { Rot } from '../rules';
-import type { App } from './appstate';
+import type { App, Outcome } from './appstate';
 import { h } from './dom';
 import { CELL, MARGIN, pieceSvg } from './draw';
+import { refuse } from './feel';
 
 export type Dragging = ReturnType<typeof makeDrag>;
 
@@ -209,15 +210,23 @@ export function makeDrag(app: App) {
     const owner = b.pieces[uid].owner;
     const under = document.elementFromPoint(d.x, d.y)?.closest('.bench-block');
     const onOwnBench = under?.getAttribute('data-owner') === String(owner);
+    // The piece in hand outlives the drag for a moment: a refused drop shakes it before it goes back (feel.ts).
+    const ghost = d.ghost;
+    d.ghost = null;
     stopWatching();
     dragEndedAt = Date.now();
     const handle = handleOf(b, app.defs, uid);
+    let outcome: Outcome | 'back' = 'back';
     if (cell) {
       const unmoved = handle !== null && handle.x === cell.x && handle.y === cell.y && locate(b, uid)!.rot === rot;
       if (unmoved) render();
-      else change({ kind: 'place', uid, x: cell.x, y: cell.y, rot });
-    } else if (onOwnBench && handle !== null) change({ kind: 'bench', uid });
+      else outcome = change({ kind: 'place', uid, x: cell.x, y: cell.y, rot });
+    } else if (onOwnBench && handle !== null) outcome = change({ kind: 'bench', uid });
     else render();
+    if (!ghost) return;
+    // Put down: the piece is in its place and snaps there. Refused: shake, then back. Dropped where nothing goes: back.
+    if (outcome === 'done' || outcome === 'sent') ghost.remove();
+    else refuse(ghost, root.querySelector(`[data-uid="${CSS.escape(uid)}"]`), outcome === 'refused');
   }
 
   function onDragCancel(e: PointerEvent): void {

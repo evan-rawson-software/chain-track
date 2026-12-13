@@ -31,6 +31,8 @@ import type { Buy, LongPlan, Place, WalkPlan } from './plan';
  * - `.aim` (a threat's lines on the party's board) and `.threat-ring` (an enemy's threat): none in a run's first fights
  * - `.spark.trace` (the arranging trace, in the `.spark-layer` over the party's board) and `#party-tally`, `#enemy-tally`
  *   (what each side has lost this round), for the spark show (2026-12-12)
+ * - screen feel (2026-12-12): `.strip-coins` (the coin counter, which counts to its new amount), `.reward .piece-card` and
+ *   `.piece-card.trophy` (the beaten enemy's own piece, last, in its trophy frame), and the end of a fight's ending (`.end-flash`)
  */
 const RUN_KEY = 'chain-run-v2';
 
@@ -125,7 +127,8 @@ async function oneScreen(page: Page, name: string): Promise<void> {
  * along its path. It shows no numbers (checked in `look`).
  */
 async function traced(page: Page, name: string): Promise<void> {
-  await expect(page.locator('.spark-layer .spark.trace').first(), `the arranging trace runs on "${name}"`).toBeAttached();
+  // With less motion it is a still line along the path instead.
+  await expect(page.locator('.spark-layer .spark.trace, .spark-layer .trace-lines').first(), `the arranging trace runs on "${name}"`).toBeAttached();
 }
 
 /** The main menu: four options and nothing else. */
@@ -206,6 +209,14 @@ async function placeSpares(page: Page, places: Place[]): Promise<void> {
 async function buy(page: Page, card: Buy, player = 0): Promise<void> {
   await page.locator('.shelf .piece-card').nth(card.card).getByRole('button').last().click();
   await expect.poll(async () => (await runOf(page)).purses[player], 'the coins are paid').toBe(card.coinsAfter);
+  // The counter ticks down to what is left (screen feel, 2026-12-12).
+  await expect(page.locator('.strip-coins').first(), 'the coin counter counts to what is left').toContainText(String(card.coinsAfter));
+}
+
+/** Nothing on the page is moving: for less motion, outside a round (where the spark still runs, as decided). */
+async function still(page: Page, name: string): Promise<void> {
+  const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').map((a) => (a as CSSAnimation).animationName ?? a.constructor.name));
+  expect(moving, `nothing moves with less motion on "${name}"`).toEqual([]);
 }
 
 /** In the starting shop: buy, reroll after as many buys as the plan says, put the pieces on the board. */
@@ -329,6 +340,12 @@ test('the long walk: menu, starting shop, fight, reward, shop, event, leave and 
 
   // The reward: take one at one width, skip at the other.
   await expect(page.getByRole('heading', { name: 'Choose a piece' })).toBeVisible();
+  // The cards deal in; the beaten enemy's own piece comes last, in its trophy frame, which says whom it was won from.
+  const cards = page.locator('.reward .piece-card');
+  await expect(cards.last()).toHaveClass(/\btrophy\b/);
+  await expect(page.locator('.piece-card.trophy')).toHaveCount(1);
+  await expect(page.locator('.piece-card.trophy')).toContainText(/Won from /);
+  await expect.poll(() => cards.evaluateAll((els) => els.every((el) => getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0)), 'the cards have been dealt').toBe(true);
   await look(page, info, 'reward');
   const owned = Object.keys((await runOf(page)).board.pieces).length;
   const coins = (await runOf(page)).purses[0];
@@ -461,4 +478,36 @@ test('a lost run: the end screen, and the run is not offered again', async ({ pa
   await checkMenu(page);
   await page.getByRole('button', { name: 'Single player' }).click();
   await expect(page.getByRole('button', { name: 'Carry on' })).toHaveCount(0);
+});
+
+test.describe('with less motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('nothing moves outside a round: no transition, no reveal, no ending, no celebration', async ({ page }, info) => {
+    test.skip(!phone(info), 'one width is enough');
+    watch(page);
+    const walk = plan(info).losing;
+    await page.goto(`./?run=${walk.seed}`);
+    await page.getByRole('button', { name: 'Single player' }).click();
+    await page.getByRole('button', { name: 'Start the run' }).click();
+    await still(page, 'start-shop');
+    await startingShop(page, walk);
+    await still(page, 'start-shop-placed');
+    // Under less motion the trace is a still line, not a moving spark.
+    await expect(page.locator('.spark-layer .trace-lines')).toBeAttached();
+    await page.getByRole('button', { name: 'Set out' }).click();
+    await expect(page.getByRole('heading', { name: 'The map' })).toBeVisible();
+    await still(page, 'map');
+    await travelTo(page, walk.fight, 'Fight');
+    await page.getByRole('button', { name: 'Start fight' }).click();
+    await fightToTheEnd(page, info);
+    // No ending is played: the result opens as the last round ends, and nothing was flashed or dropped.
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Defeat' })).toBeVisible();
+    await expect(page.locator('.end-flash, .stage-banner, .new-row, .board-wrap.greyed')).toHaveCount(0);
+    await still(page, 'defeat');
+    await look(page, info, 'calm-defeat');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { name: 'Run over' })).toBeVisible();
+    await still(page, 'run-over');
+  });
 });

@@ -16,8 +16,9 @@ import { tidyCode } from '../net/protocol';
 import type { Votes } from '../net/protocol';
 import { content, defs as writtenDefs, rules } from '../rules/content';
 import { CHOICES_KEY, loadChoices, loadLog, loadRun, newSeed, storeRun } from './appstate';
-import type { App, State } from './appstate';
+import type { App, Outcome, State } from './appstate';
 import { columns, h, place } from './dom';
+import { celebrate, deal, flip, nudge, pop, snap, tickCoins, transition } from './feel';
 import { makeDrag } from './drag';
 import { OWNER_COLOR } from './draw';
 import { makeFightScreen } from './fightscreen';
@@ -140,7 +141,10 @@ export function startApp(root: HTMLElement): void {
     },
     refused: (reason) => {
       state.message = reason;
-      if (!state.playing) render();
+      if (!state.playing) {
+        render();
+        nudge(root.querySelector('.message'));
+      }
     },
     ended: (reason) => {
       session = null;
@@ -215,6 +219,8 @@ export function startApp(root: HTMLElement): void {
   /** Take a new state of the run: mirror its board and fight, pick the screen, and save it. */
   function setRun(run: Run): void {
     const before = state.run ? `${state.run.phase}:${state.run.path.length}` : '';
+    const old = state.run;
+    const oldScreen = state.screen;
     state.run = run;
     defs = runDefs(run, content);
     state.board = run.board;
@@ -232,31 +238,64 @@ export function startApp(root: HTMLElement): void {
     if (moved) state.log = loadLog(run);
     // The dialog with a fight's result opens when that fight ends, even if the last one's was closed.
     if (run.fight?.result !== 'won' && run.fight?.result !== 'lost') state.resultClosed = false;
-    render();
-    if (!moved) return;
-    // The map is climbed from the bottom, so open it where the party's next choices are.
-    const next = run.phase === 'map' ? root.querySelector('.node.open') : null;
-    if (next) next.scrollIntoView({ block: 'center' });
-    else window.scrollTo(0, 0);
+    const show = (): void => {
+      render();
+      if (!moved) return;
+      // The map is climbed from the bottom, so open it where the party's next choices are.
+      const next = run.phase === 'map' ? root.querySelector('.node.open') : null;
+      if (next) next.scrollIntoView({ block: 'center' });
+      else window.scrollTo(0, 0);
+    };
+    // Screen feel (feel.ts): a new screen, or a piece bought, sold or taken, moves into place; a reroll flips the cards;
+    // a piece put down snaps, and one taken off pops back among the spare pieces.
+    const how = feelOf(old, oldScreen, run);
+    if (how.transition) {
+      transition(root, show, how.same ? 'same' : 'screen');
+      return;
+    }
+    show();
+    if (how.flip) flip([...root.querySelectorAll<HTMLElement>('.shelf .piece-card')]);
+    snap(root, how.placed);
+    for (const uid of how.benched) pop(root.querySelector(`.bench-piece[data-uid="${CSS.escape(uid)}"]`));
+  }
+
+  /** What a change of the run looks like on screen: a moving transition, cards flipping, pieces snapping into place. */
+  function feelOf(old: Run | null, oldScreen: string, run: Run): { transition: boolean; same?: boolean; flip: boolean; placed: string[]; benched: string[] } {
+    const none = { transition: false, flip: false, placed: [], benched: [] };
+    if (!old || old.seed !== run.seed) return { ...none, transition: true };
+    // Arranging for a fight and the fight are one stage: no transition between them.
+    const stageBoth = (oldScreen === 'arrange' || oldScreen === 'fight') && (state.screen === 'arrange' || state.screen === 'fight');
+    if (!stageBoth && (oldScreen !== state.screen || old.phase !== run.phase || old.path.length !== run.path.length || old.floor !== run.floor)) return { ...none, transition: true };
+    const owned = (r: Run) => Object.keys(r.board.pieces).sort().join(',');
+    if (owned(old) !== owned(run)) return { ...none, transition: true, same: true };
+    const stock = (r: Run) => JSON.stringify(r.shop?.stock.map((item) => item?.def ?? null) ?? null);
+    const boardOf = (r: Run) => (r.phase === 'fight' && r.fight ? r.fight.board : r.board);
+    const was = new Map(boardOf(old).placed.map((p) => [p.uid, `${p.x},${p.y},${p.rot}`]));
+    const now = boardOf(run).placed;
+    const placed = now.filter((p) => was.get(p.uid) !== `${p.x},${p.y},${p.rot}`).map((p) => p.uid);
+    const benched = [...was.keys()].filter((uid) => !now.some((p) => p.uid === uid));
+    return { transition: false, flip: old.phase === 'shop' && run.phase === 'shop' && stock(old) !== stock(run), placed, benched };
   }
 
   /** Do something to the run. A refusal is shown as a message. A round that was played is shown piece by piece first. */
-  function dispatch(action: Action): void {
-    if (!state.run || state.playing) return;
+  function dispatch(action: Action): Outcome {
+    if (!state.run || state.playing) return 'busy';
     if (session) {
       state.message = null;
       session.act(action);
-      return;
+      return 'sent';
     }
     const done = applyAction(state.run, content, action);
     if (!done.ok) {
       state.message = done.reason;
       render();
-      return;
+      nudge(root.querySelector('.message'));
+      return 'refused';
     }
     state.message = null;
     if (done.value.events.length > 0) void playBack(state.run, done.value.run, done.value.events);
     else setRun(done.value.run);
+    return 'done';
   }
 
   /** A run number in the address (?run=1234) is used for the first run, so a map can be shared. */
@@ -295,8 +334,8 @@ export function startApp(root: HTMLElement): void {
   // ---- what the screens ask for ---------------------------------------------
 
   /** Apply a change to the board: free while arranging, one adjustment in a fight. */
-  function change(op: Adjustment): void {
-    dispatch({ kind: state.screen === 'fight' ? 'adjust' : 'arrange', op });
+  function change(op: Adjustment): Outcome {
+    return dispatch({ kind: state.screen === 'fight' ? 'adjust' : 'arrange', op });
   }
 
   function toMenu(): void {
@@ -344,6 +383,8 @@ export function startApp(root: HTMLElement): void {
   /** Show a round that has been played, then move on to the run as it now stands and to anything that arrived meanwhile. */
   async function playBack(from: Run, to: Run, events: FightEvent[]): Promise<void> {
     await player.playRound(from.fight!, events);
+    // A fight that ends has its ending on the stage first (a win, a hard fight, a boss, a defeat), then its result.
+    if (to.phase === 'fight' && to.fight && to.fight.result !== 'ongoing') await player.playEnding(from, to);
     setRun(to);
     const next = queued.shift();
     if (next) receive(next.run, next.events);
@@ -468,6 +509,10 @@ export function startApp(root: HTMLElement): void {
     if (dialog) (dialog.querySelector<HTMLElement>('[role="dialog"]'))?.focus({ preventScroll: true });
     // The arranging trace runs on the party's board wherever it can be arranged.
     player.syncTrace();
+    // Screen feel: coin counters count to their new amounts; a reward's cards deal in once; a won run celebrates once.
+    tickCoins(root);
+    if (run?.phase === 'reward') deal(root, `${run.seed}:${run.floor}:${run.path.length}:${run.fightsWon}`);
+    if (run?.phase === 'won') celebrate(root, `won:${run.seed}:${run.fightsWon}`, (wrap, delay) => player.replay(wrap, run.board, delay));
   }
 
   render();

@@ -2860,9 +2860,205 @@ h2 .coins-beside {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ---- screen feel (2026-12-12): transitions, feedback, the reward reveal, the endings; feel.ts and the stage ---- */
+
+/* Moving transitions between screens (the View Transitions API): the page fades across and rises a little, and what keeps
+   its name (a piece, the party's board, the status line, the place opening) moves from where it was to where it is. */
+::view-transition-old(root) {
+  animation: 150ms ease-in both vt-out;
+}
+
+::view-transition-new(root) {
+  animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both vt-in;
+}
+
+/* On the same screen (a piece bought or sold) the page only fades across, quickly. */
+html[data-vt-kind='same']::view-transition-old(root) {
+  animation: 120ms ease-in both vt-out;
+}
+
+html[data-vt-kind='same']::view-transition-new(root) {
+  animation: 160ms ease-out both vt-fade;
+}
+
+@keyframes vt-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+::view-transition-group(*) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* The place tapped on the map, for the moment its transition takes. */
+.vt-place-mark {
+  position: fixed;
+  z-index: 60;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* A card's back, shown while it deals in or flips (a reward, a reroll). */
+.piece-card {
+  position: relative;
+}
+
+.card-back {
+  position: absolute;
+  inset: -3px;
+  z-index: 2;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.16) 0 8px, transparent 8px 16px),
+    var(--bg);
+  pointer-events: none;
+}
+
+/* Face down, a trophy's tab is not shown yet. */
+.piece-card:has(> .card-back) > .trophy-tag {
+  visibility: hidden;
+}
+
+.trophy .card-back {
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.22) 0 8px, transparent 8px 16px),
+    var(--foe);
+}
+
+/* The beaten enemy's own piece in a reward: its trophy, framed in the enemy's colour, with whom it was won from. */
+.piece-card.trophy {
+  margin-top: 12px;
+  border: 3px solid var(--ink);
+  outline: 5px solid var(--foe);
+  outline-offset: -8px;
+  padding: 14px 14px 12px;
+}
+
+.trophy-tag {
+  position: absolute;
+  top: -13px;
+  left: 14px;
+  z-index: 1;
+  padding: 1px 10px 2px;
+  background: var(--foe);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A rare piece in a reward shimmers. */
+.reward .piece-card.rare::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 13px;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.85) 50%, transparent 62%) no-repeat;
+  background-size: 260% 100%;
+  animation: shimmer 2.8s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 140% 0;
+  }
+  60%,
+  to {
+    background-position: -40% 0;
+  }
+}
+
+/* The endings on the stage. The last hit flashes the board white. */
+.end-flash {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+/* "Floor cleared", over the stage. */
+.stage-banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.stage-banner > span {
+  padding: 10px 26px 12px;
+  background: var(--yellow);
+  color: var(--ink);
+  border: 3.5px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 6px 0 var(--ink);
+  font-size: 30px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The new row, sliding onto the bottom of the party's board after a boss. */
+.new-row {
+  position: absolute;
+  pointer-events: none;
+}
+
+.new-row svg {
+  display: block;
+}
+
+/* A board whose pieces have all left it (a won fight's ending) and one whose sparks went out (a defeat's), until "See the board". */
+.board-wrap.gone .pc,
+.board-wrap.gone [data-of],
+.board-wrap.gone .shadow {
+  visibility: hidden;
+}
+
+.board-wrap.greyed .board-art {
+  filter: grayscale(1) brightness(0.8);
+}
+
+.board-wrap.greyed .pc {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 

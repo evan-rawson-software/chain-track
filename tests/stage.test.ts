@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { pathOf, playRound, resolveChain, startFight } from '../src/rules';
 import type { Fight, FightEvent } from '../src/rules';
-import { BIG, direct, endState, FLIGHT, FULL, HOLD, HOLDS, HOP, LINGER, PIECE_BEAT, pointAt, powerOf, SHAKES, TRACE_BEAT, TRACE_REST, traceOf } from '../src/ui/stage/director';
+import { BIG, direct, endingOf, ENDING, endState, FLIGHT, FULL, HOLD, HOLDS, LINGER, PIECE_BEAT, pointAt, powerOf, route, SHAKES, TRACE_BEAT, TRACE_REST, traceOf } from '../src/ui/stage/director';
 import type { Cue, DirectorInput } from '../src/ui/stage/director';
-import { DEPTH } from '../src/ui/draw';
 import { board, testDefs as defs, testEnemy, testRules as rules } from './helpers';
 
 /** A fight between two boards written out in full, and its first round. */
@@ -61,36 +60,84 @@ describe('the director', () => {
     expect(of(cuesOf(round(ROW, ROW)), 'ticker')[0].lines.map((l) => l.side)).toEqual(['party', 'foe']);
   });
 
-  it('runs one spark along each link, from the piece before into the socket, and keeps it on the fill', () => {
+  it('runs the spark across each piece from the socket it came in by, and on across the link into the next', () => {
     const sparks = of(cuesOf(round(['ee@0,1', 'ee#2@1,1'], [])), 'spark');
     expect(sparks.map((s) => s.uid)).toEqual(['ee', 'ee#2']);
     const [first, second] = sparks;
-    // In from the entry, at the left edge of row 2.
+    // In from the entry, at the left edge of row 2, through the middle of its cell, out across the link as the next is reached.
     expect(first.track[0]).toEqual({ t: 0, x: 0, y: 1.5 });
-    // The first stops a hop short of the end of its piece, and the second carries on from there.
-    expect(first.end).toBe(Math.round((1 - HOP) * B));
-    expect(second.at).toBe(first.end);
-    expect(pointAt(second.track, second.at)).toEqual(pointAt(first.track, first.end));
-    // It passes the link, on the edge between the two pieces, just as the second piece is reached.
-    expect(pointAt(second.track, B)).toEqual({ x: 1, y: 1.5 });
-    // Half way across the second piece it is on the edge of the fill, half way across the piece's outline, whose tab
-    // sticks out on the right.
-    const p = pointAt(second.track, 1.5 * B);
-    expect(p.x).toBeCloseTo(1 + (1 + DEPTH) / 2, 9);
-    expect(p.y).toBe(1.5);
-    // The last piece's spark rides to the tip of its tab.
-    expect(pointAt(second.track, second.end).x).toBeCloseTo(2 + DEPTH, 9);
+    expect(pointAt(first.track, B / 2)).toEqual({ x: 0.5, y: 1.5 });
+    expect(first.end).toBe(B);
+    expect(pointAt(first.track, B)).toEqual({ x: 1, y: 1.5 });
+    // The second carries on from there; it leads nowhere, so it runs to its farthest cell and stops there.
+    expect(second.at).toBe(B);
+    expect(second.track[0]).toEqual({ t: B, x: 1, y: 1.5 });
+    expect(pointAt(second.track, second.end)).toEqual({ x: 1.5, y: 1.5 });
   });
 
-  it('becomes two sparks at once at a split', () => {
-    // The fork sends the spark north and south; both pieces are reached on the second beat.
+  it('splits inside the piece: a spark towards each tab at once, from the socket, with no run back', () => {
+    // The fork sends the spark north and south from its one cell; both pieces are reached on the second beat.
     const sparks = of(cuesOf(round(['se@0,0', 'fork@0,1', 'ne@0,2'], [])), 'spark');
+    const fork = sparks.filter((s) => s.uid === 'fork');
+    expect(fork).toHaveLength(2);
+    expect(fork.map((s) => [s.at, s.end])).toEqual([[0, B], [0, B]]);
+    expect(pointAt(fork[0].track, 0)).toEqual(pointAt(fork[1].track, 0));
+    // One leaves across the north edge, the other across the south edge, at the same moment.
+    expect(fork.map((s) => pointAt(s.track, B)).sort((p, q) => p.y - q.y)).toEqual([{ x: 0.5, y: 1 }, { x: 0.5, y: 2 }]);
     const after = sparks.filter((s) => s.uid !== 'fork');
-    expect(after.map((s) => s.uid).sort()).toEqual(['ne', 'se']);
-    expect(after[0].at).toBe(after[1].at);
-    // Both leave the fork from the same point and part on the way to its two tabs.
-    expect(pointAt(after[0].track, after[0].at)).toEqual(pointAt(after[1].track, after[1].at));
-    expect(pointAt(after[0].track, B)).not.toEqual(pointAt(after[1].track, B));
+    expect(after.map((s) => [s.uid, s.at]).sort()).toEqual([['ne', B], ['se', B]]);
+  });
+
+  it('sends a branch whose tab is beside the socket sooner than one across the piece', () => {
+    // The tee, three cells in row 2, lists its far east tab first; its north tab is on the socket's own cell.
+    const r = round(['tee@0,1', 'se@0,0', 'ee@3,1'], []);
+    const ev = r.events.filter((e): e is Extract<FightEvent, { type: 'piece' }> => e.type === 'piece').map((e) => [e.step.uid, e.time, e.takes]);
+    expect(ev).toEqual([['tee', 0, 3], ['se', 1, 1], ['ee', 3, 1]]);
+    const tee = of(cuesOf(r), 'spark').filter((s) => s.uid === 'tee');
+    expect(tee.map((s) => s.end).sort((p, q) => p - q)).toEqual([B, 3 * B]);
+    // The near branch leaves straight up out of the socket's cell: it never goes east of that cell, so it never runs back.
+    const near = tee.find((s) => s.end === B)!;
+    expect(Math.max(...near.track.map((p) => p.x))).toBeLessThanOrEqual(1);
+    expect(pointAt(near.track, B)).toEqual({ x: 0.5, y: 1 });
+    // The far one crosses all three cells, one a beat, and leaves across the east edge.
+    const far = tee.find((s) => s.end === 3 * B)!;
+    expect(pointAt(far.track, 1.5 * B)).toEqual({ x: 1.5, y: 1.5 });
+    expect(pointAt(far.track, 3 * B)).toEqual({ x: 3, y: 1.5 });
+    // Each x along the way only grows: no run back.
+    far.track.forEach((p, k) => k > 0 && expect(p.x).toBeGreaterThanOrEqual(far.track[k - 1].x));
+  });
+
+  it('spreads from the middle of a piece towards tabs on opposite ends at once', () => {
+    // The cross stands in rows 1 to 3 of column 1, in at its middle; its tabs at the top and the bottom are two beats away.
+    const r = round(['cross@0,0', 'ee@1,0', 'ee#2@1,2'], []);
+    const ev = r.events.filter((e): e is Extract<FightEvent, { type: 'piece' }> => e.type === 'piece').map((e) => [e.step.uid, e.time, e.takes]);
+    expect(ev).toEqual([['cross', 0, 2], ['ee', 2, 1], ['ee#2', 2, 1]]);
+    const cross = of(cuesOf(r), 'spark').filter((s) => s.uid === 'cross');
+    expect(cross.map((s) => pointAt(s.track, 1.5 * B)).sort((p, q) => p.y - q.y)).toEqual([{ x: 0.5, y: 0.5 }, { x: 0.5, y: 2.5 }]);
+  });
+
+  it('takes the shortest way through the piece\'s own cells, round a corner', () => {
+    expect(route([{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 2 }], { x: 0, y: 1 }, { x: 1, y: 2 })).toEqual([{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 2 }]);
+    // The L: in at the west of its first cell, round the corner, out of the south of its last, three beats on.
+    const r = round(['ell@0,1', 'ne@1,3'], []);
+    const ell = of(cuesOf(r), 'spark').filter((s) => s.uid === 'ell');
+    expect(ell).toHaveLength(1);
+    expect([0.5, 1.5, 2.5, 3].map((b) => pointAt(ell[0].track, b * B))).toEqual([
+      { x: 0.5, y: 1.5 },
+      { x: 1.5, y: 1.5 },
+      { x: 1.5, y: 2.5 },
+      { x: 1.5, y: 3 },
+    ]);
+  });
+
+  it('fills a piece out from the edge the spark came in across, for as long as it takes to reach its farthest cell', () => {
+    const lights = of(cuesOf(round(['tee@0,1', 'se@0,0', 'cross@3,0'], [])), 'light');
+    // In from the west: the middle of the tee's west edge, in the tee's own cells; from below into the se's south edge.
+    expect(lights.map((l) => [l.uid, l.from, l.at, l.end])).toEqual([
+      ['tee', { x: 0, y: 0.5 }, 0, 3 * B],
+      ['se', { x: 0.5, y: 1 }, B, 2 * B],
+      ['cross', { x: 0, y: 1.5 }, 3 * B, 5 * B],
+    ]);
   });
 
   it('fizzles a jammed piece: no fill, and the spark crosses it dimmed', () => {
@@ -304,7 +351,9 @@ describe('the arranging trace', () => {
   it('runs a spark through the board in the order of its path, by distance, branch by branch', () => {
     const { b, sparks, period } = traceFor(['bar@0,1', 'fork@2,1', 'se@2,0', 'ne@2,2', 'ee@3,0']);
     const path = pathOf(b, defs);
-    expect(sparks.map((s) => s.uid)).toEqual(path.map((v) => v.uid));
+    // In the order of the path; the fork has a spark for each branch.
+    expect([...new Set(sparks.map((s) => s.uid))]).toEqual(path.map((v) => v.uid));
+    expect(sparks.filter((s) => s.uid === 'fork')).toHaveLength(2);
     // Reached a beat for each cell crossed: the fork after the two-cell bar, both its branches at once.
     const reached = (uid: string) => sparks.find((s) => s.uid === uid)!;
     expect(reached('bar').at).toBe(0);
@@ -339,5 +388,69 @@ describe('the arranging trace', () => {
   it('is empty for a board the spark does not reach', () => {
     expect(traceFor(['ee@3,3']).sparks).toEqual([]);
     expect(traceFor([]).period).toBe(0);
+  });
+});
+
+describe('the endings', () => {
+  const ended = (party: string[], foe: string[]) => round(party, foe).fight;
+  const ending = (e: Parameters<typeof endingOf>[0]['ending'], more: Partial<Parameters<typeof endingOf>[0]> = {}) =>
+    endingOf({ fight: ended(ROW, ['bar@0,1', 'ee@2,1']), ending: e, defs, ...more });
+
+  it('drops the enemy\'s pieces off its board after a hit-stop on a win, the last to fire first, then leaves it empty', () => {
+    const cues = ending('win');
+    expect(cues.at(-1)!.kind).toBe('end');
+    cues.forEach((c, i) => i > 0 && expect(c.at).toBeGreaterThanOrEqual(cues[i - 1].at));
+    expect(of(cues, 'flash').map((f) => f.side)).toEqual(['foe']);
+    expect(of(cues, 'hold')[0].ms).toBe(ENDING.stop.win);
+    expect(of(cues, 'shake')).toEqual([]);
+    const drops = of(cues, 'drop');
+    expect(drops.map((d) => [d.side, d.uid])).toEqual([['foe', 'ee'], ['foe', 'bar']]);
+    expect(drops[1].at).toBeGreaterThan(drops[0].at);
+    const gone = of(cues, 'gone');
+    expect(gone.map((g) => g.side)).toEqual(['foe']);
+    expect(gone[0].at).toBe(Math.max(...drops.map((d) => d.end)));
+  });
+
+  it('does the same bigger for a hard fight: a longer hit-stop, a shake, pieces thrown further', () => {
+    const win = ending('win');
+    const hard = ending('hard');
+    expect(of(hard, 'hold')[0].ms).toBeGreaterThan(of(win, 'hold')[0].ms);
+    expect(of(hard, 'shake').map((s) => s.side)).toEqual(['foe']);
+    expect(of(hard, 'drop')[0].dy).toBeGreaterThan(of(win, 'drop')[0].dy);
+  });
+
+  it('shatters a boss\'s board, then says the floor is cleared, refills the party\'s bar and slides on the new row', () => {
+    const f = ended(ROW, ['bar@0,1', 'ee@2,1']);
+    const cues = endingOf({ fight: { ...f, party: { health: 20, maxHealth: 60 } }, ending: 'boss', defs, climb: { health: 60, rows: 1 } });
+    const drops = of(cues, 'drop');
+    // Every piece is thrown out at once.
+    expect(new Set(drops.map((d) => d.at)).size).toBe(1);
+    expect(of(cues, 'banner').map((b) => b.text)).toEqual(['Floor cleared']);
+    expect(of(cues, 'bar').map((b) => [b.side, b.health, b.max])).toEqual([['party', 60, 60]]);
+    expect(of(cues, 'float').map((x) => [x.side, x.text, x.tone])).toEqual([['party', '+40', 'mend']]);
+    expect(of(cues, 'row').map((r) => [r.side, r.width, r.height, r.rows])).toEqual([['party', f.board.width, f.board.height, 1]]);
+    // Skipped, it leaves the bar refilled, the enemy's board empty and the new row on.
+    expect(endState(cues).map((c) => c.kind).sort()).toEqual(['bar', 'end', 'gone', 'row']);
+    // The last boss shatters too, and the run's end says the rest.
+    const last = ending('last');
+    expect(of(last, 'drop').length).toBeGreaterThan(0);
+    expect(of(last, 'banner')).toEqual([]);
+    expect(of(last, 'row')).toEqual([]);
+  });
+
+  it('puts the party\'s sparks out quietly piece by piece along its path on a defeat, then greys its board', () => {
+    const cues = ending('lost');
+    expect(of(cues, 'fade').map((f) => [f.side, f.uid])).toEqual([['party', 'ee'], ['party', 'ee#2'], ['party', 'ee#3']]);
+    expect(of(cues, 'puff').map((p) => p.side)).toEqual(['party', 'party', 'party']);
+    expect(of(cues, 'grey').map((g) => g.side)).toEqual(['party']);
+    for (const kind of ['flash', 'shake', 'hold', 'drop', 'banner'] as const) expect(of(cues, kind)).toEqual([]);
+  });
+
+  it('halves its times at double speed, and is nothing at all under reduced motion', () => {
+    const one = ending('hard');
+    const two = ending('hard', { speed: 2 });
+    expect(two.at(-1)!.at).toBeLessThan(one.at(-1)!.at);
+    expect(Math.abs(two.at(-1)!.at - one.at(-1)!.at / 2)).toBeLessThanOrEqual(2);
+    expect(ending('boss', { reducedMotion: true, climb: { health: 60, rows: 1 } })).toEqual([{ kind: 'end', at: 0 }]);
   });
 });

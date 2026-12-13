@@ -70,6 +70,11 @@ export const testDefs: Defs = Object.fromEntries(
     piece('tabs', ONE, [port(0, 0, 'W', E, 'tab'), port(0, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
     // A block piece that splits the spark: west socket, north and south tabs. The generic piece with two tabs in test runs.
     piece('split', ONE, [port(0, 0, 'W', E, 'socket'), port(0, 0, 'N', E, 'tab'), port(0, 0, 'S', E, 'tab')], [{ kind: 'block', amount: 10 }]),
+    // For the spark's spread through a piece (2026-12-12): three cells in a row, in at the west end, with a tab on the
+    // far east end listed first and a tab on the north of the socket's own cell. Three cells tall, in at the middle,
+    // with a tab at the top and one at the bottom, on the same side.
+    piece('tee', [[0, 0], [1, 0], [2, 0]], [port(0, 0, 'W', E, 'socket'), port(2, 0, 'E', E, 'tab'), port(0, 0, 'N', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
+    piece('cross', [[0, 0], [0, 1], [0, 2]], [port(0, 1, 'W', E, 'socket'), port(0, 0, 'E', E, 'tab'), port(0, 2, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
     piece('bar', [[0, 0], [1, 0]], [port(0, 0, 'W', E, 'socket'), port(1, 0, 'E', E, 'tab')], [{ kind: 'damage', amount: 10 }]),
     piece('ell', [[0, 0], [1, 0], [1, 1]], [port(0, 0, 'W', E, 'socket'), port(1, 1, 'S', E, 'tab')], [{ kind: 'damage', amount: 5, hits: 3 }]),
     piece('amp', ONE, straight(E, E), [{ kind: 'charge', amount: 2 }]),
@@ -135,8 +140,8 @@ export const testDefs: Defs = Object.fromEntries(
   ].map((p) => [p.id, p]),
 );
 
-/** The test pieces for threats and Lasting, left out of test runs so the older run tests deal and sell what they always did. */
-const THREAT_PIECES = ['smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big', 'lblk', 'lburn', 'lthorn',
+/** The test pieces for threats, Lasting and the spark's spread, left out of test runs so the older run tests deal and sell what they always did. */
+const THREAT_PIECES = ['tee', 'cross', 'smashc', 'smashr', 'sevc', 'sevr', 'fuse2', 'big', 'lblk', 'lburn', 'lthorn',
   // And the path-reading pieces (2026-12-12), for the same reason.
   'ign', 'prm', 'barbp', 'perburn', 'perblk', 'peratk', 'persteal', 'perback', 'perhit', 'pertwice', 'pertwin', 'perwall', 'alone'];
 

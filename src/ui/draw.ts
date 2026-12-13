@@ -62,8 +62,19 @@ const pieceColor = (def: PieceDef): string => EFFECT_COLOR[mainEffect(def)];
 const CONNECTOR_COLOR: Record<Connector, string> = { ember: '#e01b14', tide: '#0b7fd6', gale: '#0e9a4f' };
 const GOLD = '#ffd23f';
 const BAD = '#f03e5a';
-const BOARD = '#1b1f5e';
-const BOARD_CELL = '#262b78';
+export const BOARD = '#1b1f5e';
+export const BOARD_CELL = '#262b78';
+
+/**
+ * An enemy's own colour (2026-12-12, proposed): the trophy frame round its piece in a reward. Picked from the enemy's
+ * id, so an enemy added to the content has one without a change here. Not the yellow of a rare card.
+ */
+const FOE_COLORS = ['#ff8a3d', '#f03e5a', '#b88cff', '#19a7f0', '#1fbf6b', '#ff6fb5', '#2fd3c4', '#8a6cff'];
+export function foeColor(enemyId: string): string {
+  let n = 0;
+  for (const ch of enemyId) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  return FOE_COLORS[n % FOE_COLORS.length];
+}
 /** How far a piece's shadow drops, as a share of a cell. */
 const DROP = 0.075;
 
@@ -399,7 +410,7 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     const move = `transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL})"`;
     const at = labelCentre(shape.ports, shape.handle, CELL);
     // A piece the spark reaches stands up off the board. One it does not reach lies flat and faded.
-    if (hit) shadows += `<path d="${outline.d}" transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL + CELL * DROP})" fill="${INK}" pointer-events="none"/>`;
+    if (hit) shadows += `<path class="shadow" data-sh="${p.uid}" d="${outline.d}" transform="translate(${p.placed.x * CELL} ${p.placed.y * CELL + CELL * DROP})" fill="${INK}" pointer-events="none"/>`;
     bodies += `<g class="${classes.join(' ')}" data-uid="${p.uid}" ${move}>`;
     const threat = view.threats?.find((t) => t.uid === p.uid);
     // A threat has a warning edge in the enemy's bad colour, dashed while its countdown waits; a new or moved one is ringed in white as well.
@@ -430,11 +441,10 @@ export function boardSvg(board: Board, defs: Defs, view: BoardView): string {
     let rims = '';
     for (const port of shape.ports) {
       if (port.kind !== 'tab') continue;
-      const linked = view.links.some(
-        (l) => l.from === p.uid && l.x === port.x + p.placed.x && l.y === port.y + p.placed.y && l.side === port.side,
-      );
+      const link = view.links.find((l) => l.from === p.uid && l.x === port.x + p.placed.x && l.y === port.y + p.placed.y && l.side === port.side);
       const knob = outline.knobs.get(portKey(port));
-      if (linked && knob) rims += `<path d="${knob.d}" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+      // `rim`, and the piece it links into: after a drop, the links a piece makes flicker (`snap` in feel.ts).
+      if (link && knob) rims += `<path class="rim" data-to="${link.to}" d="${knob.d}" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
     // A countdown's dots go over the tabs, so a tab never hides one.
     const countdown = view.pips?.[p.uid];

@@ -6,11 +6,13 @@
 //   e.g. E2E_CHANNEL=chrome where Chrome is installed and Playwright's browsers are not.
 //   Without it, Playwright's Chromium is used (in CI: `npx playwright install --with-deps chromium`).
 // - E2E_NO_BUILD=1: serve dist/ as it is, when it was just built (as in CI, after `npm run build`).
+// - E2E_BROWSER=webkit: walk in Playwright's WebKit (`npx playwright install webkit`), as Safari on an iPhone would.
 
 import { defineConfig } from '@playwright/test';
 
 const port = Number(process.env.E2E_PORT ?? 4182);
-const channel = process.env.E2E_CHANNEL || undefined;
+const browserName = process.env.E2E_BROWSER === 'webkit' ? 'webkit' : 'chromium';
+const channel = browserName === 'chromium' ? process.env.E2E_CHANNEL || undefined : undefined;
 const build = process.env.E2E_NO_BUILD === '1' ? '' : 'npx vite build --logLevel warn && ';
 
 export default defineConfig({
@@ -28,7 +30,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: `http://127.0.0.1:${port}/`,
-    browserName: 'chromium',
+    browserName,
     channel,
     launchOptions: { args: channel ? ['--no-sandbox'] : [] },
     trace: 'off',

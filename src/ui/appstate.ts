@@ -127,6 +127,9 @@ export function loadChoices(): Partial<State> {
 
 export const newSeed = () => 1 + Math.floor(Math.random() * 9999);
 
+/** What became of an action: done here, refused by the rules, sent to the host (online), or not taken while a round plays. */
+export type Outcome = 'done' | 'refused' | 'sent' | 'busy';
+
 /** What every part of the app is given. The functions are the app's own; the parts hold no state of the run. */
 export interface App {
   root: HTMLElement;
@@ -142,9 +145,9 @@ export interface App {
 
   render(): void;
   /** Do something to the run. This is the only way a screen changes it. */
-  dispatch(action: Action): void;
+  dispatch(action: Action): Outcome;
   /** Apply a change to the board: free while arranging, one adjustment in a fight. */
-  change(op: Adjustment): void;
+  change(op: Adjustment): Outcome;
   toMenu(): void;
   saveChoices(): void;
   startRun(): void;

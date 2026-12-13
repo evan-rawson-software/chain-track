@@ -77,6 +77,10 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
   function build() {
     const foe = slot('board-wrap foe-board');
     const party = slot('board-wrap');
+    // The screens' moving transitions (feel.ts): the map's chosen place opens into the enemy's board, and the party's board
+    // slides between the map, the shop and the fight.
+    foe.wrap.dataset.vt = 'place';
+    party.wrap.dataset.vt = 'board';
     const enemyName = h('h2', {});
     const enemyWho = h('div', { class: 'who' }, enemyName, tally('enemy-tally'), chip('enemy-block', 'Enemy block'));
     const enemyBar = bar('enemy-health', 'enemy-bar');
@@ -114,6 +118,33 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
   function close(): void {
     parts = null;
     key = null;
+    kept = [];
+  }
+
+  // ---- what an ending leaves (2026-12-12) ----
+
+  /** What an ending put on the stage that stays until the boards are looked at again: new rows drawn over the party's board. */
+  let kept: Element[] = [];
+
+  /** Mark a side's board as an ending left it: `gone` (its pieces have left) or `greyed` (its sparks went out). Kept when its picture is drawn again. */
+  function endMark(side: SideName, what: 'gone' | 'greyed'): void {
+    ready().slots[side].wrap.classList.add(what);
+  }
+
+  /** Keep something an ending drew until `clearEnding`. */
+  function keep(el: Element): void {
+    kept.push(el);
+  }
+
+  /** The boards as the fight left them, without what an ending did to them: for "See the board". */
+  function clearEnding(): void {
+    if (!parts) return;
+    for (const s of Object.values(parts.slots)) {
+      s.wrap.classList.remove('gone', 'greyed');
+      for (const a of s.art.getAnimations({ subtree: true })) a.cancel();
+    }
+    for (const el of kept) el.remove();
+    kept = [];
   }
 
   // ---- the boards ----
@@ -208,6 +239,11 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
 
   /** What a big hit on a side shakes: its board and its health bar. */
   const shaken = (side: SideName): HTMLElement[] => [ready().slots[side].wrap, barOf(side)];
+
+  /** A piece's shadow on its board, or null (a piece the spark does not reach has none). */
+  function shadow(side: SideName, uid: string): SVGPathElement | null {
+    return ready().slots[side].art.querySelector<SVGPathElement>(`.shadow[data-sh="${CSS.escape(uid)}"]`);
+  }
 
   /** A piece's parts that punch when it fires: its body and its tabs (drawn over every piece, in a group of their own). */
   function punched(side: SideName, uid: string): SVGGElement[] {
@@ -307,6 +343,14 @@ export function makeStage(root: HTMLElement, hooks: StageHooks) {
     showBoard,
     drawMarks,
     piece,
+    shadow,
+    /** A board's wrapper on the stage: its picture and its spark layer. */
+    wrap: (side: SideName): HTMLElement => ready().slots[side].wrap,
+    /** A board's picture. */
+    art: (side: SideName): HTMLElement => ready().slots[side].art,
+    endMark,
+    keep,
+    clearEnding,
     punched,
     setBar,
     setBlock,

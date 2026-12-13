@@ -27,7 +27,8 @@ Pushing to `main` deploys to GitHub Pages after the full test set, the build and
 `npm run sim:choices` with every balance pass (the owner's decision, 2026-12-12) and record the table.
 `test:e2e` serves the build on port `E2E_PORT` (default 4182, never reused) and uses Playwright's
 own Chromium, or with `E2E_CHANNEL=chrome` a Chrome installed on the machine (here:
-`E2E_CHANNEL=chrome npm run test:e2e`). Screenshots of every screen it passes go to `tests/e2e/out/`.
+`E2E_CHANNEL=chrome npm run test:e2e`), or with `E2E_BROWSER=webkit` Playwright's WebKit, as Safari on
+the owner's phone may be (`npx playwright install webkit` first). Screenshots of every screen it passes go to `tests/e2e/out/`.
 
 The owner playtests on the live build and has asked (2026-12-05) that prototype changes be
 committed to `main` and deployed without asking first. Run `npm test` after each change, and
@@ -44,10 +45,13 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
 - **The browser walk checks the screens** (the owner's choice, 2026-12-12): `tests/e2e/walk.e2e.ts`
   plays through the real screens at 390 and 1280 wide (menu, lobby, starting shop with a drag, a tap
   and a turn, map, a fight to its result dialog, reward, shop, event, leaving and carrying on, a
-  reload, `?seats=3`, `?net=local` with two pages, a lost run's end screen) and checks the owner's
+  reload, `?seats=3`, `?net=local` with two pages, a lost run's end screen, and a lost run again with
+  reduced motion emulated) and checks the owner's
   screen rules at every screen: no console errors, no sideways scroll at 390, four menu options, no
   digit inside a piece or over a board, `#party-health` and `#party-block` in a fight, the arranging
-  trace where the board can be arranged, no tally, number or bolt before a round, the run kept and carried on.
+  trace where the board can be arranged, no tally, number or bolt before a round, the run kept and carried on,
+  the coin counter landing on what is left, the reward's trophy last, and nothing moving outside a
+  round under reduced motion (screen feel).
   It finds its way by words and roles; the few selectors it needs are listed at its top. Its moves
   are planned with the rules before it starts (`tests/e2e/plan.ts`, which picks the first seed that
   goes the way the walk needs, so content changes do not strand it). **A change to the screens updates
@@ -142,8 +146,8 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   shows or that players are meant to work out: its place in the firing order, that tabs split the
   spark or that none ends it, where a piece comes from (which enemy's it is, which class's
   pool it is in), how many cells it has, and the "Here: …" line of what it comes to with no Charge.
-  (*Changed 2026-12-12, to be built: a reward's trophy frame shows the beaten enemy's own piece;
-  tooltips stay as they are.*)
+  (*Changed 2026-12-12, built: a reward's trophy frame shows the beaten enemy's own piece, "Won from
+  …" (`trophy` in `runscreens.ts`); tooltips stay as they are.*)
   Say what a piece does and, with Charge, what that comes to. Write an added amount as "+N", not "N more",
   several hits and doubling as "×N" ("Deal 1 damage ×4", ", ×2 while the opponent is at half health or less"),
   "per", not "for each" ("+2 per round"), "this round", not "for the rest of the round", "the opponent",
@@ -159,12 +163,41 @@ at this file, then check its work (tests, typecheck, build, the changed screens)
   with `pierce`, so the description does not say "ignores block"; Lasting for block, burn or thorns with `lasting`).
 - **One coin icon.** It has its own colours in `icons.ts`, so it looks the same in the counter and on
   a price button. Do not recolour it with CSS.
-- **A piece that fires fills from left to right like a progress bar** until the next piece fires
-  (the owner's request): the bar lasts as long as the spark takes to cross the piece. Several
-  pieces fill at once. It is the `.wipe` path in `boardSvg`, uncovered by the player
-  (`light` in `stage/player.ts`) as a Web Animation over the time of its `light` cue, and
-  started again where it had got to when a jam or cut makes the board be drawn again. The spark
-  head rides its leading edge (`fillEdge` in `stage/director.ts`), so the fill is the spark's wake.
+- **A piece that fires fills outward from its socket** (the owner changed this on 2026-12-12, "Spread
+  from the socket"; it replaces "fills from left to right like a progress bar"): inside a piece the
+  spark spreads from the cell it came in by towards every tab at once, and each branch leaves when it
+  reaches its tab, so a split goes both ways at the same time and nothing runs back. The fill lasts as
+  long as the spark takes to reach the piece's farthest cell (`takes`). Several pieces fill at once. It
+  is the `.wipe` path in `boardSvg`, uncovered by the player (`light` and `spreadFrames` in
+  `stage/player.ts`) as a circle growing from the `light` cue's `from` (the edge the spark came in
+  across), started again where it had got to when a jam or cut makes the board be drawn again. The
+  director gives a spark for each way through a piece (`sparksFor`, `route`, `visitsOf`).
+- **Screen feel** (the owner's "All of it", 2026-12-12; how it looks is proposed, DESIGN.md "Screen
+  feel"). `feel.ts` moves what the screens drew, outside a round, and every motion there is absent
+  under reduced motion and finished by a tap. Use its helpers in new screens rather than new motion:
+  `transition` (setRun in `app.ts` calls it for a new screen and for a piece bought, sold or taken: the
+  View Transitions API, a cut where it is missing; `feelOf` decides), `snap` (a piece put down squashes
+  and its links flicker, after the drop only), `pop`, `refuse` (a refused drop shakes the piece in hand,
+  then it goes back; `dispatch` and `change` return an `Outcome` for it), `nudge` (a refusal's line),
+  `flip` (a reroll), `tickCoins` (every `[data-coins]` counter counts to its new amount; `coinCounter`
+  makes them), `deal` (the reward's cards deal in and flip, the trophy last) and `celebrate` (a won
+  run's floor marks light, then `replay` in the player runs the final board's spark once).
+  **Transition names** are `data-vt` attributes, given as `view-transition-name` only during a
+  transition (one element a name; the lowest `data-vt-rank` wins): `p-<piece id>` on a piece's picture
+  (shop and reward cards, spare pieces rank 0, sell tiles 1, small pictures 2), `card-<id>` and
+  `tile-<id>` on a card for sale and a tile to sell, `board` on the party's board, `place` on the enemy's
+  board, the shop and the event (the map's tapped place opens into it, `markPlace`), `strip` on the
+  run's status line. A new screen part that should keep its identity gets a `data-vt`.
+  **The trophy frame**: in a reward the beaten enemy's own piece (`def.enemy`) comes last, framed in
+  the enemy's colour (`foeColor` in `draw.ts`, picked from its id, proposed) with a "Won from …" tab.
+  **The endings** play on the stage after a fight's last round and before its result dialog
+  (`playEnding` in the player, from `endingOf` in the director, the convention of cues): a win drops
+  the enemy's pieces off its board after a hit-stop, a hard fight the same bigger, a boss's board
+  shatters and, before the last floor, "Floor cleared", the party's bar refills and the new row slides
+  on; a defeat puts the party's sparks out piece by piece and greys its board. The cue kinds are
+  `flash`, `drop`, `gone`, `banner`, `row`, `fade` and `grey`; what they leave (`gone`, `greyed`, the
+  row) stays under the dialog until "See the board" (`clearEnding` in `stage.ts`). A tap or Skip skips
+  it, and the tap is not passed on.
 - **The fight is a stage** (built 2026-12-12; the owner chose a web stage that stays on screen and
   plays a timeline). `stage/stage.ts` holds, from the first arranging screen of a fight until the
   party leaves it, the enemy's card with its board, the ticker, the party's health and board, a
@@ -361,14 +394,20 @@ The spark's path (`pathOf`, in `board.ts`) is depth-first from each source, in t
 through the piece's tabs in the order its `ports` list them (for a copy, the order they were rolled). Each socket takes the spark
 once a round and a piece fires each time one does, so a two-socket piece can appear twice in the
 steps (a loop) and nothing can fire without end. That order is part of the rules: changing it changes
-which branch fires first.
+which branch fires first, when two are reached at the same moment. Each stop (`Visit`) says the cell
+it was entered by (`entry`) and the cell of the piece before that it left from (`exit`), for the timing below.
 
 ## Fights and the enemy's board
 
 Both sides have a board (`Fight.board`, `Fight.foe`). `clash` in `fight.ts` runs both sparks at
-once, by distance (the owner's choice): a spark takes a beat to cross each cell of a piece, a piece
-fires when its spark reaches it (`reachedAt`), every branch of a split runs at once, and the party
-fires first when both sides are reached together. How distance is counted is a proposal. Piece
+once, by distance (the owner's choice): inside a piece the spark spreads from the cell it came in by,
+a beat a cell (the owner's decision of 2026-12-12, "Spread from the socket"), and a branch leaves when
+the spread reaches its tab: a piece is reached the beats after its parent that the parent's cells
+from entry to that tab take, both counted, by the shortest way through the parent's own cells, side to
+side (`crossing` in `spread.ts`; one cell is 1 beat, so a tab beside the socket sends its branch sooner).
+A piece's `takes` is the spread to its farthest cell (`spreadOf`). A piece fires when its spark reaches
+it (`reachedAt`), and the party fires first when both sides are reached together. The details of the
+count are a proposal. Piece
 events carry `time` and `takes`, which the stage's director (`stage/director.ts`) uses to keep the sparks' time. Every effect lands
 as its piece fires (the owner's rule), so block only stops later hits, and the fight ends the
 moment either side reaches 0. Block, weaken, thorns, wards, expose, burn, echoes, jams, cuts and severs end with the round,

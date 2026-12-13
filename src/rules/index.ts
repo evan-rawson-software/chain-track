@@ -1,5 +1,6 @@
 export * from './types';
 export * from './board';
+export * from './spread';
 export * from './copies';
 export * from './fight';
 export * from './foe';

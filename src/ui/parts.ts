@@ -31,16 +31,20 @@ export function coinCounter(run: Run, player: number | null): HTMLElement {
       { class: 'pill strip-coins', title: run.players > 1 ? `Player ${who + 1}'s coins` : 'Coins' },
       run.players > 1 ? ownerDot(who) : null,
       icon('coin'),
-      String(run.purses[who]),
+      coinAmount(run, who),
     );
   }
   return h(
     'span',
     { class: 'pill strip-coins all', title: 'Coins', 'aria-label': run.purses.map((coins, p) => `Player ${p + 1}: ${coins} coins`).join(', ') },
     icon('coin'),
-    run.purses.map((coins, p) => h('span', { class: 'purse' }, ownerDot(p), String(coins))),
+    run.purses.map((_, p) => h('span', { class: 'purse' }, ownerDot(p), coinAmount(run, p))),
   );
 }
+
+/** A player's coins as a number that counts to a new amount when it changes (`tickCoins` in feel.ts). */
+const coinAmount = (run: Run, player: number): HTMLElement =>
+  h('span', { class: 'coin-n', 'data-coins': `${run.seed}:${player}`, 'data-value': run.purses[player] }, String(run.purses[player]));
 
 /** A small dot of a player's colour. */
 const ownerDot = (player: number): HTMLElement => h('span', { class: 'owner-dot', style: `background:${OWNER_COLOR[player]}` });
@@ -105,7 +109,8 @@ export function pieceCard(def: PieceDef, owner: number, ...actions: (HTMLElement
   return h(
     'div',
     { class: `piece-card${def.rare ? ' rare' : ''}`, style: `--pc:${OWNER_COLOR[owner]}` },
-    h('span', { class: 'detail-shape', html: pieceSvg(def, 0, 20) }),
+    // `data-vt`: a piece bought or taken flies from its card to where it goes (feel.ts).
+    h('span', { class: 'detail-shape', 'data-vt': `p-${def.id}`, html: pieceSvg(def, 0, 20) }),
     h(
       'div',
       { class: 'detail-text' },

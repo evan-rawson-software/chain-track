@@ -279,7 +279,9 @@ export function makeFightScreen(app: App, drag: Dragging) {
       ? stage.sparkLayer('party').parentElement!
       : stage.showBoard('party', { board: b, defs: app.defs, view: { steps, links: linksOf(b, app.defs), selected: state.selected, locked: lockedNow(), ...threatViews(f).party } }, NO_MARKS);
     if (!stage.busy) {
-      stage.setBar('party', f.party.health, f.party.maxHealth);
+      // A floor's boss beaten: while its result is open, the bar shows the party healed, as its ending refilled it.
+      const prize = f.result === 'won' && !state.resultClosed ? bossPrize(state.run!, content) : null;
+      stage.setBar('party', prize ? Math.min(f.party.maxHealth, f.party.health + prize.healed) : f.party.health, f.party.maxHealth);
       stage.setBlock('party', f.result === 'ongoing' ? carriedOf(f, 'party').block : 0);
     }
     return stage.partyCard(head, boardLines(b, steps), wrap);
@@ -293,6 +295,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
       // `traced`: the player runs the arranging trace in its spark layer (stage/player.ts, `syncTrace`).
       class: 'board-wrap traced',
       style: `--ratio:${ratioOf(b)}`,
+      'data-vt': 'board',
       html: boardSvg(b, app.defs, { marks: NO_MARKS, steps, links: linksOf(b, app.defs), selected: sel, locked }) + '<div class="spark-layer" aria-hidden="true"></div>',
       onpointerdown: (e: Event) => {
         const uid = (e.target as Element).closest('.pc')?.getAttribute('data-uid');
@@ -346,6 +349,7 @@ export function makeFightScreen(app: App, drag: Dragging) {
                   type: 'button',
                   class: `bench-piece${sel === uid ? ' selected' : ''}`,
                   'data-uid': uid,
+                  'data-vt': `p-${def.id}`,
                   'aria-label': def.name,
                   onpointerdown: (e: Event) => drag.watchForDrag(e as PointerEvent, uid),
                   onclick: (e: Event) => {
@@ -529,6 +533,8 @@ export function makeFightScreen(app: App, drag: Dragging) {
 
   function closeResult(): void {
     state.resultClosed = true;
+    // "See the board": the boards as the fight left them, without what its ending did to them.
+    stage.clearEnding();
     render();
     app.root.querySelector<HTMLElement>('.result button')?.focus();
   }

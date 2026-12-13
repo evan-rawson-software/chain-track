@@ -7,6 +7,7 @@ import { benchPiece, locate, occupancy, onBoard, pathOf, placePiece, rowsGainedB
 import type { OnBoard, Visit } from './board';
 import { changeFoe, foePool, makeFoe } from './foe';
 import { isThreat, mainEffect } from './strength';
+import { crossing, spreadOf } from './spread';
 import type {
   Board,
   Carry,
@@ -404,18 +405,25 @@ function fire(walk: Walk, index: number, marks: Marks, rules: Rules, staggered =
 }
 
 /**
- * When the spark reaches each stop on a path, in beats. It reaches the first
- * piece at 0 and takes a beat to cross each cell of a piece, so a stop is
- * reached once the piece before it has been crossed. A piece that does not
- * fire is crossed all the same. After a split every branch sets off at once.
+ * When the spark reaches each stop on a path, in beats. It reaches the first piece at 0. Inside a piece it spreads from
+ * the cell it came in by, a beat a cell (the owner's decision of 2026-12-12, "Spread from the socket"), and each branch
+ * leaves when the spread reaches the cell of its tab: a stop is reached the beats after its parent was that it takes to
+ * cross the parent from its entry to that tab, counting both cells (spread.ts, `crossing`). So a tab beside the socket
+ * sends its branch sooner. A piece that does not fire is crossed all the same. Every branch sets off as its tab is reached.
  */
 function reachedAt(walk: Walk): number[] {
   const at: number[] = [];
   // A stop's parent always comes before it on the path, so its time is already known.
   walk.path.forEach((visit, i) => {
-    at[i] = visit.parent < 0 ? 0 : at[visit.parent] + walk.pieces.get(walk.path[visit.parent].uid)!.cells.length;
+    const parent = walk.path[visit.parent];
+    at[i] = visit.parent < 0 || !parent ? 0 : at[visit.parent] + crossing(walk.pieces.get(parent.uid)!.cells, parent.entry, visit.exit ?? parent.entry);
   });
   return at;
+}
+
+/** How long each stop's piece takes to be crossed, in beats: the spread from its entry to its farthest cell (`spreadOf`). */
+function spansOf(walk: Walk): number[] {
+  return walk.path.map((visit) => spreadOf(walk.pieces.get(visit.uid)!.cells, visit.entry));
 }
 
 /** Add a piece's jam or cut to the other side's board. Columns and rows that board does not have are dropped. */
@@ -586,6 +594,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
   const boards: Record<SideName, Board> = { party: fight.board, foe: fight.foe };
   /** When each stop on each side's path is reached. */
   const times: Record<SideName, number[]> = { party: reachedAt(walks.party), foe: reachedAt(walks.foe) };
+  const spans: Record<SideName, number[]> = { party: spansOf(walks.party), foe: spansOf(walks.foe) };
   /** Jams and cuts on each side's own board. */
   const marks: Record<SideName, Marks> = { party: NO_MARKS, foe: NO_MARKS };
   const health: Record<SideName, number> = { party: fight.party.health, foe: fight.enemy.health };
@@ -746,7 +755,7 @@ export function clash(fight: Fight, defs: Defs, rules: Rules): Clash {
       side,
       step,
       time: times[side][index],
-      takes: walks[side].pieces.get(fired.uid)!.cells.length,
+      takes: spans[side][index],
       dealt,
       thornsTaken,
       warded,

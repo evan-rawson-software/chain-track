@@ -12,15 +12,16 @@
 // `traceOf`. It is handed to the browser as endless Web Animations, so it costs
 // no frame loop.
 
-import { defOf } from '../../rules';
-import type { Board, Connector, Fight, FightEvent, SideName } from '../../rules';
+import { bossPrize, defOf, resolveChain } from '../../rules';
+import type { Board, Connector, Fight, FightEvent, Run, SideName } from '../../rules';
+import { content } from '../../rules/content';
 import { storeLog } from '../appstate';
 import type { App } from '../appstate';
 import { h } from '../dom';
-import { CELL, MARGIN } from '../draw';
+import { BOARD, BOARD_CELL, CELL, INK, MARGIN } from '../draw';
 import { roundLine, roundSummary } from '../text';
-import { direct, endState, PIECE_BEAT, traceOf } from './director';
-import type { Cue, Tone } from './director';
+import { direct, endingOf, endState, PIECE_BEAT, traceOf } from './director';
+import type { Cue, Ending, Tone } from './director';
 import type { Stage } from './stage';
 
 /** The glow round a spark: the colour of the connector it came in by, bright enough for the navy board. Gold at an entry with no socket known. */
@@ -174,7 +175,10 @@ export function makePlayer(app: App, stage: Stage) {
         sparks.push({ el: make('head', null, 0), until: cue.end });
       }
 
-      /** Light a piece's fill where it should be at time `t`: a bar from left to right over the time the spark takes to cross it. */
+      /**
+       * Light a piece's fill where it should be at time `t`: it spreads out from where the spark came in (the owner's
+       * decision of 2026-12-12) and covers the piece by the time the spark reaches its farthest cell.
+       */
       function light(cue: LightCue, el: SVGGElement, t: number): void {
         touched.add(el);
         el.classList.add('firing');
@@ -182,7 +186,7 @@ export function makePlayer(app: App, stage: Stage) {
         if (reduced) return;
         const wipe = el.querySelector<SVGPathElement>('.wipe');
         if (!wipe) return;
-        const anim = wipe.animate([{ clipPath: 'inset(0 100% 0 0) fill-box' }, { clipPath: 'inset(0 0 0 0) fill-box' }], { duration: Math.max(1, cue.end - cue.at), easing: 'linear', fill: 'forwards' });
+        const anim = wipe.animate(spreadFrames(wipe, cue.from), { duration: Math.max(1, cue.end - cue.at), easing: 'linear', fill: 'forwards' });
         anim.currentTime = t - cue.at;
         fills.get(el)?.cancel();
         fills.set(el, anim);
@@ -351,8 +355,122 @@ export function makePlayer(app: App, stage: Stage) {
         if (!reduced) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.28)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
       }
 
+      // ---- the endings ----
+
+      /** A side's board flashes white as the last hit lands. */
+      function flashBoard(side: SideName, power: number, now: number): void {
+        const el = h('div', { class: 'end-flash' });
+        stage.sparkLayer(side).append(el);
+        const ms = 380;
+        el.animate([{ opacity: 0.35 + 0.5 * power }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+        floats.push({ el, until: now + ms });
+      }
+
+      /** A piece leaves its board: it falls or is thrown, turning and fading. It stays gone (the stage's `gone` mark keeps it so). */
+      function drop(cue: Extract<Cue, { kind: 'drop' }>, t: number): void {
+        const parts = stage.punched(cue.side, cue.uid);
+        if (parts.length === 0) return;
+        const box = parts[0].getBBox();
+        const origin = `${(box.x + box.width / 2).toFixed(1)}px ${(box.y + box.height / 2).toFixed(1)}px`;
+        const duration = Math.max(1, cue.end - cue.at);
+        const away = `translate(${(cue.dx * CELL).toFixed(1)}px, ${(cue.dy * CELL).toFixed(1)}px) rotate(${cue.spin}deg)`;
+        for (const el of parts) {
+          const m = el.transform.baseVal.consolidate()?.matrix;
+          const base = `translate(${m?.e ?? 0}px, ${m?.f ?? 0}px)`;
+          el.style.transformOrigin = origin;
+          const anim = el.animate(
+            [
+              { transform: `${base} translate(0px, 0px) rotate(0deg)`, opacity: 1 },
+              { transform: `${base} translate(0px, ${(-0.12 * CELL).toFixed(1)}px) rotate(${(cue.spin * 0.1).toFixed(1)}deg)`, opacity: 1, offset: 0.18 },
+              { transform: `${base} ${away}`, opacity: 0 },
+            ],
+            { duration, easing: 'cubic-bezier(0.45, 0, 0.85, 0.5)', fill: 'forwards' },
+          );
+          anim.currentTime = Math.min(duration, Math.max(0, t - cue.at));
+        }
+        stage.shadow(cue.side, cue.uid)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: Math.round(duration * 0.3), fill: 'forwards' });
+      }
+
+      /** A piece's spark goes out: the piece dims where it stands. */
+      function fade(side: SideName, uid: string): void {
+        for (const el of stage.punched(side, uid)) el.animate([{ opacity: 1 }, { opacity: 0.4 }], { duration: Math.round(420 / state.speed), easing: 'ease-out', fill: 'forwards' });
+      }
+
+      /** Words over the stage for a while, such as "Floor cleared". */
+      function banner(cue: Extract<Cue, { kind: 'banner' }>, now: number): void {
+        const el = h('div', { class: 'stage-banner', role: 'status' }, h('span', {}, cue.text));
+        stage.overlay.append(el);
+        const ms = Math.max(1, cue.end - cue.at);
+        el.firstElementChild!.animate(
+          [
+            { transform: 'scale(0.5) rotate(-6deg)', opacity: 0 },
+            { transform: 'scale(1.08) rotate(-2deg)', opacity: 1, offset: 0.12 },
+            { transform: 'scale(1) rotate(-2deg)', opacity: 1, offset: 0.2 },
+            { transform: 'scale(1) rotate(-2deg)', opacity: 1, offset: 0.85 },
+            { transform: 'scale(0.96) rotate(-2deg)', opacity: 0 },
+          ],
+          { duration: ms, easing: 'ease-out', fill: 'forwards' },
+        );
+        floats.push({ el, until: now + ms });
+      }
+
+      /** New rows slide onto the bottom of a board: drawn over the page below its picture, and kept until the boards are looked at again. */
+      function row(cue: Extract<Cue, { kind: 'row' }>, t: number): void {
+        const a = stage.onScreen(cue.side, 0, cue.height);
+        const b = stage.onScreen(cue.side, cue.width, cue.height + cue.rows);
+        if (!a || !b) return;
+        const w = cue.width * CELL;
+        const hgt = cue.rows * CELL;
+        let cells = '';
+        for (let y = 0; y < cue.rows; y++) for (let x = 0; x < cue.width; x++) cells += `<rect x="${x * CELL + 3.5}" y="${y * CELL + 3.5}" width="${CELL - 7}" height="${CELL - 7}" rx="8" fill="${BOARD_CELL}"/>`;
+        const el = h('div', {
+          class: 'new-row',
+          style: `left:${a.x.toFixed(1)}px;top:${a.y.toFixed(1)}px;width:${(b.x - a.x).toFixed(1)}px;height:${(b.y - a.y).toFixed(1)}px`,
+          html: `<svg viewBox="-1.5 -1.5 ${w + 3} ${hgt + 3}" width="100%" height="100%"><rect x="0" y="0" width="${w}" height="${hgt}" rx="10" fill="${BOARD}" stroke="${INK}" stroke-width="3"/>${cells}</svg>`,
+        });
+        stage.overlay.append(el);
+        stage.keep(el);
+        const duration = Math.max(1, cue.end - cue.at);
+        const anim = el.animate(
+          [
+            { transform: 'translateY(70%)', opacity: 0 },
+            { transform: 'translateY(-6%)', opacity: 1, offset: 0.7 },
+            { transform: 'translateY(0)', opacity: 1 },
+          ],
+          { duration, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'both' },
+        );
+        anim.currentTime = Math.min(duration, Math.max(0, t - cue.at));
+      }
+
+      /** A board greys once its last spark has gone out. */
+      function grey(side: SideName): void {
+        stage.endMark(side, 'greyed');
+        stage.art(side).animate([{ filter: 'grayscale(0) brightness(1)' }, { filter: 'grayscale(1) brightness(0.8)' }], { duration: Math.round(600 / state.speed), easing: 'ease-out' });
+      }
+
       function startCue(cue: Cue, t: number, now: number): void {
         switch (cue.kind) {
+          case 'flash':
+            flashBoard(cue.side, cue.power, now);
+            break;
+          case 'drop':
+            drop(cue, t);
+            break;
+          case 'gone':
+            stage.endMark(cue.side, 'gone');
+            break;
+          case 'banner':
+            banner(cue, now);
+            break;
+          case 'row':
+            row(cue, t);
+            break;
+          case 'fade':
+            fade(cue.side, cue.uid);
+            break;
+          case 'grey':
+            grey(cue.side);
+            break;
           case 'threat':
             flash(cue, now);
             break;
@@ -527,6 +645,52 @@ export function makePlayer(app: App, stage: Stage) {
     });
   }
 
+  /**
+   * The ending of a fight (2026-12-12, the owner's "tiered endings"): played on the stage after the last round of a fight
+   * and before the result, from the director's `endingOf`. `from` is the run before that round (its boards are the ones
+   * drawn), `to` the run after it. A tap anywhere, or Skip, skips it, and the tap does nothing else. Nothing under reduced motion.
+   */
+  async function playEnding(from: Run, to: Run): Promise<void> {
+    const f = to.fight;
+    if (!f || f.result === 'ongoing' || !stage.on || !from.fight || reducedMotion()) return;
+    const tier = to.encounter?.tier;
+    const prize = f.result === 'won' ? bossPrize(to, content) : null;
+    const ending: Ending = f.result === 'lost' ? 'lost' : tier === 'boss' ? (prize ? 'boss' : 'last') : tier === 'elite' ? 'hard' : 'win';
+    const cues = endingOf({
+      fight: { ...f, board: from.fight.board, foe: from.fight.foe },
+      ending,
+      defs: app.defs,
+      speed: state.speed,
+      climb: prize ? { health: f.party.health + prize.healed, rows: prize.rows } : null,
+    });
+    state.playing = true;
+    state.skip = false;
+    // A tap skips the ending, and the click it makes is not passed on: the result is about to open under the finger.
+    let swallowUntil = 0;
+    const tap = (): void => {
+      state.skip = true;
+      swallowUntil = performance.now() + 600;
+    };
+    const swallow = (e: MouseEvent): void => {
+      if (performance.now() < swallowUntil) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('pointerdown', tap, true);
+    window.addEventListener('click', swallow, true);
+    stage.busy = true;
+    try {
+      await play(cues, false);
+    } finally {
+      stage.busy = false;
+      window.removeEventListener('pointerdown', tap, true);
+      setTimeout(() => window.removeEventListener('click', swallow, true), Math.max(0, swallowUntil - performance.now()));
+      state.playing = false;
+      state.skip = false;
+    }
+  }
+
   // ---- the arranging trace ----
 
   /** The trace running now: where, for which board and size (its key), and its sparks. */
@@ -631,6 +795,43 @@ export function makePlayer(app: App, stage: Stage) {
     return place ? { layer, board: app.board(), place } : null;
   }
 
+  /**
+   * The final board of a won run, replayed (2026-12-12): the arranging trace's spark runs once through every piece of the
+   * board in `wrap` (its picture and a spark layer over it), then is gone. Returns the animations, so a tap can finish them. Nothing under reduced motion.
+   */
+  function replay(wrap: HTMLElement, b: Board, delay = 0): Animation[] {
+    const svg = wrap.querySelector('.board-svg');
+    const layer = wrap.querySelector<HTMLElement>('.spark-layer');
+    if (!svg || !layer || reducedMotion()) return [];
+    const place = placeOver(svg, b);
+    if (!place) return [];
+    const { sparks } = traceOf(b, app.defs, resolveSteps(b));
+    const out: Animation[] = [];
+    for (const s of sparks) {
+      const duration = Math.max(1, s.end);
+      const frames: Keyframe[] = [
+        { offset: 0, opacity: 0, transform: spotOf(place, s.track[0]) },
+        { offset: Math.min(1, s.at / duration), opacity: 0, transform: spotOf(place, s.track[0]) },
+        ...s.track.map((p) => ({ offset: Math.max(0, Math.min(1, p.t / duration)), opacity: 1, transform: spotOf(place, p) })),
+        { offset: 1, opacity: 0, transform: spotOf(place, s.track[s.track.length - 1]) },
+      ];
+      const el = h(
+        'div',
+        { class: 'spark trace replay', style: `--glow:${GLOW[s.glow ?? 'gold']};--cell:${place.cell.toFixed(1)}px;--power:${s.power.toFixed(2)}` },
+        h('div', { class: 'spark-glow' }),
+        h('div', { class: 'spark-core' }),
+      );
+      layer.append(el);
+      const anim = el.animate(frames, { duration, delay, easing: 'linear', fill: 'both' });
+      anim.finished.then(() => el.remove(), () => el.remove());
+      out.push(anim);
+    }
+    return out;
+  }
+
+  /** The spark's steps on a board on its own, for the replay. */
+  const resolveSteps = (b: Board) => resolveChain(b, app.defs, content.rules);
+
   // A window that changes size moves the board's cells: the trace follows.
   let resized = 0;
   window.addEventListener('resize', () => {
@@ -638,7 +839,26 @@ export function makePlayer(app: App, stage: Stage) {
     resized = requestAnimationFrame(syncTrace);
   });
 
-  return { playRound, syncTrace };
+  return { playRound, playEnding, syncTrace, replay };
+}
+
+/**
+ * The fill of a piece spreading out from `from` (in cells from the piece's top-left corner): a circle about that point,
+ * in the piece's own units, growing until it covers the whole outline, tabs and all.
+ */
+function spreadFrames(wipe: SVGGraphicsElement, from: { x: number; y: number }): Keyframe[] {
+  const box = wipe.getBBox();
+  const cx = from.x * CELL - box.x;
+  const cy = from.y * CELL - box.y;
+  const r = Math.max(...[[0, 0], [box.width, 0], [0, box.height], [box.width, box.height]].map(([x, y]) => Math.hypot(x - cx, y - cy)));
+  const at = `at ${cx.toFixed(1)}px ${cy.toFixed(1)}px`;
+  return [{ clipPath: `circle(0px ${at}) fill-box` }, { clipPath: `circle(${Math.ceil(r)}px ${at}) fill-box` }];
+}
+
+/** Where a point of a board is in a layer laid over it, as a transform. */
+function spotOf(place: Place, p: Point): string {
+  const at = place.at(p.x, p.y);
+  return `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
 }
 
 /** The box of some lines on a board, in its layer's pixels. */

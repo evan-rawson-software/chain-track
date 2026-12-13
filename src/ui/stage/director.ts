@@ -20,15 +20,12 @@
 // The arranging trace (`traceOf`) is the same spark run through a board on its
 // own, with no amounts and nothing about the enemy.
 
-import { carriedOf, linksOf, onBoard, pathOf, STEP } from '../../rules';
-import type { Board, ChainStep, Connector, Defs, EffectResult, Fight, FightEvent, FightResult, Line, Marks, Port, SideName } from '../../rules';
-import { DEPTH } from '../draw';
+import { carriedOf, crossing, onBoard, pathOf, spreadFrom, spreadOf, STEP } from '../../rules';
+import type { Board, ChainStep, Connector, Defs, EffectResult, Fight, FightEvent, FightResult, Line, Marks, OnBoard, SideName, Visit } from '../../rules';
 
 /** How long the spark takes to cross one cell of a piece at normal speed, in milliseconds. */
 export const PIECE_BEAT = 480;
 
-/** How long the spark takes to run along a link from one piece into the next, as a share of a beat. */
-export const HOP = 0.3;
 
 /** How long the words for fatigue and for the end of the fight stay up, in milliseconds at normal speed. */
 export const LINGER = 1100;
@@ -95,8 +92,11 @@ export type Cue =
     }
   /** A short fading trail behind spark `spark`, `length` milliseconds of its way long. Left out under reduced motion. */
   | { kind: 'trail'; at: number; end: number; side: SideName; spark: number; length: number }
-  /** A piece fires: its fill runs from left to right until `end`, the time the spark takes to cross it. */
-  | { kind: 'light'; at: number; end: number; side: SideName; uid: string }
+  /**
+   * A piece fires: its fill spreads out from where the spark came in (`from`, in cells from the piece's own top-left
+   * corner) until `end`, the time the spark takes to reach its farthest cell (the owner's decision of 2026-12-12).
+   */
+  | { kind: 'light'; at: number; end: number; side: SideName; uid: string; from: { x: number; y: number } }
   /** A piece punches as it fires (squash and stretch), each a little harder than the last on its board: `power`, 0 to 1. Left out under reduced motion. */
   | { kind: 'punch'; at: number; side: SideName; uid: string; power: number }
   /**
@@ -157,6 +157,24 @@ export type Cue =
   | { kind: 'fatigue'; at: number; side: SideName; amount: number }
   /** The fight is over. */
   | { kind: 'result'; at: number; result: FightResult }
+  // ---- the endings (2026-12-12, screen feel: `endingOf`), played after the last round and before the result ----
+  /** A side's board flashes white as the last hit lands (`power`, 0 to 1). */
+  | { kind: 'flash'; at: number; side: SideName; power: number }
+  /**
+   * A piece leaves its board: it falls off (an ordinary or hard fight) or is thrown out (a boss's board shatters), moving
+   * `dx`, `dy` cells and turning `spin` degrees until `end`, fading as it goes.
+   */
+  | { kind: 'drop'; at: number; end: number; side: SideName; uid: string; dx: number; dy: number; spin: number }
+  /** Every piece has left a side's board: it stays empty until the boards are looked at again ("See the board"). */
+  | { kind: 'gone'; at: number; side: SideName }
+  /** Words over the stage until `end`, such as "Floor cleared". */
+  | { kind: 'banner'; at: number; end: number; text: string }
+  /** New rows slide onto the bottom of a side's board, which is `width` by `height` cells, until `end`. */
+  | { kind: 'row'; at: number; end: number; side: SideName; width: number; height: number; rows: number }
+  /** A piece's spark goes out: the piece dims, quietly. */
+  | { kind: 'fade'; at: number; side: SideName; uid: string }
+  /** A side's board greys, once its last spark has gone out. */
+  | { kind: 'grey'; at: number; side: SideName }
   /** The round is over: everything stops. Always the last cue. */
   | { kind: 'end'; at: number };
 
@@ -194,10 +212,19 @@ export function direct(input: DirectorInput): Cue[] {
   const flight = calm ? 0 : ms(FLIGHT);
 
   // ---- the sparks: where each piece event sits on its board's path ----
+  /** Where each piece's fill spreads from: the edge the spark came in across, in cells from the piece's top-left corner. */
+  const fillFrom = new Map<PieceEvent, { x: number; y: number }>();
   for (const side of ['party', 'foe'] as SideName[]) {
     const board = side === 'party' ? fight.board : fight.foe;
     const mine = events.filter((ev): ev is PieceEvent => ev.type === 'piece' && ev.side === side);
     cues.push(...sparksFor(board, input.defs, mine, side, ms, cues.filter((c) => c.kind === 'spark').length, calm ? 0 : Math.round(TRAIL / speed), !calm));
+    const { path, times, entries, pieces } = visitsOf(board, input.defs);
+    claim(mine, path, times).forEach((n, e) => {
+      const piece = pieces.get(mine[e].step.uid);
+      if (n < 0 || !piece) return;
+      const at = entries[n].point ?? { x: path[n].entry.x + 0.5, y: path[n].entry.y + 0.5 };
+      fillFrom.set(mine[e], { x: at.x - piece.placed.x, y: at.y - piece.placed.y });
+    });
   }
 
   // ---- the moments: what is shown together, at the times the playback has always kept ----
@@ -293,7 +320,7 @@ export function direct(input: DirectorInput): Cue[] {
     for (const ev of moment) {
       const target: SideName = ev.side === 'party' ? 'foe' : 'party';
       if (ev.step.fired) {
-        cues.push({ kind: 'light', at: t, end: ms(ev.time + ev.takes), side: ev.side, uid: ev.step.uid });
+        cues.push({ kind: 'light', at: t, end: ms(ev.time + ev.takes), side: ev.side, uid: ev.step.uid, from: fillFrom.get(ev) ?? { x: 0, y: 0.5 } });
         // Each piece punches a little harder than the one before it on its board.
         if (!calm) cues.push({ kind: 'punch', at: t, side: ev.side, uid: ev.step.uid, power: Math.min(1, 0.15 + 0.085 * fired[ev.side]) });
         fired[ev.side] += 1;
@@ -428,13 +455,8 @@ export function traceOf(
   steps: ChainStep[],
   beat = TRACE_BEAT,
 ): { sparks: Extract<Cue, { kind: 'spark' }>[]; period: number; lines: { points: { x: number; y: number }[]; power: number }[] } {
-  const path = pathOf(board, defs);
-  const cells = new Map(onBoard(board, defs).map((p) => [p.uid, p.cells.length]));
-  // When the spark reaches each stop, in beats: a beat a cell of the pieces before it (as the rules count it).
-  const at: number[] = [];
-  path.forEach((visit, n) => {
-    at[n] = visit.parent < 0 ? 0 : at[visit.parent] + (cells.get(path[visit.parent].uid) ?? 1);
-  });
+  // When the spark reaches each stop, in beats, as the rules count it: it spreads through a piece from its socket.
+  const { path, times: at, entries, pieces } = visitsOf(board, defs);
   const events: PieceEvent[] = path.map((visit, n) => {
     const step = steps[n]?.uid === visit.uid ? steps[n] : undefined;
     return {
@@ -442,7 +464,7 @@ export function traceOf(
       side: 'party',
       step: { uid: visit.uid, fired: true, charge: step?.charge ?? 0, results: [] },
       time: at[n],
-      takes: cells.get(visit.uid) ?? 1,
+      takes: spreadOf(pieces.get(visit.uid)!.cells, visit.entry),
       dealt: 0,
       thornsTaken: 0,
       warded: 0,
@@ -457,97 +479,211 @@ export function traceOf(
   });
   const sparks = sparksFor(board, defs, events, 'party', (beats) => Math.round(beats * beat), 0, 0, false).filter((c): c is Extract<Cue, { kind: 'spark' }> => c.kind === 'spark');
   const last = Math.max(0, ...sparks.map((s) => s.end));
-  // The still path: each spark comes in through its link at the moment its piece is reached.
+  // The still path: for each stop, from the middle of the piece before, across the link, to its own middle.
   const middles = middlesOf(board, defs);
-  const lines = sparks.length === path.length
-    ? sparks.map((s, n) => {
-        const visit = path[n];
-        const link = s.track.find((p) => p.t === Math.round(at[n] * beat));
-        const from = visit.parent >= 0 ? middles.get(path[visit.parent].uid) : undefined;
-        const points = [from, link ? { x: link.x, y: link.y } : undefined, middles.get(visit.uid)].filter((p): p is { x: number; y: number } => p !== undefined);
-        return { points, power: s.power };
-      })
-    : [];
+  const lines = path.map((visit, n) => {
+    const from = visit.parent >= 0 ? middles.get(path[visit.parent].uid) : undefined;
+    const points = [from, entries[n].point ?? undefined, middles.get(visit.uid)].filter((p): p is { x: number; y: number } => p !== undefined);
+    return { points, power: powerOf(steps[n]?.uid === visit.uid ? steps[n].charge : 0) };
+  });
   return { sparks, period: sparks.length > 0 ? last + TRACE_REST : 0, lines };
+}
+
+// ---- the endings ----
+
+/**
+ * How a fight ended, for the short show after its last round and before its result (2026-12-12, the owner's "tiered
+ * endings"; how each looks is proposed): an ordinary fight won, a hard one, a floor's boss, the last boss, or a defeat.
+ */
+export type Ending = 'win' | 'hard' | 'boss' | 'last' | 'lost';
+
+/** The endings' times, in milliseconds at normal speed. Proposed. */
+export const ENDING = {
+  /** The hit-stop as the last hit lands. */
+  stop: { win: 120, hard: 200, boss: 260, last: 300, lost: 0 } as Record<Ending, number>,
+  /** How long a piece takes to fall off its board, and to be thrown out when a boss's board shatters. */
+  drop: 560,
+  shatter: 700,
+  /** At most this long between one piece falling and the next, and all of them start falling within `spread`. */
+  gap: 90,
+  spread: 720,
+  /** A defeat: the same for the party's sparks going out, one piece after another along the path. */
+  fadeGap: 120,
+  fadeSpread: 960,
+  /** After a floor's boss: "Floor cleared" from `banner` for `bannerFor`, the bar refilling at `refill`, the new row at `row` for `rowFor`. */
+  banner: 1000,
+  bannerFor: 1700,
+  refill: 1350,
+  row: 1700,
+  rowFor: 700,
+  /** How long the show lingers once the last thing has happened. */
+  rest: 200,
+};
+
+export interface EndingInput {
+  /** The fight after its last round. */
+  fight: Fight;
+  ending: Ending;
+  defs: Defs;
+  /** 1 for normal speed, 2 for double. Every time is divided by it. */
+  speed?: number;
+  /** Someone has asked for less motion: no ending is shown at all. */
+  reducedMotion?: boolean;
+  /** After a floor's boss that is not the last: the party's health once healed, and the rows its board gains. */
+  climb?: { health: number; rows: number } | null;
+}
+
+/**
+ * The cues of an ending, from its start (time 0), in time order and ending with `end`. A win: the last hit holds still
+ * and the enemy's pieces fall off its board, last fired first; a hard fight the same, bigger, with a shake; a boss: its
+ * board shatters, then, before the last floor, "Floor cleared", the party's bar refills and its new row slides on; a
+ * defeat: the party's sparks go out piece by piece along its path, and the board greys. Nothing under reduced motion.
+ */
+export function endingOf(input: EndingInput): Cue[] {
+  const speed = input.speed ?? 1;
+  const ms = (t: number) => Math.round(t / speed);
+  const { fight, ending, defs } = input;
+  if (input.reducedMotion) return [{ kind: 'end', at: 0 }];
+  const cues: Cue[] = [];
+  const side: SideName = ending === 'lost' ? 'party' : 'foe';
+  const board = side === 'party' ? fight.board : fight.foe;
+  const middles = middlesOf(board, defs);
+  // The pieces in the order of the path, then any the spark does not reach.
+  const order = [...new Set([...pathOf(board, defs).map((v) => v.uid), ...board.placed.map((p) => p.uid)])].filter((uid) => middles.has(uid));
+  let t = 0;
+  if (ending === 'lost') {
+    // Quietly: no flash, no shake. Each piece's spark goes out where it stands, then the board greys.
+    const gap = order.length > 0 ? Math.min(ENDING.fadeGap, ENDING.fadeSpread / order.length) : 0;
+    order.forEach((uid, k) => {
+      const at = ms(200 + k * gap);
+      cues.push({ kind: 'fade', at, side, uid });
+      cues.push({ kind: 'puff', at, side, ...middles.get(uid)!, why: 'cut' });
+    });
+    t = ms(200 + order.length * gap + 300);
+    cues.push({ kind: 'grey', at: t, side });
+    t += ms(500);
+  } else {
+    const big = ending === 'win' ? 0.5 : 1;
+    cues.push({ kind: 'flash', at: 0, side, power: big });
+    cues.push({ kind: 'hold', at: 0, ms: ms(ENDING.stop[ending]) });
+    if (ending !== 'win') cues.push({ kind: 'shake', at: 0, side, power: ending === 'hard' ? 0.8 : 1 });
+    const from = ENDING.stop[ending] + 20;
+    if (ending === 'boss' || ending === 'last') {
+      // The board shatters: every piece is thrown out from the middle of the board at once.
+      const mid = { x: board.width / 2, y: board.height / 2 };
+      order.forEach((uid, k) => {
+        const m = middles.get(uid)!;
+        const v = { x: m.x - mid.x, y: m.y - mid.y };
+        const len = Math.hypot(v.x, v.y) || 1;
+        const far = 3 + 1.5 * (k % 2);
+        const way = len < 0.25 ? { x: k % 2 === 0 ? 1 : -1, y: -1 } : { x: v.x / len, y: v.y / len };
+        cues.push({ kind: 'drop', at: ms(from), end: ms(from + ENDING.shatter), side, uid, dx: way.x * far, dy: way.y * far, spin: (k % 2 === 0 ? 1 : -1) * (30 + (k % 4) * 12) });
+      });
+      t = ms(from + ENDING.shatter);
+    } else {
+      // The pieces fall off, the last to fire first, as the spark dies back along the path.
+      const hard = ending === 'hard';
+      const fall = [...order].reverse();
+      const gap = fall.length > 0 ? Math.min(ENDING.gap, ENDING.spread / fall.length) : 0;
+      fall.forEach((uid, k) => {
+        const at = from + k * gap;
+        cues.push({ kind: 'drop', at: ms(at), end: ms(at + ENDING.drop), side, uid, dx: ((k % 3) - 1) * (hard ? 0.6 : 0.35), dy: hard ? 3.4 : 2.6, spin: (k % 2 === 0 ? 1 : -1) * (hard ? 28 : 14) });
+      });
+      t = ms(from + Math.max(0, fall.length - 1) * gap + ENDING.drop);
+    }
+    cues.push({ kind: 'gone', at: t, side });
+    const climb = ending === 'boss' ? input.climb : null;
+    if (climb) {
+      cues.push({ kind: 'banner', at: ms(ENDING.banner), end: ms(ENDING.banner + ENDING.bannerFor), text: 'Floor cleared' });
+      const max = fight.party.maxHealth;
+      const health = Math.min(max, climb.health);
+      if (health > fight.party.health) {
+        const gain = health - fight.party.health;
+        cues.push({ kind: 'bar', at: ms(ENDING.refill), side: 'party', health, max });
+        cues.push({ kind: 'float', at: ms(ENDING.refill), side: 'party', text: `+${gain}`, tone: 'mend', size: Math.min(1, gain / max / FULL), place: health / max });
+      }
+      if (climb.rows > 0) cues.push({ kind: 'row', at: ms(ENDING.row), end: ms(ENDING.row + ENDING.rowFor), side: 'party', width: fight.board.width, height: fight.board.height, rows: climb.rows });
+      t = Math.max(t, ms(ENDING.banner + ENDING.bannerFor));
+    }
+    t += ms(ENDING.rest);
+  }
+  cues.push({ kind: 'end', at: t });
+  return cues.map((cue, n) => ({ cue, n })).sort((a, b) => a.cue.at - b.cue.at || a.n - b.n).map((x) => x.cue);
 }
 
 const EMPTY: Marks = { jamColumns: [], jamRows: [], cutColumns: [], cutRows: [] };
 
 /**
  * The cues that leave the stage as the round left it, all at time 0: for each side the last bar, block counter, marks
- * and tally, the last words, the summary, and the end. What only moves (sparks, fills, numbers, bolts) is left out. For Skip.
+ * and tally (and, for an ending, an emptied or greyed board and its new rows), the last words, the summary, and the end. What only moves (sparks, fills, numbers, bolts) is left out. For Skip.
  */
 export function endState(cues: Cue[]): Cue[] {
   const last = new Map<string, Cue>();
   for (const cue of cues) {
-    if (cue.kind === 'bar' || cue.kind === 'block' || cue.kind === 'marks' || cue.kind === 'tally') last.set(`${cue.kind} ${cue.side}`, cue);
+    if (cue.kind === 'bar' || cue.kind === 'block' || cue.kind === 'marks' || cue.kind === 'tally' || cue.kind === 'gone' || cue.kind === 'grey' || cue.kind === 'row') last.set(`${cue.kind} ${cue.side}`, cue);
     else if (cue.kind === 'ticker' || cue.kind === 'result' || cue.kind === 'summary') last.set(cue.kind, cue);
   }
   return [...last.values(), { kind: 'end', at: 0 } as Cue].map((cue) => ({ ...cue, at: 0 }));
 }
 
+/** Where the spark comes into each stop on a path: a point on its board, in cells, and the connector it came by. */
+interface Entry {
+  point: { x: number; y: number } | null;
+  glow: Connector | null;
+}
+
 /**
- * The spark cues for one board: one for each piece event, placed on the path. A piece's spark starts on the piece
- * before it, a hop before it is reached, runs along the link into its socket, then rides the leading edge of its fill.
- * Where a piece leads on to others, its own spark stops a hop before the end and theirs carry on from there, so at
- * a split one spark becomes two.
+ * Each stop on a board's path, when the spark reaches it (in beats, as the rules count it: `reachedAt` in fight.ts) and
+ * where it comes in: at an entry's edge, or across the edge between the tab of the piece before and its socket.
+ */
+export function visitsOf(board: Board, defs: Defs): { path: Visit[]; times: number[]; entries: Entry[]; pieces: Map<string, OnBoard> } {
+  const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
+  const path = pathOf(board, defs);
+  const times: number[] = [];
+  path.forEach((visit, n) => {
+    const parent = path[visit.parent];
+    times[n] = visit.parent < 0 || !parent ? 0 : times[visit.parent] + crossing(pieces.get(parent.uid)!.cells, parent.entry, visit.exit ?? parent.entry);
+  });
+  const entries = path.map((visit): Entry => {
+    const piece = pieces.get(visit.uid)!;
+    const socketAt = (side: keyof typeof STEP) => piece.ports.find((p) => p.kind === 'socket' && p.x === visit.entry.x && p.y === visit.entry.y && p.side === side);
+    if (visit.parent < 0 || !visit.exit) {
+      // In from an entry: the source the piece's socket faces.
+      const source = board.sources.find((s) => s.x === visit.entry.x && s.y === visit.entry.y && socketAt(s.side));
+      return { point: source ? edgePoint(source.x, source.y, source.side) : null, glow: source ? socketAt(source.side)!.type : null };
+    }
+    // Across the edge between the tab's cell and the socket's cell.
+    const from = visit.exit;
+    const parent = pieces.get(path[visit.parent].uid)!;
+    const side = (Object.keys(STEP) as (keyof typeof STEP)[]).find((k) => from.x + STEP[k].dx === visit.entry.x && from.y + STEP[k].dy === visit.entry.y);
+    const tab = side ? parent.ports.find((p) => p.kind === 'tab' && p.x === from.x && p.y === from.y && p.side === side) : undefined;
+    return { point: side ? edgePoint(from.x, from.y, side) : null, glow: tab?.type ?? null };
+  });
+  return { path, times, entries, pieces };
+}
+
+/** Which stop on the path each event is: the first one not yet claimed of that piece, reached at the event's time. */
+function claim(events: PieceEvent[], path: Visit[], times: number[]): number[] {
+  const claimed = new Set<number>();
+  return events.map((ev) => {
+    const n = path.findIndex((visit, k) => visit.uid === ev.step.uid && !claimed.has(k) && times[k] === ev.time);
+    if (n >= 0) claimed.add(n);
+    return n;
+  });
+}
+
+/**
+ * The spark cues for one board (the owner's decision of 2026-12-12, "Spread from the socket"). The spark comes into a
+ * piece across the edge of the socket that took it and spreads through the piece from that cell: towards each tab that
+ * leads on, a spark of its own, all at once, cell by cell by the shortest way (`route`), a beat a cell, leaving across
+ * the tab's edge as the next piece is reached, where that piece's sparks carry on. Into a piece that leads nowhere it
+ * runs to the piece's farthest cell. So at a split one spark becomes two, and none runs back.
  */
 function sparksFor(board: Board, defs: Defs, events: PieceEvent[], side: SideName, ms: (beats: number) => number, firstId: number, trail: number, puffs: boolean): Cue[] {
   if (events.length === 0) return [];
-  const pieces = new Map(onBoard(board, defs).map((p) => [p.uid, p]));
-  const path = pathOf(board, defs);
-  const links = linksOf(board, defs);
-  // Each event is a visit on the path: the first unclaimed visit of that piece whose parent was crossed just as it was reached.
-  const visitOf: number[] = [];
-  const eventOf = new Map<number, PieceEvent>();
-  for (const ev of events) {
-    const found = path.findIndex((visit, n) => {
-      if (visit.uid !== ev.step.uid || eventOf.has(n)) return false;
-      if (visit.parent < 0) return ev.time === 0;
-      const parent = eventOf.get(visit.parent);
-      return parent !== undefined && parent.time + parent.takes === ev.time;
-    });
-    visitOf.push(found);
-    if (found >= 0) eventOf.set(found, ev);
-  }
-  const leadsOn = new Set<number>();
-  for (const n of eventOf.keys()) if (path[n].parent >= 0) leadsOn.add(path[n].parent);
-  /** Links already taken from each visit, so a piece with two tabs into one piece uses each once. */
-  const taken = new Map<number, Set<number>>();
-
-  // Where the spark comes into each piece: an entry's edge or the link from the piece before, and that connector.
-  const entries = new Map<number, { point: { x: number; y: number } | null; glow: Connector | null }>();
-  events.forEach((ev, e) => {
-    const n = visitOf[e];
-    const piece = pieces.get(ev.step.uid);
-    if (n < 0 || !piece) return;
-    const visit = path[n];
-    if (visit.parent < 0) {
-      // In from an entry: the source the piece's socket faces.
-      const source = board.sources.find((s) => piece.ports.some((p) => p.kind === 'socket' && p.x === s.x && p.y === s.y && p.side === s.side));
-      const socket = source && piece.ports.find((p) => p.kind === 'socket' && p.x === source.x && p.y === source.y && p.side === source.side);
-      entries.set(n, { point: source ? edgePoint(source.x, source.y, source.side) : null, glow: socket?.type ?? null });
-      return;
-    }
-    const parent = pieces.get(eventOf.get(visit.parent)!.step.uid)!;
-    const used = taken.get(visit.parent) ?? new Set<number>();
-    taken.set(visit.parent, used);
-    const link = links.map((l, k) => ({ l, k })).find(({ l, k }) => l.from === parent.uid && l.to === piece.uid && !used.has(k));
-    if (link) used.add(link.k);
-    entries.set(n, {
-      point: link ? edgePoint(link.l.x, link.l.y, link.l.side) : null,
-      glow: link ? (parent.ports.find((p) => p.kind === 'tab' && p.x === link.l.x && p.y === link.l.y && p.side === link.l.side)?.type ?? null) : null,
-    });
-  });
-  /** How the spark crosses each piece: in at the height it came in, out at the height of the first link it leaves by. */
-  const ride = (n: number, share: number): { x: number; y: number } => {
-    const piece = pieces.get(path[n].uid)!;
-    const into = entries.get(n)?.point?.y;
-    const child = [...entries.keys()].find((m) => path[m].parent === n && entries.get(m)!.point);
-    const out = child !== undefined ? entries.get(child)!.point!.y : into;
-    return fillEdge(piece.cells, share, into, out, piece.ports);
-  };
-
+  const { path, times, entries, pieces } = visitsOf(board, defs);
+  const visitOf = claim(events, path, times);
+  const reached = new Set(visitOf.filter((n) => n >= 0));
   const cues: Cue[] = [];
   let id = firstId;
   events.forEach((ev, e) => {
@@ -556,32 +692,28 @@ function sparksFor(board: Board, defs: Defs, events: PieceEvent[], side: SideNam
     if (n < 0 || !piece) return;
     const visit = path[n];
     const at = ev.time;
-    const hop = Math.min(HOP, ev.takes / 2);
-    const track: TrackPoint[] = [];
-    const entry = entries.get(n)!;
-    let start = at;
-    if (visit.parent >= 0) {
-      // Along the link from the piece before: from its fill's edge, through the tab, into this piece's socket.
-      const parentEv = eventOf.get(visit.parent)!;
-      const parentHop = Math.min(HOP, parentEv.takes / 2);
-      start = at - parentHop;
-      track.push({ t: ms(start), ...ride(visit.parent, (parentEv.takes - parentHop) / parentEv.takes) });
+    const entry = entries[n];
+    const spread = spreadFrom(piece.cells, visit.entry);
+    const farthest = piece.cells[spread.indexOf(Math.max(...spread))];
+    // One way for each piece this one leads on to (that is reached this round), or to its farthest cell.
+    const kids = path.map((v, m) => ({ v, m })).filter(({ v, m }) => v.parent === n && reached.has(m) && v.exit);
+    const ways = kids.length > 0 ? kids.map(({ v, m }) => ({ to: v.exit!, out: entries[m].point, end: times[m] })) : [{ to: farthest, out: null, end: at + ev.takes }];
+    for (const way of ways) {
+      const cells = route(piece.cells, visit.entry, way.to);
+      const track: TrackPoint[] = [];
+      if (entry.point) track.push({ t: ms(at), ...entry.point });
+      cells.forEach((c, i) => track.push({ t: ms(at + i + 0.5), x: c.x + 0.5, y: c.y + 0.5 }));
+      const last = cells[cells.length - 1];
+      track.push({ t: ms(way.end), ...(way.out ?? { x: last.x + 0.5, y: last.y + 0.5 }) });
+      const sparkId = id++;
+      const end = ms(way.end);
+      // The trail comes first, so that the spark is drawn with it.
+      if (trail > 0) cues.push({ kind: 'trail', at: ms(at), end, side, spark: sparkId, length: trail });
+      cues.push({ kind: 'spark', at: ms(at), end, side, id: sparkId, uid: piece.uid, track: tidy(track), dim: !ev.step.fired && ev.step.skipped !== 'fuse', glow: entry.glow, power: powerOf(ev.step.charge) });
     }
-    if (entry.point) track.push({ t: ms(at), ...entry.point });
-    // Across the piece on the leading edge of its fill, from a hop in; to its right edge, or a hop short where the spark goes on.
-    const until = leadsOn.has(n) ? ev.takes - hop : ev.takes;
-    const from = Math.min(hop, until);
-    // A point every half column, so the spark follows the piece's shape.
-    const steps = Array.from({ length: columnsOf(piece.cells).width * 2 }, (_, k) => ((k + 1) / (columnsOf(piece.cells).width * 2)) * ev.takes);
-    for (const b of [from, ...steps.filter((b) => b > from && b < until), until]) track.push({ t: ms(at + b), ...ride(n, b / ev.takes) });
-    const sparkId = id++;
-    const end = ms(at + until);
-    // The trail comes first, so that the spark is drawn with it.
-    if (trail > 0) cues.push({ kind: 'trail', at: ms(start), end, side, spark: sparkId, length: trail });
-    cues.push({ kind: 'spark', at: ms(start), end, side, id: sparkId, uid: piece.uid, track: tidy(track), dim: !ev.step.fired && ev.step.skipped !== 'fuse', glow: entry.glow, power: powerOf(ev.step.charge) });
-    // Where the spark loses its Charge: going into a cut piece, and leaving a severed one.
+    // Where the spark loses its Charge: going into a cut piece, and at the far end of a severed one.
     if (puffs && ev.step.broke === 'cut' && entry.point) cues.push({ kind: 'puff', at: ms(at), side, ...entry.point, why: 'cut' });
-    if (puffs && ev.step.severed) cues.push({ kind: 'puff', at: ms(at + ev.takes), side, ...ride(n, 1), why: 'sever' });
+    if (puffs && ev.step.severed) cues.push({ kind: 'puff', at: ms(at + ev.takes), side, x: farthest.x + 0.5, y: farthest.y + 0.5, why: 'sever' });
   });
   return cues;
 }
@@ -591,37 +723,29 @@ function edgePoint(x: number, y: number, side: keyof typeof STEP): { x: number; 
   return { x: x + 0.5 + STEP[side].dx / 2, y: y + 0.5 + STEP[side].dy / 2 };
 }
 
-/** The bounds of a piece, and for each of its columns the middles of its top and bottom cells there. */
-function columnsOf(cells: { x: number; y: number }[]): { left: number; width: number; top: number[]; bottom: number[] } {
-  const left = Math.min(...cells.map((c) => c.x));
-  const width = Math.max(...cells.map((c) => c.x)) - left + 1;
-  const top: number[] = [];
-  const bottom: number[] = [];
-  for (let k = 0; k < width; k++) {
-    const ys = cells.filter((c) => c.x === left + k).map((c) => c.y + 0.5);
-    // A column with no cell (a piece with a gap) takes the one before it.
-    top.push(ys.length > 0 ? Math.min(...ys) : top[k - 1] ?? Math.min(...cells.map((c) => c.y + 0.5)));
-    bottom.push(ys.length > 0 ? Math.max(...ys) : bottom[k - 1] ?? Math.max(...cells.map((c) => c.y + 0.5)));
-  }
-  return { left, width, top, bottom };
-}
-
 /**
- * Where the spark is on the leading edge of a piece's fill, `share` of the way across. The fill runs across the
- * piece's whole outline, so it starts at the tip of a tab sticking out on the left and ends at the tip of one on the
- * right (`ports`). The spark moves from the height it came in at (`into`) to the height it leaves at (`out`), kept
- * inside the piece's cells in the column it is crossing. With neither, it keeps to the middle of the column.
+ * The cells the spark crosses inside a piece from `from` to `to`, both counted, by the shortest way through the
+ * piece's own cells, side to side (the rules' `crossing` counts the same cells). Where there are several shortest
+ * ways, it keeps straight on first.
  */
-export function fillEdge(cells: { x: number; y: number }[], share: number, into?: number, out?: number, ports: Port[] = []): { x: number; y: number } {
-  const { left, width, top, bottom } = columnsOf(cells);
-  const tabs = ports.filter((p) => p.kind === 'tab');
-  const from = Math.min(left, ...tabs.filter((p) => p.side === 'W').map((p) => p.x - DEPTH));
-  const to = Math.max(left + width, ...tabs.filter((p) => p.side === 'E').map((p) => p.x + 1 + DEPTH));
-  const s = Math.max(0, Math.min(1, share));
-  const x = from + s * (to - from);
-  const k = Math.max(0, Math.min(width - 1, Math.floor(x - left)));
-  const wanted = into === undefined ? (top[k] + bottom[k]) / 2 : into + ((out ?? into) - into) * s;
-  return { x, y: Math.max(top[k], Math.min(bottom[k], wanted)) };
+export function route(cells: { x: number; y: number }[], from: { x: number; y: number }, to: { x: number; y: number }): { x: number; y: number }[] {
+  const key = (c: { x: number; y: number }) => `${c.x},${c.y}`;
+  const inside = new Set(cells.map(key));
+  if (!inside.has(key(from)) || !inside.has(key(to))) return [from];
+  const back = new Map<string, { x: number; y: number } | null>([[key(from), null]]);
+  const queue = [from];
+  for (let q = 0; q < queue.length && !back.has(key(to)); q++) {
+    const c = queue[q];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = { x: c.x + dx, y: c.y + dy };
+      if (!inside.has(key(n)) || back.has(key(n))) continue;
+      back.set(key(n), c);
+      queue.push(n);
+    }
+  }
+  const out: { x: number; y: number }[] = [];
+  for (let c: { x: number; y: number } | null | undefined = to; c; c = back.get(key(c))) out.unshift(c);
+  return out;
 }
 
 /** Drop points that come at the same time as the one before. */

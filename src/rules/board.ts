@@ -193,6 +193,10 @@ export interface Visit {
   uid: string;
   /** The stop it came from, as an index into the path. -1 when it came from a source. */
   parent: number;
+  /** The cell of this piece whose socket took the spark (2026-12-12: the spark spreads through the piece from here). */
+  entry: { x: number; y: number };
+  /** The cell of the piece before whose tab the spark left by, to come here. Unset when it came from a source. */
+  exit?: { x: number; y: number };
 }
 
 /**
@@ -215,19 +219,20 @@ export function pathOf(board: Board, defs: Defs): Visit[] {
   /** Sockets that have taken the spark this round, as "uid|x,y,side". */
   const used = new Set<string>();
 
-  const enter = (uid: string, socket: string, parent: number): void => {
+  const enter = (uid: string, socket: string, parent: number, exit?: { x: number; y: number }): void => {
     const key = `${uid}|${socket}`;
     if (used.has(key)) return;
     used.add(key);
     const index = path.length;
-    path.push({ uid, parent });
+    const [x, y] = socket.split(',').map(Number);
+    path.push(exit ? { uid, parent, entry: { x, y }, exit } : { uid, parent, entry: { x, y } });
     // Leave through the tabs, in the order the piece lists them.
     for (const port of pieces.get(uid)!.ports) {
       if (port.kind !== 'tab') continue;
       const link = links.find((l) => l.from === uid && l.x === port.x && l.y === port.y && l.side === port.side);
       if (!link) continue;
       const { dx, dy } = STEP[port.side];
-      enter(link.to, `${port.x + dx},${port.y + dy},${OPPOSITE[port.side]}`, index);
+      enter(link.to, `${port.x + dx},${port.y + dy},${OPPOSITE[port.side]}`, index, { x: port.x, y: port.y });
     }
   };
 
