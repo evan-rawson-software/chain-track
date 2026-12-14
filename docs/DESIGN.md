@@ -36,6 +36,7 @@ These two come first when other choices conflict with them.
 - **How hard a run is, what may be changed to balance it, and how long fights last** (2026-12-11). Asked how hard a run should be, the designer answered: "About 1 in 3: every class wins 30 to 40% for the automated player; a person should do better." Asked what a balance pass may change, the designer allowed all four things offered: enemy health and strength (how tough enemies are by stop, floor and party size), piece numbers (damage, block and other amounts on existing pieces), which class has which piece (moving existing pieces between classes and the generic pool), and adding new pieces (for gaps, such as a block piece of the Stoker's own; each must differ in more than numbers). Asked how long fights should be, the designer answered: "Longer: ordinary fights 3 to 5 rounds all run, bosses 5 to 8." How the prototype was retuned is proposed; see "Balance overhaul (2026-12-11)". *(Changed 2026-12-12: the round targets give way to fights in which a good board wins in about 3 rounds; the 30% to 40% target stands. See the review's answers, question 6.)*
 - **Weaken Keeper's pool** (2026-12-13). Told that a lone Keeper won about 54% with the rainbow connectors, against 28% to 40% for the other classes, and asked how to fix it, the designer chose "Weaken Keeper's pool": lower the amounts on a few Keeper pieces until a lone Keeper wins about 40%. Which pieces and how much is proposed; see "Keeper's pool weakened (2026-12-13)".
 - **Ease enemies for parties** (2026-12-13). Told that after the Keeper's pool was weakened, parties with a Keeper had dropped under the 40–50% aimed for parties (Keeper and Weaver 37%, Stoker and Keeper 29%, 150 runs each), and asked what to do, the designer chose "Ease enemies for parties": lower the extra enemy health and/or strength an enemy gets for every player beyond the first. Which knob and by how much is proposed; see "Enemies eased for parties (2026-12-13)".
+- **Strengthen Stoker's pool** (2026-12-13). Told that the Stoker was the weakest class (about 28% alone, against Keeper about 40%, Skirmisher 37%, Weaver 40%) and that every party still under 40% had a Stoker in it (Stoker and Keeper 38%, Stoker and Skirmisher 38%, Stoker, Keeper and Skirmisher 36%), and asked what to do, the designer chose "Strengthen Stoker's pool": raise a few Stoker pieces until a lone Stoker wins about 35–40%, which should lift its parties too. Which pieces and how much is proposed; see "Stoker's pool strengthened (2026-12-13)".
 - **Bigger numbers everywhere: health, damage and block multiplied by about 5, with a full rebalance** (2026-12-11). Asked whether it was all right that enemy pieces were a small percent as strong as written and every hit did at least 1 damage, so that on floors 1 and 2 nearly every enemy hit was exactly 1 and what mattered was how many pieces an enemy had, the designer chose "Bigger numbers everywhere: multiply all health, damage and block by about 5 so weak hits can differ (2, 3, 7). A full rebalance." The targets above for the automated player still stand. What was multiplied and how the enemies were retuned is proposed; see "Bigger numbers (built 2026-12-12)".
 - **Words: a run has three "floors", and the places along a floor are "stops"** (2026-12-11, the designer's word "floor" for the big parts of a run). Until then the game called each row of the map a floor ("Floor 3 of 9").
 - ~~**Each player's starting pieces include one piece with two outputs and one with no outputs**~~ (2026-12-07; replaced 2026-12-11 by the starting shop, above). Its idea is carried over as a proposal: every shelf in the starting shop has a piece with two tabs.
@@ -1694,7 +1695,55 @@ Lone players for comparison (unchanged): Stoker 28%, Keeper 40%, Skirmisher 37%,
 
 As before, arranging is the one decision that matters for the automated party. (The normal party's 53% is the first 100 of the 200 seeds above, where it won 49%.)
 
-**Not met or not known.** Two players average 43%, a little under the 45% aimed for, because three and four players would go over 50% with more easing (above). The pairs with a Stoker are lowest (38%, 38%, 44%), as the Stoker is alone (28%); Stoker and Keeper is still under 40%, and so is the trio of Stoker, Keeper and Skirmisher (36%), both within the noise of 40%. Lifting two players more than three and four would need a knob that does not grow with every player (for example a fixed easing for two players), which is a code change and was not asked for; `foe.piecesPerExtraPlayer` (2) was left as it is, as the designer named health and strength.
+**Not met or not known.** Two players average 43%, a little under the 45% aimed for, because three and four players would go over 50% with more easing (above). The pairs with a Stoker are lowest (38%, 38%, 44%), as the Stoker is alone (28%); Stoker and Keeper is still under 40%, and so is the trio of Stoker, Keeper and Skirmisher (36%), both within the noise of 40%. Lifting two players more than three and four would need a knob that does not grow with every player (for example a fixed easing for two players), which is a code change and was not asked for; `foe.piecesPerExtraPlayer` (2) was left as it is, as the designer named health and strength. *(The Stoker's parties were lifted the same day, by the designer's answer: see "Stoker's pool strengthened".)*
+
+### Stoker's pool strengthened (2026-12-13)
+
+**Decided.** The designer's answer "Strengthen Stoker's pool" (under "Run"): raise a few Stoker pieces until a lone Stoker wins about 35–40%, which should lift its parties too. Which pieces and every amount below are **proposed**. Content only (`content/pieces.json`); no generic piece, no other class's piece and nothing in the code changed.
+
+**What changed** (all three read the spark's path, so the strength tests leave them out; each amount ×1.5):
+
+| Piece | Before | After |
+|---|---|---|
+| Tinder (the signature) | Ignite 32 | Ignite 48 |
+| Last Ember | Deal 130, ×2 while you are at half health or less, +65 per piece that hurt you before it | Deal 195, ×2 while you are at half health or less, +98 per piece that hurt you before it |
+| Red Line | Gain 144 block, +72 per piece that hurt you before it | Gain 216 block, +108 per piece that hurt you before it |
+
+None of the three is in any enemy's pool, so the enemies are as they were, and so are the other classes alone.
+
+**How the pieces were picked** (300 runs alone each, seeds 2000 onwards; the Stoker alone won 91 of 300, 30%, before; noise about ±5 points).
+- Every amount of one Stoker piece ×1.5 at a time (backlash, a cost, left as it was): Tinder 36% and Hearth 34% were the only ones above the noise's edge; Kiln 33%, every other piece 30% to 32%. As with the Keeper, the automated party takes another piece in its place. Every piece of the pool ×1.5 together gave 43%, the plain pieces alone 42%, the path-reading pieces alone 40%.
+- Thirteen of the Stoker's 27 pieces are also in enemies' pools (Fork, Inferno, Zigzag, Hammerfall, Meteor, Embertrail, Wildfire, Meltdown, Maul, Pyre, Flare-up, Furnace, Kiln): raising one makes the enemies that put it down stronger against every class. Tinder with Hammerfall and Flare-up ×1.5 gave 37%, with Kiln ×1.5 38%, with all three ×1.3 38%, but those were left out for that reason. Hearth, the plain piece that moved most, has almost no room under the strength tests (77, and it must stay under the Keeper's Seawall, 80).
+- So the raises are on path-reading pieces in no enemy's pool. With Tinder ×1.5: Tinder ×2 33%, ×2.5 35% (no better than ×1.5, inside the noise); the three Ignite pieces (Tinder, Firestarter, Flashpoint) ×1.5 36%, ×2 37%; every path-reading piece ×1.3 37%; Tinder ×1.5 and the rest ×1.3 36%; Tinder ×1.5 and the burn pieces (Firestarter, Flashpoint, Bonfire, Firestorm) ×1.5 38%; Tinder, Last Ember and Red Line ×1.5 39%, the fewest pieces for the most, and kept. Last Ember and Red Line are the Overheat payoffs: they are what a Stoker has for a long fight once it has been hurt, and Red Line is its biggest block.
+
+**Measured** (the automated party, pieces free to move, the same seeds before and after, 2000 onwards; noise about ±5 points at 300 runs alone, ±4 at 600, ±7 at 200, ±8 at 150):
+
+| Party (runs) | Won, before | Won, after | Bosses beaten (1st · 2nd · 3rd), before | After | Boss fights, median, before → after | Fatigue dealt the last blow in a boss fight, before → after |
+|---|---|---|---|---|---|---|
+| Stoker (300) | 30% | 39% | 172 · 114 · 91 | 184 · 140 · 116 | 22.1 s → 19.7 s | 10% → 8% |
+| Stoker (600) | 33% | 38% | | | | |
+| Stoker and Keeper (200) | 38% | 42% | 154 · 115 · 75 | 149 · 114 · 83 | 25.4 s → 25.0 s | 5% → 6% |
+| Stoker and Skirmisher (200) | 38% | 41% | 147 · 103 · 75 | 158 · 109 · 82 | 19.2 s → 18.2 s | 4% → 4% |
+| Stoker and Weaver (200) | 44% | 43% | 158 · 109 · 87 | 161 · 117 · 85 | 24.0 s → 22.6 s | 4% → 5% |
+| Stoker, Keeper and Skirmisher (150) | 36% | 48% | 109 · 85 · 54 | 122 · 97 · 72 | 20.6 s → 19.2 s | 2% → 2% |
+
+Lone players of the other classes were not measured again: none of their pieces changed and no enemy's did (Keeper about 40%, Skirmisher 37%, Weaver 40%, as given with the question).
+
+**Which decisions matter** (`npm run sim:choices -- 100 1 stoker`, 100 runs, one Stoker; 104 s):
+
+| Variant | Runs won | Change | Noise (2 SE) | Bosses beaten a run | Change | Noise (2 SE) | Health lost a fight | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| normal | 38 of 100 (38%) | | | 1.47 | | | 36.4 | |
+| careless start | 33 of 100 (33%) | -5 pts | ±14 pts | 1.26 | -0.21 | ±0.38 | 41.2 | empty (within noise) |
+| careless shop | 34 of 100 (34%) | -4 pts | ±14 pts | 1.39 | -0.08 | ±0.37 | 37.2 | empty (within noise) |
+| careless rewards | 24 of 100 (24%) | -14 pts | ±13 pts | 1.14 | -0.33 | ±0.36 | 42.3 | matters |
+| careless path | 35 of 100 (35%) | -3 pts | ±14 pts | 1.34 | -0.13 | ±0.37 | 36.0 | empty (within noise) |
+| careless arrange | 0 of 100 (0%) | -38 pts | ±10 pts | 0.09 | -1.38 | ±0.27 | 68.4 | matters |
+| careless events | 33 of 100 (33%) | -5 pts | ±14 pts | 1.32 | -0.15 | ±0.37 | 35.4 | empty (within noise) |
+
+Arranging matters, as before. Careless rewards came out just past the noise (-14 points against ±13), the first time a decision other than arranging has for the automated party; at 100 runs that is as likely to be chance as not.
+
+**Not met or not known.** A lone Stoker is at 38–39%, inside the 35–40% asked for. Every Stoker party is now inside 40–50% (41% to 48%) and none is over 50%. Stoker and Weaver did not move (44% → 43%, inside the noise), and the trio's rise of 12 points is more than the pairs' 3 to 4, which is likely partly noise at 150 runs. Why the Ignite pieces stop helping past ×1.5 (Tinder ×2 and ×2.5 were no better) is not known: burn halves each time it ticks and block stops it, so more of it may mostly be wasted on block.
 
 ### How full a late board gets (measured 2026-12-06)
 A search stood in for a four-player party late in a run: an 8 by 10 board, and about 14 pieces each including two rare ones, enough to cover the board 1.8 times over.
